@@ -1,6 +1,6 @@
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/Chronasorg/chronas-api)
 
-# [Chronas](https://github.com/daumann/chronas) API
+# [Chronas](https://chronas.org) API
 
 ## Overview
 
@@ -52,7 +52,7 @@ npm run validate:apply       # Apply a generated correction report (dry-run by d
 
 ```text
 chronas.org (frontend) ──► d24mkpax7rmotx.cloudfront.net ─┐
-api.chronas.org (legacy site, third parties) ── alias ────┤  CloudFront E1KTIK2H0W8J2Q
+api.chronas.org (third parties, scripts) ────── alias ────┤  CloudFront E1KTIK2H0W8J2Q
                                                            │  edge cache for public map data
                                                            ▼  OAC (signed requests only)
                                        Lambda Web Function "chronas-api" (Node 26, arm64)

@@ -8,7 +8,7 @@ Since 2026-10-13 the API runs as a **Lambda Web Function behind CloudFront**. AP
 
 ```text
 chronas.org (frontend) ──► d24mkpax7rmotx.cloudfront.net ─┐
-api.chronas.org (legacy site, third parties) ── alias ────┤  CloudFront E1KTIK2H0W8J2Q
+api.chronas.org (third parties, scripts) ────── alias ────┤  CloudFront E1KTIK2H0W8J2Q
                                                            ▼  OAC (SigV4, always-amz-auth)
                                        Lambda Web Function "chronas-api", endpoint "prod"
                                                            ▼
