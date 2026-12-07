@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'url';
 import path from 'path';
 
 import {
-  renderDistributionConfig, validateDistributionConfig, checkPolicy, isMainModule, POLICY_SPECS, PREVIOUS_POLICY_SPECS,
+  renderDistributionConfig, validateDistributionConfig, checkPolicy, isMainModule, POLICY_SPECS, PREVIOUS_POLICY_SPECS, ORIGIN_HTTP_VERSION,
   ALL_VIEWER_EXCEPT_HOST_ID, PUBLIC_PATHS, TEMPORARY_PATHS, WEB_FUNCTION_ORIGIN_ID
 } from '../../../infra/api-edge/edge-config.mjs';
 
@@ -136,12 +136,60 @@ describe('## api-edge CloudFront config', () => {
       expect(validateDistributionConfig(config, { policyIds: v4Ids })).to.deep.equal([]);
       const expected = JSON.parse(JSON.stringify(LIVE_2026_10_28));
       expected.CacheBehaviors.Items.forEach((b) => { b.CachePolicyId = 'v4-0000'; });
+      // and HTTP/2 to the origin, which every render sets (below)
+      expected.Origins.Items[0].CustomOriginConfig.OriginHttpVersion = ORIGIN_HTTP_VERSION;
       expect(config).to.deep.equal(expected);
     });
 
     it('without --assign, behaviors would point at the retired API Gateway origin and the render is invalid', () => {
       const config = renderDistributionConfig(LIVE_2026_10_28, { policyIds: v4Ids });
       expect(validateDistributionConfig(config, { policyIds: v4Ids })).to.include('default behavior: unknown origin ApiGatewayOrigin');
+    });
+  });
+
+  describe('# HTTP/2 to the Web Function origin (#241)', () => {
+    const ids = { dynamic: LIVE_IDS.dynamic, public: LIVE_IDS.publicV3 };
+    const assign = { default: WEB_FUNCTION_ORIGIN_ID, areas: WEB_FUNCTION_ORIGIN_ID, metadata: WEB_FUNCTION_ORIGIN_ID, markers: WEB_FUNCTION_ORIGIN_ID };
+    const originOf = config => config.Origins.Items.find(o => o.Id === WEB_FUNCTION_ORIGIN_ID).CustomOriginConfig;
+
+    it('a live config from before the setting has no OriginHttpVersion and still passes the drift check', () => {
+      expect(originOf(LIVE_2026_10_28)).to.not.have.property('OriginHttpVersion');
+      expect(validateDistributionConfig(LIVE_2026_10_28, { policyIds: ids })).to.deep.equal([]);
+    });
+
+    it('a render adds it to the origin copied from the live config, and changes nothing else', () => {
+      const config = renderDistributionConfig(LIVE_2026_10_28, { policyIds: ids, assign, dropApiGateway: true });
+      expect(originOf(config).OriginHttpVersion).to.equal('http2');
+      const expected = JSON.parse(JSON.stringify(LIVE_2026_10_28));
+      expected.Origins.Items[0].CustomOriginConfig.OriginHttpVersion = 'http2';
+      expect(config).to.deep.equal(expected);
+      expect(validateDistributionConfig(config, { policyIds: ids, requireOriginHttp2: true })).to.deep.equal([]);
+    });
+
+    it('a render is idempotent on a config that already has it', () => {
+      const once = renderDistributionConfig(LIVE_2026_10_28, { policyIds: ids, assign, dropApiGateway: true });
+      expect(renderDistributionConfig(once, { policyIds: ids, assign, dropApiGateway: true })).to.deep.equal(once);
+    });
+
+    it('a new Web Function origin has it', () => {
+      const config = renderDistributionConfig(LIVE, {
+        policyIds, assign, dropApiGateway: true, webFunction: { domainName: 'abc.b7t.lambda-web.eu-west-1.on.aws', originAccessControlId: 'OAC123' }
+      });
+      expect(originOf(config).OriginHttpVersion).to.equal(ORIGIN_HTTP_VERSION);
+    });
+
+    it('the strict check names a config where an older CLI dropped the field or set HTTP/1.1', () => {
+      expect(validateDistributionConfig(LIVE_2026_10_28, { policyIds: ids, requireOriginHttp2: true }))
+        .to.deep.equal(['WebFunctionOrigin must offer HTTP/2 to the origin (OriginHttpVersion http2), has nothing']);
+      const downgraded = renderDistributionConfig(LIVE_2026_10_28, { policyIds: ids, assign, dropApiGateway: true });
+      originOf(downgraded).OriginHttpVersion = 'http1.1';
+      expect(validateDistributionConfig(downgraded, { policyIds: ids, requireOriginHttp2: true }))
+        .to.deep.equal(['WebFunctionOrigin must offer HTTP/2 to the origin (OriginHttpVersion http2), has http1.1']);
+    });
+
+    it('HTTP/2 to the origin needs TLS 1.2 as the only origin protocol, which the origin has', () => {
+      expect(originOf(LIVE_2026_10_28).OriginSslProtocols.Items).to.deep.equal(['TLSv1.2']);
+      expect(originOf(LIVE_2026_10_28).OriginProtocolPolicy).to.equal('https-only');
     });
   });
 

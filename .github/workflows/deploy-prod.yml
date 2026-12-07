@@ -16,7 +16,7 @@ permissions:
 
 env:
   AWS_REGION: eu-west-1
-  AWS_CLI_VERSION: 2.37.13
+  AWS_CLI_VERSION: 2.42.2
 
 jobs:
   deploy:

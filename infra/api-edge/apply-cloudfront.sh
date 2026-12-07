@@ -54,6 +54,9 @@ if confirmed "apply $DISTRIBUTION_ID"; then
     --distribution-config "file://$TARGET" --query 'Distribution.Status' --output text
   wait_deployed "$DISTRIBUTION_ID"
   invalidate_and_wait "$DISTRIBUTION_ID"
-  bash "$EDGE_DIR/snapshot.sh" after-apply >/dev/null
+  AFTER="$(bash "$EDGE_DIR/snapshot.sh" after-apply)"
+  # What CloudFront stored, not what was sent: HTTP/2 to the origin must be there.
+  edge_config validate --config "$AFTER/distribution-config.json" --dynamic-id "$DYNAMIC_ID" --public-id "$PUBLIC_ID" --require-origin-http2 >&2 \
+    || die "the applied config is not the target; inspect $AFTER"
   log "Applied. Rollback: restore $LIVE with ./restore-cloudfront.sh $LIVE"
 fi

@@ -180,8 +180,10 @@ await check('(8) a 503 is not cached', async () => {
 });
 
 await check('responses are compressed on public and dynamic paths', async () => {
-  // Both sides skip bodies under about 1 KB, so use large responses.
-  for (const path of ['/v1/areas/1500', '/v1/flags']) {
+  // Both sides skip bodies under about 1 KB, so use large responses:
+  // /v1/areas/* is a public behavior, /v1/statistics the default (dynamic)
+  // one (/v1/flags was the dynamic example until it was retired, 410).
+  for (const path of ['/v1/areas/1500', '/v1/statistics']) {
     const res = await request('GET', `${BASE}${path}`);
     expect(['gzip', 'br'].includes(res.headers['content-encoding']), `${path}: content-encoding ${res.headers['content-encoding']}`);
   }
