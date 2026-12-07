@@ -46,7 +46,7 @@ revision_json() {
     description: ("commit " + $commit),
     buildConfig: {
       codeConfig: {s3Object: {bucket: $bucket, key: $key, versionId: $version}},
-      runtimeConfig: {runtime: "nodejs24.x"}
+      runtimeConfig: {runtime: "nodejs26.x"}
     },
     serviceConfig: {
       executionRoleArn: $role,
@@ -62,6 +62,10 @@ revision_json() {
         # Node default. 4 MB semi-spaces lowered peak RSS in a 400-year area
         # sweep on Node 24 from 331 to 222 MB (concurrency 4) and from 392 to
         # 276 MB (concurrency 16), at about 10% more CPU (2026-10-15, macOS).
+        # Measured again on Node 26 (2026-12-07, macOS, 1,320 mixed reads):
+        # 4 MB still costs least. Without the flag peak RSS was 210 MB instead
+        # of 160; 8 MB used about 12% less CPU but 2 to 4% more memory, and
+        # memory is about 85% of the bill.
         # No apostrophes in these comments: this jq program is single-quoted.
         NODE_OPTIONS: "--max-old-space-size=384 --max-semi-space-size=4",
         APP_VERSION: $commit,
