@@ -102,6 +102,15 @@ check_policy() {
   rm -f "$tmp"
 }
 
+# A CLI from before 2026-11-23 doesn't know CustomOriginConfig.OriginHttpVersion:
+# it leaves the field out of get-distribution-config, so a snapshot loses it
+# and a restore puts the origin back on HTTP/1.1 without saying so. The
+# request skeleton is generated offline from the CLI's own service model.
+require_origin_http_version_cli() {
+  aws_cli cloudfront update-distribution --generate-cli-skeleton 2>/dev/null | grep -q OriginHttpVersion \
+    || die "this AWS CLI ($(aws --version 2>&1 | cut -d' ' -f1)) doesn't know OriginHttpVersion (HTTP/2 to the origin, #241); use >= 2.42.2"
+}
+
 wait_deployed() {
   log "Waiting for distribution $1 to be Deployed"
   aws_cli cloudfront wait distribution-deployed --id "$1"

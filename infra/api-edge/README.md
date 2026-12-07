@@ -11,7 +11,7 @@ Scripts for the edge and the Web Function ([docs/API_CLOUDFRONT_WEB_FUNCTIONS_PL
 | Script | Phase | What it does |
 | --- | --- | --- |
 | `edge-config.mjs` | all | Renders and validates the §6 distribution config from the live one. Pure functions, tested in `server/tests/unit/api-edge-config.test.js` against `fixtures/live-distribution-config-2026-10-13.json`. |
-| `snapshot.sh` | all | Distribution config and ETag, its cache policies, the distribution status and the DNS record. |
+| `snapshot.sh` | all | Distribution config and ETag, its cache policies, the distribution status and the DNS record. Refuses an AWS CLI that doesn't know `OriginHttpVersion` (see [HTTP/2 to the origin](#http2-to-the-origin)). |
 | `policies.sh` | P3 | Creates the cache policies named in `edge-config.mjs` `POLICY_SPECS` (`ChronasApiDynamicV3`, `ChronasApiPublicV4`), or checks them against the spec. Never modifies an existing policy, so a changed spec gets a new name; `ChronasApiPublicV3` stays as it is. |
 | `test-distribution.sh` | P3 | Creates, finds (`status`, `domain`) and deletes the throwaway distribution: the §6 config with no alias and the default certificate. Refuses to delete anything else. |
 | `verify.mjs` | P3–P8 | Gate checks against any base URL, JSON summary, exit code 1 on failure. Authenticated checks need `SMOKE_PASSWORD`. |
@@ -33,6 +33,18 @@ Scripts for the edge and the Web Function ([docs/API_CLOUDFRONT_WEB_FUNCTIONS_PL
 5. `./apply-cloudfront.sh --assign default=WebFunctionOrigin,areas=WebFunctionOrigin,metadata=WebFunctionOrigin,markers=WebFunctionOrigin --drop-api-gateway`: the dry-run diff is the `CachePolicyId` of the three public behaviors, nothing else. Then the same with `--apply --confirm "apply E1KTIK2H0W8J2Q"`.
 
 Rollback: `./restore-cloudfront.sh <before-apply snapshot> --apply --confirm "restore E1KTIK2H0W8J2Q"` (V3 is never deleted). Restore V3 before rolling the code back past edge invalidation.
+
+## HTTP/2 to the origin
+
+Since 2026-12-07 the origin has `OriginHttpVersion: http2` ([#241](https://github.com/Chronasorg/chronas-api/issues/241)): CloudFront offers HTTP/2 to the Web Function endpoint and falls back to HTTP/1.1 when the endpoint doesn't accept it. No charge either way. On 2026-12-07 the endpoint accepted only HTTP/1.1, so nothing changed yet (time to first byte of uncached requests was the same before and after); it takes effect by itself when Lambda adds HTTP/2. Check with:
+
+```bash
+echo | openssl s_client -alpn h2,http/1.1 -connect qsysmsjd39s9mwkf.1p2.lambda-web.eu-west-1.on.aws:443 2>/dev/null | grep ALPN
+```
+
+- Every render sets the field, so `apply-cloudfront.sh` keeps it, and after an apply it checks that CloudFront stored it.
+- An `UpdateDistribution` that leaves the field out puts the origin back on HTTP/1.1. An AWS CLI from before 2026-11-23 doesn't know the field and drops it from snapshots, so `snapshot.sh` (and with it apply and restore) refuses such a CLI. 2.42.2 knows it; both workflows pin that version.
+- Restoring a snapshot from before 2026-12-07 puts the origin back on HTTP/1.1, which is harmless; the next apply sets HTTP/2 again.
 
 ## Status
 

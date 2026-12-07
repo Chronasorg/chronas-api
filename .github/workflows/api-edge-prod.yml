@@ -69,10 +69,11 @@ jobs:
           aws configure set aws_secret_access_key ${{ secrets.AWS_SECRET_ACCESS_KEY }} --profile chronas-prod
           aws configure set region ${{ env.AWS_REGION }} --profile chronas-prod
 
-      # Same pinned CLI as deploy-prod.yml: `aws lambda-web` needs >= 2.37.13.
+      # Same pinned CLI as deploy-prod.yml: `aws lambda-web` needs >= 2.37.13, and
+      # the CloudFront scripts need OriginHttpVersion (lib.sh checks; 2.42.2 has it).
       - name: Install pinned AWS CLI
         run: |
-          curl -sSf -o /tmp/awscliv2.zip "https://awscli.amazonaws.com/awscli-exe-linux-x86_64-2.37.13.zip"
+          curl -sSf -o /tmp/awscliv2.zip "https://awscli.amazonaws.com/awscli-exe-linux-x86_64-2.42.2.zip"
           unzip -q /tmp/awscliv2.zip -d /tmp
           sudo /tmp/aws/install --update
           aws --version

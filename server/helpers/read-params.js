@@ -9,9 +9,10 @@
  * given twice, `f=ruler,`). Now a value that can't be right answers 400, and
  * sizes are clamped so one request can't ask for the whole table.
  *
- * Every limit here is above what chronas.org, old.chronas.org and the
- * data-validation scripts send (checked 2026-11-26): markers `limit=10000`
- * (cities; scripts send 50000, which is clamped), metadata `end=10000`.
+ * Every limit here is above what chronas.org and the data-validation
+ * scripts send (checked 2026-11-26; the legacy frontend, removed 2026-12-07,
+ * sent less): markers `limit=10000` (cities; scripts send 50000, which is
+ * clamped), metadata `end=10000`.
  */
 import httpStatus from 'http-status';
 

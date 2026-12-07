@@ -53,7 +53,7 @@ const REAL_CLIENT_URLS = [
   '/v1/metadata?type=g&locale=de&f=ruler_de,culture_de,religion_de,religionGeneral_de',
   '/v1/metadata?type=e&end=3000&subtype=ew,ei,ps',
   '/v1/metadata/links/getLinked?source=1:e_Some_Event',
-  // old.chronas.org
+  // the legacy frontend (old.chronas.org, removed 2026-12-07); still accepted
   '/v1/metadata?year=1066',
   '/v1/metadata?type=e&search=Some',
   '/v1/metadata?type=e&end=10000&subtype=ew',

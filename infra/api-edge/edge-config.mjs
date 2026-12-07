@@ -7,6 +7,7 @@
  *   node edge-config.mjs render   --live live.json --dynamic-id ID --public-id ID [--assign default=WebFunctionOrigin,...]
  *                                 [--web-origin DOMAIN --oac ID] [--drop-api-gateway] [--temporary] [--test-distribution]
  *   node edge-config.mjs validate --config target.json --dynamic-id ID --public-id ID [--test-distribution]
+ *                                 [--require-origin-http2]
  *   node edge-config.mjs policy-spec dynamic|public|publicV3
  *   node edge-config.mjs previous-policy-name public
  *   node edge-config.mjs check-policy --spec dynamic|public|publicV3 --config policy.json
@@ -114,6 +115,16 @@ function behaviorFrom(template, { pathPattern, cachePolicyId, targetOriginId }) 
 }
 
 /**
+ * CloudFront offers HTTP/2 to the Web Function endpoint (ALPN) and falls back
+ * to HTTP/1.1 when the origin doesn't accept it; no charge either way. On
+ * 2026-12-07 the endpoint accepted only http/1.1, so this takes effect when
+ * Lambda adds HTTP/2 (#241). An UpdateDistribution that omits the field puts
+ * the origin back on HTTP/1.1, so every render sets it, and the AWS CLI that
+ * applies or restores a config must know the field (lib.sh checks).
+ */
+export const ORIGIN_HTTP_VERSION = 'http2';
+
+/**
  * Origin for a Lambda Web Function endpoint behind OAC. Not used before P8;
  * re-check the CloudFront Web Function origin docs before relying on it.
  */
@@ -129,7 +140,8 @@ export function webFunctionOrigin({ domainName, originAccessControlId }) {
       OriginProtocolPolicy: 'https-only',
       OriginSslProtocols: { Quantity: 1, Items: ['TLSv1.2'] },
       OriginReadTimeout: 30,
-      OriginKeepaliveTimeout: 5
+      OriginKeepaliveTimeout: 5,
+      OriginHttpVersion: ORIGIN_HTTP_VERSION
     },
     ConnectionAttempts: 3,
     ConnectionTimeout: 10,
@@ -176,6 +188,11 @@ export function renderDistributionConfig(live, {
     config.Origins = { Quantity: kept.length, Items: kept };
   }
 
+  // Also for an origin copied from the live config, which may not have it yet.
+  for (const origin of config.Origins.Items) {
+    if (origin.Id === WEB_FUNCTION_ORIGIN_ID && origin.CustomOriginConfig) origin.CustomOriginConfig.OriginHttpVersion = ORIGIN_HTTP_VERSION;
+  }
+
   config.CustomErrorResponses = {
     Quantity: NO_ERROR_CACHING_CODES.length,
     // UpdateDistribution rejects items without the two (empty) page fields;
@@ -192,8 +209,13 @@ export function renderDistributionConfig(live, {
   return config;
 }
 
-/** @returns {string[]} violated §6 invariants; empty when the config is valid */
-export function validateDistributionConfig(input, { policyIds, testDistribution = false } = {}) {
+/**
+ * @param options.requireOriginHttp2 also require OriginHttpVersion http2 on
+ *   WebFunctionOrigin. Off by default: a live config from before the setting
+ *   existed is still a valid §6 config for the drift check.
+ * @returns {string[]} violated §6 invariants; empty when the config is valid
+ */
+export function validateDistributionConfig(input, { policyIds, testDistribution = false, requireOriginHttp2 = false } = {}) {
   const config = unwrap(input);
   const errors = [];
   const originIds = new Set((config.Origins?.Items || []).map(o => o.Id));
@@ -229,6 +251,9 @@ export function validateDistributionConfig(input, { policyIds, testDistribution 
   for (const origin of config.Origins?.Items || []) {
     if (origin.CustomOriginConfig?.OriginProtocolPolicy !== 'https-only') errors.push(`origin ${origin.Id} must be https-only`);
     if (origin.Id === WEB_FUNCTION_ORIGIN_ID && !origin.OriginAccessControlId) errors.push('WebFunctionOrigin needs an origin access control');
+    if (requireOriginHttp2 && origin.Id === WEB_FUNCTION_ORIGIN_ID && origin.CustomOriginConfig?.OriginHttpVersion !== ORIGIN_HTTP_VERSION) {
+      errors.push(`WebFunctionOrigin must offer HTTP/2 to the origin (OriginHttpVersion ${ORIGIN_HTTP_VERSION}), has ${origin.CustomOriginConfig?.OriginHttpVersion || 'nothing'}`);
+    }
   }
 
   if (testDistribution) {
@@ -290,13 +315,17 @@ function main(argv) {
         policyIds, assign, temporary: Boolean(args.temporary), webFunction, testDistribution: Boolean(args['test-distribution']),
         dropApiGateway: Boolean(args['drop-api-gateway'])
       });
-      const errors = validateDistributionConfig(config, { policyIds, testDistribution: Boolean(args['test-distribution']) });
+      const errors = validateDistributionConfig(config, {
+        policyIds, testDistribution: Boolean(args['test-distribution']), requireOriginHttp2: true
+      });
       if (errors.length) throw new Error(`rendered config is invalid:\n- ${errors.join('\n- ')}`);
       process.stdout.write(`${JSON.stringify(config, null, 2)}\n`);
       break;
     }
     case 'validate': {
-      const errors = validateDistributionConfig(readJson(args.config), { policyIds, testDistribution: Boolean(args['test-distribution']) });
+      const errors = validateDistributionConfig(readJson(args.config), {
+        policyIds, testDistribution: Boolean(args['test-distribution']), requireOriginHttp2: Boolean(args['require-origin-http2'])
+      });
       if (errors.length) {
         console.error(`invalid:\n- ${errors.join('\n- ')}`);
         process.exit(1);

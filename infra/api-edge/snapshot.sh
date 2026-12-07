@@ -4,6 +4,7 @@
 #   ./snapshot.sh [label]        prints the snapshot directory
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 require_identity
+require_origin_http_version_cli
 DIR="$(backup_dir "${1:-snapshot}")"
 
 aws_cli cloudfront get-distribution-config --id "$DISTRIBUTION_ID" --output json > "$DIR/distribution-config.json"

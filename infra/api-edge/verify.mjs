@@ -91,15 +91,19 @@ await check('login works through the base URL', async () => {
   return null;
 });
 
-await check('(1) authenticated profile 200, anonymous re-read 401 and never a hit', async () => {
+// The profile route this check used (/v1/users/:id) was retired on
+// 2026-11-26. The one authenticated read left is a single revision, for
+// admins: with the token the request gets past the check (404 for an id that
+// doesn't exist), without it 401, and that answer never comes from the cache.
+await check('(1) an admin-only read passes the token check, anonymous re-read 401 and never a hit', async () => {
   if (!token) return 'skip';
-  const url = `${BASE}/v1/users/postman@aui.de`;
+  const url = `${BASE}/v1/revisions/edge-verify-no-such-revision`;
   const authed = await request('GET', url, { headers: { authorization: `Bearer ${token}` } });
-  expect(authed.status === 200, `authenticated status ${authed.status}`);
+  expect(authed.status === 404, `authenticated status ${authed.status}`);
+  expect(!isHit(authed), `authenticated read was ${authed.headers['x-cache']}`);
   const anon = await request('GET', url);
   expect(anon.status === 401, `anonymous status ${anon.status}`);
   expect(!isHit(anon), `anonymous re-read was ${anon.headers['x-cache']}`);
-  expect(!anon.text.includes('postman@aui.de'), 'anonymous response contains the profile');
   return null;
 });
 
@@ -180,8 +184,10 @@ await check('(8) a 503 is not cached', async () => {
 });
 
 await check('responses are compressed on public and dynamic paths', async () => {
-  // Both sides skip bodies under about 1 KB, so use large responses.
-  for (const path of ['/v1/areas/1500', '/v1/flags']) {
+  // Both sides skip bodies under about 1 KB, so use large responses:
+  // /v1/areas/* is a public behavior, /v1/statistics the default (dynamic)
+  // one (/v1/flags was the dynamic example until it was retired, 410).
+  for (const path of ['/v1/areas/1500', '/v1/statistics']) {
     const res = await request('GET', `${BASE}${path}`);
     expect(['gzip', 'br'].includes(res.headers['content-encoding']), `${path}: content-encoding ${res.headers['content-encoding']}`);
   }
