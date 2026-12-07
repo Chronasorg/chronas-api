@@ -17,7 +17,7 @@ api.chronas.org (legacy site, third parties) ── alias ────┤  Cloud
 
 | Resource | Setting |
 | --- | --- |
-| Web Function | `chronas-api`, `nodejs24.x`, arm64, entry `index.js` → `web-server.js`; 2 vCPU / 2 GB per environment |
+| Web Function | `chronas-api`, `nodejs26.x`, arm64, entry `index.js` → `web-server.js`; 2 vCPU / 2 GB per environment |
 | Endpoint | `prod`: `HomeRegion`, `IamAuth` (only CloudFront `E1KTIK2H0W8J2Q` may call it; unsigned calls get 403), routing `Disabled` (moved by deploys), `maxEnvironments` 10 since 2026-10-28 (2, the smallest value allowed, before), `rateLimit` 100 req/s |
 | Revision settings | timeout 25 s, 64 concurrent requests per environment, `NODE_OPTIONS=--max-old-space-size=384 --max-semi-space-size=4` (a lower cap saves no memory, measured 2026-10-28), environment variables without secrets, including `CLOUDFRONT_DISTRIBUTION_ID` for the API's own invalidations ([`api-edge/web-function.sh`](api-edge/web-function.sh) `revision_json`) |
 | Execution role | `chronas-api-web-function-role`: inline policy `chronas-api-web-access` = [`api-edge/web-function-role-policy.json`](api-edge/web-function-role-policy.json), applied as a whole with `web-function.sh role-policy` (tables, the statistics object, the JWT secret in Secrets Manager and SSM, logs, and `cloudfront:CreateInvalidation` on `E1KTIK2H0W8J2Q`, since 2026-10-28) |
@@ -52,7 +52,7 @@ The bucket `chronas-frontend-new` hosts both the frontend (`chronas.org`) and th
 
 GitHub Actions, [`.github/workflows/deploy-prod.yml`](../.github/workflows/deploy-prod.yml), on every push to `master`:
 
-1. Tests on Node 24, including a load with Lambda's module flags.
+1. Tests on Node 26, including a load with Lambda's module flags.
 2. `npm ci --omit=dev` and `zip`.
 3. `web-function.sh deploy`: upload, new revision with the full configuration, wait for Active, move the `prod` endpoint, wait.
 4. CloudFront invalidation of `/v1/*` (waits).

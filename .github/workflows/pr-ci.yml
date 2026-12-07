@@ -14,13 +14,13 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    # Node 24: the only Lambda Web Functions runtime.
+    # Node 26: the runtime of the Lambda Web Function (nodejs26.x).
     steps:
       - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
           cache: npm
 
       - run: npm ci

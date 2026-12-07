@@ -4,13 +4,13 @@
 
 ## Overview
 
-This API provides authentication and CRUD operations for data used by the [Chronas](https://chronas.org) historical timeline application. Built with Node.js 24 and Express, it runs as an AWS Lambda Web Function behind CloudFront, backed by **Amazon DynamoDB**.
+This API provides authentication and CRUD operations for data used by the [Chronas](https://chronas.org) historical timeline application. Built with Node.js 26 and Express, it runs as an AWS Lambda Web Function behind CloudFront, backed by **Amazon DynamoDB**.
 
 The frontend is available at [Chronasorg/chronas-frontend](https://github.com/Chronasorg/chronas-frontend) ([DeepWiki](https://deepwiki.com/Chronasorg/chronas-frontend)).
 
 ### Key Stack
 
-- **Runtime**: Node.js 24 (native ESM) as an [AWS Lambda Web Function](https://docs.aws.amazon.com/lambda/latest/dg/web-functions.html): a plain HTTP server (`index.js` → `web-server.js`), no adapter
+- **Runtime**: Node.js 26 (native ESM) as an [AWS Lambda Web Function](https://docs.aws.amazon.com/lambda/latest/dg/web-functions.html): a plain HTTP server (`index.js` → `web-server.js`), no adapter
 - **Database**: Amazon DynamoDB (8 in-use tables, on-demand billing)
 - **Caching**: CloudFront edge cache (free tier) + bounded in-memory caches + `Cache-Control` headers
 - **Auth**: JWT (email and password; social logins retired 2026-10-13)
@@ -55,7 +55,7 @@ chronas.org (frontend) ──► d24mkpax7rmotx.cloudfront.net ─┐
 api.chronas.org (legacy site, third parties) ── alias ────┤  CloudFront E1KTIK2H0W8J2Q
                                                            │  edge cache for public map data
                                                            ▼  OAC (signed requests only)
-                                       Lambda Web Function "chronas-api" (Node 24, arm64)
+                                       Lambda Web Function "chronas-api" (Node 26, arm64)
                                                            │  bounded in-memory caches
                                                            ▼
                                        DynamoDB · S3 (statistics) · SSM Parameter Store
@@ -76,7 +76,7 @@ CloudFront keys on `Authorization`, so a logged-in response is never served to s
 
 Fully automated via **GitHub Actions**, [`.github/workflows/deploy-prod.yml`](.github/workflows/deploy-prod.yml), on every push to `master`:
 
-1. Unit and integration tests on Node 24; a failure blocks the deploy.
+1. Unit and integration tests on Node 26; a failure blocks the deploy.
 2. New Web Function revision from the zipped package; the `prod` endpoint moves to it.
 3. CloudFront invalidation of `/v1/*`.
 4. `/v1/version` must report the new commit, then **Postman smoke tests against production**.
