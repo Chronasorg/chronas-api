@@ -1,75 +1,7 @@
 import Joi from 'joi';
 
 export default {
-  // POST /v1/markers
-  createMarker: {
-    body: Joi.object({
-      name: Joi.string().required(),
-      privilegeLevel: Joi.string().required(),
-      layout: Joi.string().required()
-    })
-  },
-
-  // POST /v1/areas
-  createArea: {
-    body: Joi.object({
-      name: Joi.string().required(),
-      privilegeLevel: Joi.string().required(),
-      url: Joi.string().required(),
-      format: Joi.string().required(),
-      timeFormat: Joi.string().required(),
-      dataSchema: Joi.string().required()
-    })
-  },
-
-  // UPDATE /v1/users/:userId
-  updateUser: {
-    body: Joi.object({
-      username: Joi.string(),
-      privilege: Joi.string()
-    }),
-    params: Joi.object({
-      userId: Joi.string().hex().required()
-    })
-  },
-
-  // UPDATE /v1/markers/:markerId
-  updateMarker: {
-    body: Joi.object({
-      name: Joi.string(),
-      privilegeLevel: Joi.string(),
-      layout: Joi.string()
-    }),
-    params: Joi.object({
-      markerId: Joi.string().hex().required()
-    })
-  },
-
-  // UPDATE /v1/area/:areaId
-  updateArea: {
-    body: Joi.object({
-      name: Joi.string(),
-      privilegeLevel: Joi.string(),
-      url: Joi.string(),
-      format: Joi.string(),
-      timeFormat: Joi.string(),
-      dataSchema: Joi.string()
-    }),
-    params: Joi.object({
-      areaId: Joi.string().required()
-    })
-  },
-
-  updateSingle: {
-    body: Joi.object({
-      subEntityId: Joi.string().required(),
-      nextBody: Joi.array().required()
-    }),
-    params: Joi.object({
-      metadataId: Joi.string().required()
-    })
-  },
-
+  // PUT /v1/metadata/:metadataId/addLink and /removeLink
   updateLink: {
     body: Joi.object({
       linkedItemKey1: Joi.string().required(),

@@ -34,7 +34,6 @@ router.route('/')
   /** POST /v1/areas - Create new area */
   .post(
     // revisionCtrl.addCreateRevision,
-    // validate(paramValidation.createArea),
     areaCtrl.create);
 
 router.route('/replace')

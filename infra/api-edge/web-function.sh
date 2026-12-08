@@ -71,12 +71,8 @@ revision_json() {
         APP_VERSION: $commit,
         JWT_SECRET_PARAMETER: "/chronas/jwt-secret",
         DYNAMODB_TABLE_PREFIX: "chronas",
-        USE_DYNAMODB_AREAS: "true", USE_DYNAMODB_MARKERS: "true", USE_DYNAMODB_METADATA: "true",
-        USE_DYNAMODB_USERS: "true", USE_DYNAMODB_FLAGS: "true", USE_DYNAMODB_REVISIONS: "true",
-        USE_DYNAMODB_BOARD: "true",
         STATISTICS_S3_BUCKET: "chronas-frontend-new",
         STATISTICS_S3_KEY: "api/statistics.json",
-        CHRONAS_HOST: "https://chronas.org",
         ALLOWED_ORIGINS: "https://chronas.org,https://new.chronas.org,http://localhost:3000,http://localhost:5173",
         # The API invalidates its CloudFront copies after writes (server/helpers/edge-invalidation.js).
         CLOUDFRONT_DISTRIBUTION_ID: $dist

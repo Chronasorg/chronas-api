@@ -16,17 +16,4 @@ async function changePoints(username, type, delta = 1) {
   }
 }
 
-
-async function incrementLoginCount(username) {
-  try {
-    const user = await User.findOne({ username }).exec();
-    if (typeof user !== 'undefined') {
-      user.loginCount = (Number(user.loginCount) || 0) + 1;
-      await user.save();
-    }
-  } catch (e) {
-    console.error('Error incrementing login count:', e);
-  }
-}
-
-export default { changePoints, incrementLoginCount };
+export default { changePoints };

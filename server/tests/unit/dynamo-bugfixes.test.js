@@ -7,21 +7,18 @@ import { setupDynamoLocal, teardownDynamoLocal, seedTable } from '../helpers/dyn
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-let UserDynamo, OpinionDynamo;
+let UserDynamo;
 
 before(async function () {
   this.timeout(15000);
   await setupDynamoLocal();
 
   const users = JSON.parse(await readFile(path.join(__dirname, '../fixtures/dynamo/users-sample.json'), 'utf8'));
-  const board = JSON.parse(await readFile(path.join(__dirname, '../fixtures/dynamo/board-sample.json'), 'utf8'));
   const metadata = JSON.parse(await readFile(path.join(__dirname, '../fixtures/dynamo/metadata-sample.json'), 'utf8'));
   await seedTable('chronas-users', users);
-  await seedTable('chronas-board', board);
   await seedTable('chronas-metadata', metadata);
 
   UserDynamo = (await import('../../models/dynamo/user.dynamo.js')).default;
-  OpinionDynamo = (await import('../../boardComponent/entities/opinion/model.dynamo.js')).default;
 });
 
 after(async () => { await teardownDynamoLocal(); });
@@ -53,19 +50,6 @@ describe('Bug fix regressions', () => {
     it('findOne() without select still has password on instance (needed for save)', async () => {
       const user = await UserDynamo.findOne({ email: 'admin@chronas.org' }).exec();
       expect(user.password).to.be.a('string');
-    });
-  });
-
-  describe('#14 — Opinion queries PK instead of scanning', () => {
-    it.skip('find({discussion_id}) returns only opinions for that discussion (dynalite PK filter limitation)', async () => {
-      const opinions = await OpinionDynamo.find({ discussion_id: 'd001' }).exec();
-      expect(opinions).to.have.lengthOf(2);
-      opinions.forEach(o => expect(o.discussion_id).to.equal('d001'));
-    });
-
-    it('find({discussion_id}) for non-existent returns empty', async () => {
-      const opinions = await OpinionDynamo.find({ discussion_id: 'nonexistent' }).exec();
-      expect(opinions).to.have.lengthOf(0);
     });
   });
 

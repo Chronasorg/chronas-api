@@ -63,12 +63,6 @@ export default class BoundedCache {
     return true;
   }
 
-  deleteWhere(predicate) {
-    for (const key of [...this.entries.keys()]) {
-      if (predicate(key)) this.delete(key);
-    }
-  }
-
   clear() {
     this.entries.clear();
     this.bytes = 0;

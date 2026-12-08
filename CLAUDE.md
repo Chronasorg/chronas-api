@@ -65,7 +65,7 @@ In use: `chronas-markers`, `chronas-areas`, `chronas-metadata`, `chronas-users`,
 
 Unused but not deleted (kept for potential future reactivation): `chronas-collections`, `chronas-games`, `chronas-board`. The matching `/v1/collections`, `/v1/game`, and `/v1/board/forum/*` endpoints return **410 Gone** (as does `/v1/contact`, which had no table). The new frontend has no forum/community functionality, so the board table is no longer read on the request path (retired 2026-05-07 after a CloudWatch RCU spike alarm — every `GET /v1/board/forum/:slug/discussions` was scanning the full 103 MB table for forum metadata).
 
-Feature flags (`USE_DYNAMODB_*` env vars) remain as local-override switches only. All in-scope flags are ON in production.
+The `USE_DYNAMODB_*` feature flags are gone (2026-12-08): DynamoDB is the only store, and links are always read from `chronas-links`. The models for the board and flags tables were removed with them; the tables stay.
 
 ### Legacy (disabled/deleted)
 
@@ -80,7 +80,7 @@ Feature flags (`USE_DYNAMODB_*` env vars) remain as local-override switches only
 ## Code Architecture
 
 **Config layer** (`config/`):
-- [config.js](config/config.js) — Joi-validated env vars. Supports Lambda env (`process.env.chronasConfig` JSON) or local `.env` via dotenv
+- [config.js](config/config.js) — Joi-validated `NODE_ENV` and `JWT_SECRET`; loads a local `.env` (or `.env.test`) via dotenv. Everything else is read from `process.env` where it is used
 - [bootstrap.js](config/bootstrap.js) — runtime-neutral startup: loads `JWT_SECRET` from Secrets Manager (`SECRET_CONFIG_NAME`) into `process.env`, where it wins over an environment variable, **before** the Express app is imported (`config.js` and every route read it at module load)
 - [express.js](config/express.js) — Middleware stack: `no-store` default, the `http5xx` line, body-parser, CORS, Helmet, slow-request warning, Winston error logger. CORS allows any `https://*.chronas.org` subdomain by default via regex; additional origins can be added via `ALLOWED_ORIGINS` env var (comma-separated). No method-override: Lambda strips `X-HTTP-Method-Override`
 - [http-5xx-log.js](config/http-5xx-log.js) — one `console.error` object per 5xx response, with the route template
@@ -115,7 +115,7 @@ Feature flags (`USE_DYNAMODB_*` env vars) remain as local-override switches only
 
 ## Testing
 
-- **Unit/Integration tests**: Mocha + Chai (2026-11-27: 677 unit tests passing plus 1 pending, 132 integration tests). DynamoDB models tested against dynalite (in-memory emulator). Test env auto-configured in `server/tests/helpers.js`. `server/tests/integration/web-server.test.js` starts `web-server.js` and `index.js` as their own processes, the way the runtime does (startup, SIGTERM, unhandled rejections, stalled Secrets Manager and DynamoDB endpoints).
+- **Unit/Integration tests**: Mocha + Chai (2026-12-08: 651 unit tests, 132 integration tests). DynamoDB models tested against dynalite (in-memory emulator). Test env auto-configured in `server/tests/helpers.js`. `server/tests/integration/web-server.test.js` starts `web-server.js` and `index.js` as their own processes, the way the runtime does (startup, SIGTERM, unhandled rejections, stalled Secrets Manager and DynamoDB endpoints).
 - **Postman/Newman tests**: `PostmanTests/chronas-enhanced.postman_collection.json` — 44 requests, 92 assertions. Run via `npm run test:postman:prod` against prod or `npm run test:postman:dev` against dev. Runs automatically in GitHub Actions post-deploy (with auto-rollback on failure).
 - **Playwright E2E**: `e2e-tests/dev-smoke.spec.js` — 12 tests covering API + frontend, run against deployed dev env.
 

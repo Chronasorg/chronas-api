@@ -1,6 +1,6 @@
 import { GetCommand, PutCommand, DeleteCommand } from '@aws-sdk/lib-dynamodb';
 
-import { getDocClient, tableName, batchGetWithRetry } from './dynamo-client.js';
+import { getDocClient, tableName } from './dynamo-client.js';
 import { markDirty } from '../../helpers/edge-invalidation.js';
 
 /**
@@ -36,32 +36,6 @@ export async function getLinked(entityRef) {
     markers: Item.markers || [],
     metadata: Item.metadata || []
   };
-}
-
-export async function batchGetLinked(entityRefs) {
-  if (!entityRefs || entityRefs.length === 0) return {};
-  const chunks = [];
-  for (let i = 0; i < entityRefs.length; i += 100) {
-    chunks.push(entityRefs.slice(i, i + 100));
-  }
-  const out = {};
-  for (const chunk of chunks) {
-    const { Responses } = await batchGetWithRetry({
-      RequestItems: {
-        [LINKS_TABLE]: {
-          Keys: chunk.map(entityRef => ({ entityRef }))
-        }
-      }
-    });
-    const items = (Responses && Responses[LINKS_TABLE]) || [];
-    for (const item of items) {
-      out[item.entityRef] = {
-        markers: item.markers || [],
-        metadata: item.metadata || []
-      };
-    }
-  }
-  return out;
 }
 
 /**

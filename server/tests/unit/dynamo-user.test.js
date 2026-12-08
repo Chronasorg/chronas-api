@@ -92,14 +92,6 @@ describe('UserDynamo (DynamoDB Local, real data)', () => {
     });
   });
 
-  describe('.findByEmail()', () => {
-    it('finds by email (lowercased)', async () => {
-      const user = await UserDynamo.findByEmail('Admin@Chronas.org');
-      expect(user).to.not.be.null;
-      expect(user.username).to.equal('admin');
-    });
-  });
-
   describe('.list()', () => {
     it('returns users sorted by karma desc', async () => {
       const users = await UserDynamo.list({ limit: 5 });

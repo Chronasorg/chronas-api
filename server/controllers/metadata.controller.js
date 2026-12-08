@@ -5,14 +5,12 @@ import passError from '../helpers/pass-error.js';
 import { publicCacheControl } from '../helpers/edge-cache.js';
 import Metadata from '../models/metadata.model.js';
 import Marker from '../models/marker.model.js';
-import { config, cache, initItemsAndLinksToRefresh } from '../../config/config.js';
+import { config } from '../../config/config.js';
 import * as linksStore from '../models/dynamo/links-store.js';
 
 import userCtrl from './user.controller.js';
 import revisionCtrl from './revision.controller.js';
 import { metadataListParams, linkedSourceParam } from '../helpers/read-params.js';
-
-const useDynamoLinks = config.dynamodb?.useMetadata;
 
 
 const linkedTypeAccessor = {
@@ -52,25 +50,11 @@ const iconAccByAEtype = {
  * Load metadata and append to req.
  */
 function load(req, res, next, id) {
-  if (req.method === 'PUT' && initItemsAndLinksToRefresh.includes(id)) {
-    if (id !== 'links') {
-      cache.del('init');
-    }
-  }
-
-  // When DynamoDB is active, skip loading the monolithic links doc.
-  // getLinked and updateLinkAtom read from links-store directly.
-  if (id === 'links' && useDynamoLinks) {
+  // Links live in the links store (chronas-links), not in a "links" document:
+  // getLinked and updateLinkAtom read and write it directly.
+  if (id === 'links') {
     req.entity = { _id: 'links', data: {} };
     return next();
-  }
-
-  if (req.method === 'GET' && id === 'links') {
-    const cachedLinks = cache.get('links');
-    if (cachedLinks) {
-      req.entity = cachedLinks;
-      return next();
-    }
   }
 
   Metadata.get(id, req.method)
@@ -198,12 +182,6 @@ function update(req, res, next, fromRevision = false) {
     .catch((e) => { if (!fromRevision) next(e); });
 }
 
-function updateSinglePromise(req, res, next, fromRevision = false) {
-  return new Promise((resolve) => {
-    updateSingle(req, res, next, fromRevision, resolve);
-  });
-}
-
 function updateSingle(req, res, next, from = false, resolve) {
   const fromRevision = (from === 'revision');
   const metadata = req.entity;
@@ -254,65 +232,17 @@ function updateLinkAtom(req, res, next, isAddLink, resolve = false) {
   const sourceRef = `${linkedTypeAccessor[linkedItemType1]}:${linkedItemKey1}`;
   const targetRef = `${linkedTypeAccessor[linkedItemType2]}:${linkedItemKey2}`;
 
-  if (useDynamoLinks) {
-    const linkOp = isAddLink
-      ? linksStore.addLink(sourceRef, targetRef, type1, type2)
-      : linksStore.removeLink(sourceRef, targetRef);
+  const linkOp = isAddLink
+    ? linksStore.addLink(sourceRef, targetRef, type1, type2)
+    : linksStore.removeLink(sourceRef, targetRef);
 
-    linkOp.then(() => {
-      if (resolve) return resolve();
-      revisionCtrl.addUpdateSingleRevision(req, res, next);
-    }).catch((err) => {
-      if (resolve) return resolve();
-      next(err);
-    });
-    return;
-  }
-
-  // Legacy DocumentDB path
-  const prevValue1 = req.entity.data[sourceRef] || false;
-  const prevValue2 = req.entity.data[targetRef] || false;
-
-  let newNextBody1 = (prevValue1) || [[], []];
-  let newNextBody2 = (prevValue2) || [[], []];
-
-  if (isAddLink) {
-    if (newNextBody1[linkedTypeAccessor[linkedItemType2]].map(el => el[0]).indexOf(linkedItemKey2) === -1) {
-      newNextBody1[linkedTypeAccessor[linkedItemType2]].push([linkedItemKey2, type2]);
-    } else if (type2 === 'b') {
-      newNextBody1[linkedTypeAccessor[linkedItemType2]] = newNextBody1[linkedTypeAccessor[linkedItemType2]].map((el) => {
-        if (el[0] === linkedItemKey2) el[1] = 'b';
-        return el;
-      });
-    }
-    if (newNextBody2[linkedTypeAccessor[linkedItemType1]].map(el => el[0]).indexOf(linkedItemKey1) === -1) {
-      newNextBody2[linkedTypeAccessor[linkedItemType1]].push([linkedItemKey1, type1]);
-    } else if (type1 === 'b') {
-      newNextBody2[linkedTypeAccessor[linkedItemType1]] = newNextBody2[linkedTypeAccessor[linkedItemType1]].map((el) => {
-        if (el[0] === linkedItemKey1) el[1] = 'b';
-        return el;
-      });
-    }
-  } else {
-    newNextBody1[linkedTypeAccessor[linkedItemType2]] = newNextBody1[linkedTypeAccessor[linkedItemType2]].filter(el => el[0] !== linkedItemKey2);
-    newNextBody2[linkedTypeAccessor[linkedItemType1]] = newNextBody2[linkedTypeAccessor[linkedItemType1]].filter(el => el[0] !== linkedItemKey1);
-    if (newNextBody1[0].length === 0 && newNextBody1[1].length === 0) newNextBody1 = -1;
-    if (newNextBody2[0].length === 0 && newNextBody2[1].length === 0) newNextBody2 = -1;
-  }
-
-  req.body.nextBody = newNextBody1;
-  req.body.subEntityId = sourceRef;
-  updateSinglePromise(req, res, next, 'revision')
-    .then(() => {
-      if (!resolve) revisionCtrl.addUpdateSingleRevision(req, res, next, false);
-      req.body.nextBody = newNextBody2;
-      req.body.subEntityId = targetRef;
-      return updateSinglePromise(req, res, next, 'revision')
-        .then(() => {
-          if (resolve) return resolve();
-          revisionCtrl.addUpdateSingleRevision(req, res, next);
-        });
-    });
+  linkOp.then(() => {
+    if (resolve) return resolve();
+    revisionCtrl.addUpdateSingleRevision(req, res, next);
+  }).catch((err) => {
+    if (resolve) return resolve();
+    next(err);
+  });
 }
 
 // Edge-cached like the other public metadata reads; browsers revalidate so an
@@ -335,11 +265,8 @@ function checkLinkedSource(req, res, next) {
 }
 
 function loadForLinked(req, res, next) {
-  if (useDynamoLinks) {
-    req.entity = { _id: 'links', data: {} };
-    return next();
-  }
-  return load(req, res, next, req.params.linksDocId);
+  req.entity = { _id: 'links', data: {} };
+  return next();
 }
 
 function getLinked(req, res, next, resolve = false) {
@@ -356,13 +283,10 @@ function getLinked(req, res, next, resolve = false) {
 
   if (!sourceItem) return res.status(400).send('query parameter "source" is required in the form of 0:markerId or 1:metadataId.');
 
-  // Get linked items — from links-store (DynamoDB) or monolithic doc (DocumentDB)
-  const linkedItemsPromise = useDynamoLinks
-    ? linksStore.getLinked(sourceItem).then(result => {
-      if (result.markers.length === 0 && result.metadata.length === 0) return false;
-      return [result.markers, result.metadata];
-    })
-    : Promise.resolve(req.entity.data[sourceItem] || false);
+  const linkedItemsPromise = linksStore.getLinked(sourceItem).then(result => {
+    if (result.markers.length === 0 && result.metadata.length === 0) return false;
+    return [result.markers, result.metadata];
+  });
 
   linkedItemsPromise.then((linkedItems) => {
     const resObj = { map: [], media: [] };
