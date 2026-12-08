@@ -1,12 +1,12 @@
 import express from 'express';
 
-import forumRoutes from '../boardComponent/entities/forum/api.js';
 import versionCtrl from '../controllers/version.controller.js';
 
 import areaRoutes from './area.route.js';
 import authRoutes from './auth.route.js';
 import collectionRoutes from './collection.route.js';
 import flagRoutes from './flag.route.js';
+import forumRoutes from './forum.route.js';
 import gameRoutes from './game.route.js';
 import userRoutes from './user.route.js';
 import contactRoutes from './contact.router.js';
@@ -56,8 +56,7 @@ router.use('/revisions', revisionRoutes);
 router.get('/welcome', versionCtrl.getPlusUser);
 router.use('/version', versionRoutes);
 
-// Third Party ReForum App
-// mount forum routes at /board/forum
+// mount the retired forum routes at /board/forum
 router.use('/board/forum', forumRoutes);
 
 router.use('/statistics', statisticsRoutes);

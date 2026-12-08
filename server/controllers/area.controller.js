@@ -639,29 +639,6 @@ function updateMany(req, res, next) {
   if (!waitForCompletion) return next();
 }
 
-function revertSingle(req, res, next, year, newBody) {
-  return new Promise((resolve, reject) => {
-    const provinces = Object.keys(newBody);
-    Area.findOne({ year })
-      .exec()
-      .then((area) => {
-        provinces.forEach((province) => {
-          const provinceValues = newBody[province];
-          provinceValues.forEach((singleValue, index) => {
-            if (typeof newBody[province][index] !== 'undefined' && area.data[province][index] !== newBody[province][index]) {
-              area.data[province][index] = newBody[province][index];
-              area.markModified('data');
-            }
-          });
-        });
-        area.save()
-          .then(() => resolve())
-          .catch(e => reject(e));
-      })
-      .catch(e => reject(e));
-  });
-}
-
 /**
  * Update existing area
  * @property {string} req.body.areaname - The areaname of area.
@@ -735,4 +712,4 @@ function getRanges(obj) {
   return compressedObj;
 }
 
-export default { aggregateProvinces, aggregateDimension, load, get, create, update, updateMany, replaceAll, list, remove, revertSingle, defineEntity };
+export default { aggregateProvinces, aggregateDimension, load, get, create, update, updateMany, replaceAll, list, remove, defineEntity };

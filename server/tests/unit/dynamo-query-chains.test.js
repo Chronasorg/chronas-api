@@ -7,7 +7,7 @@ import { setupDynamoLocal, teardownDynamoLocal, seedTable } from '../helpers/dyn
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-let MarkerDynamo, MetadataDynamo, AreaDynamo, FlagDynamo, UserDynamo, RevisionDynamo, ForumDynamo, OpinionDynamo;
+let MarkerDynamo, MetadataDynamo, AreaDynamo, UserDynamo, RevisionDynamo;
 
 before(async function () {
   this.timeout(15000);
@@ -16,27 +16,20 @@ before(async function () {
   const markers = JSON.parse(await readFile(path.join(__dirname, '../fixtures/dynamo/markers-sample.json'), 'utf8'));
   const metadata = JSON.parse(await readFile(path.join(__dirname, '../fixtures/dynamo/metadata-sample.json'), 'utf8'));
   const areas = JSON.parse(await readFile(path.join(__dirname, '../fixtures/dynamo/areas-sample.json'), 'utf8'));
-  const flags = JSON.parse(await readFile(path.join(__dirname, '../fixtures/dynamo/flags-sample.json'), 'utf8'));
   const users = JSON.parse(await readFile(path.join(__dirname, '../fixtures/dynamo/users-sample.json'), 'utf8'));
   const revisions = JSON.parse(await readFile(path.join(__dirname, '../fixtures/dynamo/revisions-sample.json'), 'utf8'));
-  const board = JSON.parse(await readFile(path.join(__dirname, '../fixtures/dynamo/board-sample.json'), 'utf8'));
 
   await seedTable('chronas-markers', markers);
   await seedTable('chronas-metadata', metadata);
   await seedTable('chronas-areas', areas);
-  await seedTable('chronas-flags', flags);
   await seedTable('chronas-users', users);
   await seedTable('chronas-revisions', revisions);
-  await seedTable('chronas-board', board);
 
   MarkerDynamo = (await import('../../models/dynamo/marker.dynamo.js')).default;
   MetadataDynamo = (await import('../../models/dynamo/metadata.dynamo.js')).default;
   AreaDynamo = (await import('../../models/dynamo/area.dynamo.js')).default;
-  FlagDynamo = (await import('../../models/dynamo/flag.dynamo.js')).default;
   UserDynamo = (await import('../../models/dynamo/user.dynamo.js')).default;
   RevisionDynamo = (await import('../../models/dynamo/revision.dynamo.js')).default;
-  ForumDynamo = (await import('../../boardComponent/entities/forum/model.dynamo.js')).default;
-  OpinionDynamo = (await import('../../boardComponent/entities/opinion/model.dynamo.js')).default;
 });
 
 after(async () => {
@@ -79,21 +72,6 @@ describe('QueryProxy chain patterns (matches exact controller call sites)', () =
       const area = await AreaDynamo.findOne({ year: 1000 }).exec();
       expect(area).to.not.be.null;
       expect(area.data).to.have.property('Kiev');
-    });
-  });
-
-  describe('Flag.findOne({fullUrl}).then() — flag.controller:11', () => {
-    it('works with .then() directly (no exec)', async () => {
-      const flag = await FlagDynamo.findOne({ fullUrl: '%2Fv1%2Fmarkers%2FBattle_of_Hastings' });
-      expect(flag).to.not.be.null;
-      expect(flag._id).to.equal('flag-001');
-    });
-  });
-
-  describe('Flag.findOne({fullUrl}).lean().exec() — flag.controller:46', () => {
-    it('works with lean.exec chain', async () => {
-      const flag = await FlagDynamo.findOne({ fullUrl: '%2Fv1%2Fmarkers%2FBattle_of_Hastings' }).lean().exec();
-      expect(flag).to.not.be.null;
     });
   });
 
@@ -143,23 +121,6 @@ describe('QueryProxy chain patterns (matches exact controller call sites)', () =
       const rev = await RevisionDynamo.findById('rev-001');
       expect(rev).to.not.be.null;
       expect(rev.type).to.equal('PUT');
-    });
-  });
-
-  describe('Forum.findOne({forum_slug}).exec() — forum/controller:46', () => {
-    it('returns forum via exec chain', async () => {
-      const forum = await ForumDynamo.findOne({ forum_slug: 'general' }).exec();
-      expect(forum).to.not.be.null;
-      expect(forum.forum_name).to.equal('General Discussion');
-    });
-  });
-
-  describe('Opinion.findOne({_id}).exec().then() — opinion/controller:93', () => {
-    it('returns opinion instance with .save()', async () => {
-      const opinion = await OpinionDynamo.findOne({ _id: 'o001' }).exec();
-      expect(opinion).to.not.be.null;
-      expect(opinion.score).to.equal(5);
-      expect(typeof opinion.save).to.equal('function');
     });
   });
 });

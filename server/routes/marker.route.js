@@ -19,7 +19,6 @@ router.route('/')
   /** POST /v1/markers - Create new marker */
   .post(
     revisionCtrl.addCreateRevision,
-    // validate(paramValidation.createMarker),
     markerCtrl.create);
 
 router.route('/:markerId')
@@ -30,7 +29,6 @@ router.route('/:markerId')
 
   /** PUT /v1/markers/:markerId - Update marker */
   .put(
-    // validate(paramValidation.updateMarker),
     revisionCtrl.addUpdateRevision,
     markerCtrl.update)
 

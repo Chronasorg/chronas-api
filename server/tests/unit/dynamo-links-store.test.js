@@ -60,21 +60,6 @@ describe('links-store (DynamoDB Local)', () => {
     });
   });
 
-  describe('batchGetLinked()', () => {
-    it('returns linked data for multiple entities', async () => {
-      const result = await linksStore.batchGetLinked([
-        '0:Battle_of_Hastings', '0:London'
-      ]);
-      expect(result['0:Battle_of_Hastings'].markers).to.have.lengthOf(2);
-      expect(result['0:London'].markers).to.have.lengthOf(1);
-    });
-
-    it('returns empty object for empty input', async () => {
-      const result = await linksStore.batchGetLinked([]);
-      expect(result).to.deep.equal({});
-    });
-  });
-
   describe('addLink()', () => {
     it('creates a bidirectional link between two new entities', async () => {
       await linksStore.addLink('0:Rome', '1:e_Roman_Empire', 'a', 'a');

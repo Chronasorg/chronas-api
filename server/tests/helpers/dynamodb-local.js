@@ -214,64 +214,10 @@ async function loadTableDefs() {
       ]
     },
     {
-      TableName: `${prefix}-flags`,
-      AttributeDefinitions: [
-        { AttributeName: '_id', AttributeType: 'S' },
-        { AttributeName: 'fullUrl', AttributeType: 'S' }
-      ],
-      KeySchema: [{ AttributeName: '_id', KeyType: 'HASH' }],
-      BillingMode: 'PAY_PER_REQUEST',
-      GlobalSecondaryIndexes: [
-        { IndexName: 'GSI-FullUrl', KeySchema: [{ AttributeName: 'fullUrl', KeyType: 'HASH' }], Projection: { ProjectionType: 'ALL' } }
-      ]
-    },
-    {
-      TableName: `${prefix}-collections`,
-      AttributeDefinitions: [
-        { AttributeName: '_id', AttributeType: 'S' },
-        { AttributeName: 'owner', AttributeType: 'S' },
-        { AttributeName: 'title', AttributeType: 'S' }
-      ],
-      KeySchema: [{ AttributeName: '_id', KeyType: 'HASH' }],
-      BillingMode: 'PAY_PER_REQUEST',
-      GlobalSecondaryIndexes: [
-        { IndexName: 'GSI-OwnerTitle', KeySchema: [{ AttributeName: 'owner', KeyType: 'HASH' }, { AttributeName: 'title', KeyType: 'RANGE' }], Projection: { ProjectionType: 'ALL' } }
-      ]
-    },
-    {
-      TableName: `${prefix}-games`,
-      AttributeDefinitions: [
-        { AttributeName: '_id', AttributeType: 'S' },
-        { AttributeName: '_entity', AttributeType: 'S' },
-        { AttributeName: 'identified', AttributeType: 'N' }
-      ],
-      KeySchema: [{ AttributeName: '_id', KeyType: 'HASH' }],
-      BillingMode: 'PAY_PER_REQUEST',
-      GlobalSecondaryIndexes: [
-        { IndexName: 'GSI-Highscore', KeySchema: [{ AttributeName: '_entity', KeyType: 'HASH' }, { AttributeName: 'identified', KeyType: 'RANGE' }], Projection: { ProjectionType: 'ALL' } }
-      ]
-    },
-    {
       TableName: `${prefix}-rate-limits`,
       AttributeDefinitions: [{ AttributeName: '_id', AttributeType: 'S' }],
       KeySchema: [{ AttributeName: '_id', KeyType: 'HASH' }],
       BillingMode: 'PAY_PER_REQUEST'
-    },
-    {
-      TableName: `${prefix}-board`,
-      AttributeDefinitions: [
-        { AttributeName: 'PK', AttributeType: 'S' },
-        { AttributeName: 'SK', AttributeType: 'S' },
-        { AttributeName: 'qa_id', AttributeType: 'S' },
-        { AttributeName: 'date', AttributeType: 'S' },
-        { AttributeName: 'forum_id', AttributeType: 'S' }
-      ],
-      KeySchema: [{ AttributeName: 'PK', KeyType: 'HASH' }, { AttributeName: 'SK', KeyType: 'RANGE' }],
-      BillingMode: 'PAY_PER_REQUEST',
-      GlobalSecondaryIndexes: [
-        { IndexName: 'GSI-QA', KeySchema: [{ AttributeName: 'qa_id', KeyType: 'HASH' }, { AttributeName: 'date', KeyType: 'RANGE' }], Projection: { ProjectionType: 'ALL' } },
-        { IndexName: 'GSI-ForumId', KeySchema: [{ AttributeName: 'forum_id', KeyType: 'HASH' }, { AttributeName: 'date', KeyType: 'RANGE' }], Projection: { ProjectionType: 'ALL' } }
-      ]
     }
   ];
 }

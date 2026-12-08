@@ -14,8 +14,6 @@ let AreaDynamo;
 before(async function () {
   this.timeout(15000);
   await setupDynamoLocal();
-  // Force USE_DYNAMODB_AREAS so the switch file loads the dynamo model.
-  process.env.USE_DYNAMODB_AREAS = 'true';
   const mod = await import('../../models/dynamo/area.dynamo.js');
   AreaDynamo = mod.default;
 });

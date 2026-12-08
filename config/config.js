@@ -1,78 +1,28 @@
 import Joi from 'joi';
-import memoryCache from 'memory-cache';
 import dotenv from 'dotenv';
 
-export const cache = memoryCache;
-
-const mergedSecrets = {};
-
-if (process.env.chronasConfig !== undefined && process.env.chronasConfig !== null) {
-  const lambdaEnv = JSON.parse(process.env.chronasConfig);
-  Object.assign(mergedSecrets, process.env);
-  Object.keys(lambdaEnv).forEach((key) => { mergedSecrets[key] = lambdaEnv[key]; });
-} else {
-  const envFile = process.env.NODE_ENV === 'test' ? '.env.test' : '.env';
-  dotenv.config({ path: envFile, quiet: true });
-  Object.assign(mergedSecrets, process.env);
-}
+// Local runs and tests read .env or .env.test. The Web Function gets its
+// environment from the revision (infra/api-edge/web-function.sh), and
+// config/bootstrap.js has put JWT_SECRET into process.env before this module
+// is imported.
+const envFile = process.env.NODE_ENV === 'test' ? '.env.test' : '.env';
+dotenv.config({ path: envFile, quiet: true });
 
 const envVarsSchema = Joi.object({
   NODE_ENV: Joi.string()
     .valid('development', 'production', 'test', 'provision')
     .default('development'),
-  PORT: Joi.number()
-    .default(4040),
   JWT_SECRET: Joi.string().required()
-    .description('JWT Secret required to sign'),
-  region: Joi.string()
-    .default('eu-west-1'),
-
-  // DynamoDB feature flags. Every in-scope model has been migrated to
-  // DynamoDB — these remain as switches for local overrides only.
-  USE_DYNAMODB_AREAS: Joi.boolean().default(true),
-  USE_DYNAMODB_MARKERS: Joi.boolean().default(true),
-  USE_DYNAMODB_METADATA: Joi.boolean().default(true),
-  USE_DYNAMODB_USERS: Joi.boolean().default(true),
-  USE_DYNAMODB_FLAGS: Joi.boolean().default(true),
-  USE_DYNAMODB_REVISIONS: Joi.boolean().default(true),
-  USE_DYNAMODB_BOARD: Joi.boolean().default(true),
-  DYNAMODB_TABLE_PREFIX: Joi.string().default('chronas')
-
+    .description('JWT Secret required to sign')
 }).unknown()
   .required();
 
-const { error, value: envVars } = envVarsSchema.validate(mergedSecrets);
+const { error, value: envVars } = envVarsSchema.validate({ ...process.env });
 if (error) {
   throw new Error(`Config validation error: ${error.message}`);
 }
 
-export const initItemsAndLinksToRefresh = ['provinces', 'links', 'ruler', 'culture', 'religion', 'capital', 'province', 'religionGeneral'];
-
 export const config = {
   env: envVars.NODE_ENV,
-  port: envVars.PORT,
-  jwtSecret: envVars.JWT_SECRET,
-  awsRegion: envVars.region,
-  paypalClientId: envVars.PAYPAL_CLIENT_ID,
-  cloudinaryUrl: envVars.CLOUDINARY_URL,
-  paypalClientSecret: envVars.PAYPAL_CLIENT_SECRET,
-  rumEndpoint: envVars.RUMENDPOINT,
-  rumRoleArn: envVars.RUMROLEARN,
-  rumIdentityPool: envVars.RUMIDENTITYPOOL,
-  rumApplicationId: envVars.RUMAPPLICATIONID,
-  chronasHost: envVars.CHRONAS_HOST,
-  dynamodb: {
-    tablePrefix: envVars.DYNAMODB_TABLE_PREFIX,
-    useAreas: envVars.USE_DYNAMODB_AREAS,
-    useMarkers: envVars.USE_DYNAMODB_MARKERS,
-    useMetadata: envVars.USE_DYNAMODB_METADATA,
-    useUsers: envVars.USE_DYNAMODB_USERS,
-    useFlags: envVars.USE_DYNAMODB_FLAGS,
-    useRevisions: envVars.USE_DYNAMODB_REVISIONS,
-    useBoard: envVars.USE_DYNAMODB_BOARD
-  }
+  jwtSecret: envVars.JWT_SECRET
 };
-
-if (config.env !== 'production') {
-  console.log('Config loaded (env=%s, port=%s, dynamodb=%j)', config.env, config.port, config.dynamodb);
-}

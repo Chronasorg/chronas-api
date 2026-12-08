@@ -4,7 +4,6 @@ import { expect } from 'chai';
 import BoundedCache from '../../helpers/bounded-cache.js';
 import AreaDynamo, { areaCache } from '../../models/dynamo/area.dynamo.js';
 import MetadataDynamo, { metadataCache } from '../../models/dynamo/metadata.dynamo.js';
-import { cache } from '../../../config/config.js';
 
 /**
  * In-process caches must stay bounded however many distinct URLs a client
@@ -83,7 +82,7 @@ describe('## Bounded in-process caches', () => {
       c.set('a', 'x'.repeat(10));
       c.set('a', 'x'.repeat(5));
       expect(c.bytes).to.equal(7);
-      c.deleteWhere(key => key === 'a');
+      c.delete('a');
       expect(c.bytes).to.equal(0);
     });
   });
@@ -97,14 +96,12 @@ describe('## Bounded in-process caches', () => {
     it('a 5,000-year sweep keeps at most 100 years in memory', async () => {
       const fake = fakeDocClient((name, input) => areaItem(input.Key._id));
       globalThis.__TEST_DYNAMO_DOC_CLIENT = fake;
-      const before = cache.size();
 
       for (let year = -2000; year < 3000; year += 1) await AreaDynamo.get(String(year));
 
       expect(fake.calls.GetCommand).to.equal(5000);
       expect(areaCache.size).to.equal(100);
       expect(areaCache.bytes).to.be.at.most(areaCache.maxBytes);
-      expect(cache.size()).to.equal(before);
     });
 
     it('a repeated read is served from memory', async () => {

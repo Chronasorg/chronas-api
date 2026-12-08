@@ -54,10 +54,6 @@ export default class UserDynamo extends DynamoDocument {
     throw new APIError('User not found', httpStatus.NOT_FOUND);
   }
 
-  static findByEmail(email) {
-    return UserDynamo.findById(email.toLowerCase());
-  }
-
   static async list(options = {}) {
     const { start = 0, limit = 20, sort = 'karma', order = 'desc' } = options;
     const items = [];

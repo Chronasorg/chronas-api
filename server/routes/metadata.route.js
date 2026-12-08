@@ -25,7 +25,6 @@ router.route('/')
   /** POST /v1/metadata - Create new metadata */
   .post(
     revisionCtrl.addCreateRevision,
-    // validate(paramValidation.createMetadata),
     metadataCtrl.create);
 
 router.route('/:metadataId')

@@ -195,11 +195,8 @@ describe('MarkerDynamo (DynamoDB Local, real data)', () => {
     });
   });
 
-  describe('switch file routing', () => {
-    it('loads MarkerDynamo when USE_DYNAMODB_MARKERS=true', async () => {
-      process.env.USE_DYNAMODB_MARKERS = 'true';
-      // Can't re-import the switch file easily due to ESM caching,
-      // so just verify the class shape.
+  describe('model shape', () => {
+    it('exposes the table name and the list and get methods', () => {
       expect(MarkerDynamo.tableName).to.equal('chronas-markers');
       expect(typeof MarkerDynamo.list).to.equal('function');
       expect(typeof MarkerDynamo.get).to.equal('function');

@@ -1,11 +1,9 @@
 import express from 'express';
-import httpStatus from 'http-status';
+
+import { retired } from '../helpers/require-auth.js';
 
 const router = express.Router();
-
-const gone = (_req, res) => res.status(httpStatus.GONE).json({
-  message: 'The contact API has been retired.'
-});
+const gone = retired('The contact API has been retired.');
 
 router.all('/', gone);
 router.all('/*splat', gone);
