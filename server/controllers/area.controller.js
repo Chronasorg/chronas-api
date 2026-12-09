@@ -7,13 +7,6 @@ import passError, { logLateError } from '../helpers/pass-error.js';
 import { publicCacheControl } from '../helpers/edge-cache.js';
 import { config } from '../../config/config.js';
 
-const dimAccessor = {
-  ruler: 0,
-  culture: 1,
-  religion: 2,
-  religionGeneral: 2
-};
-
 /**
  * Load area and append to req.
  */
@@ -63,267 +56,6 @@ async function create(req, res, next) {
   } catch (e) {
     next(e);
   }
-}
-
-function aggregateProvinces(req, res, next, resolve = false) {
-  const province = req.query.province || false;
-  // TODO: allow for aggregation of single provinces upon change
-
-  Metadata.findById('religion')
-    .lean()
-    .exec()
-    .then((religion) => {
-      const religionMap = religion.data;
-      const aggregatedData = {};
-      const prevData = {};
-
-      const areaStream = Area
-        .find()
-        .sort({ year: 1 })
-        .cursor();
-
-      let setUp = false;
-
-      areaStream.on('data', (area) => {
-        const currData = area.data;
-        const currYear = area.year;
-
-        if (!setUp) {
-          Object.keys(currData).forEach((currProv) => {
-            aggregatedData[currProv] = {
-              ruler: [],
-              religion: [],
-              religionGeneral: [],
-              culture: [],
-              capital: [],
-              population: []
-            };
-            prevData[currProv] = {
-              ruler: '',
-              religion: '',
-              religionGeneral: '',
-              culture: '',
-              capital: '',
-              population: ''
-            };
-          });
-          setUp = true;
-        }
-
-        Object.keys(currData).forEach((currProv) => {
-          if (typeof aggregatedData[currProv] === 'undefined') return;
-          const currProvData = currData[currProv];
-          if (typeof currProvData === 'undefined' || currProvData === null) return;
-          if (currProvData[0] !== prevData[currProv].ruler) {
-            aggregatedData[currProv].ruler.push({ [currYear]: currProvData[0] });
-            prevData[currProv].ruler = currProvData[0];
-          }
-          if (currProvData[1] !== prevData[currProv].culture) {
-            aggregatedData[currProv].culture.push({ [currYear]: currProvData[1] });
-            prevData[currProv].culture = currProvData[1];
-          }
-          if (currProvData[2] !== prevData[currProv].religion) {
-            aggregatedData[currProv].religion.push({ [currYear]: currProvData[2] });
-            prevData[currProv].religion = currProvData[2];
-            if (religionMap[currProvData[2]] && prevData[currProv].religionGeneral !== religionMap[currProvData[2]][3]) {
-              aggregatedData[currProv].religionGeneral.push({ [currYear]: religionMap[currProvData[2]][3] });
-              prevData[currProv].religionGeneral = religionMap[currProvData[2]][3];
-            }
-          }
-          if (currProvData[3] !== prevData[currProv].capital) {
-            aggregatedData[currProv].capital.push({ [currYear]: currProvData[3] });
-            prevData[currProv].capital = currProvData[3];
-          }
-          if (currYear % 100 === 0) {
-            aggregatedData[currProv].population.push({ [currYear]: currProvData[4] });
-          }
-        });
-      }).on('error', (e) => {
-        passError(req, res, next, e);
-      }).on('close', async () => {
-        try {
-          // Collect all metadata IDs to query in a single batch
-          const provKeys = Object.keys(aggregatedData).filter(
-            currProv => !province || currProv.toLowerCase() === province.toLowerCase()
-          );
-          const metadataIds = provKeys.map(p => `ap_${p.toLowerCase()}`);
-
-          // Single batch query instead of N individual findById calls
-          const existingMetadata = await Metadata.find({ _id: { $in: metadataIds } }).exec();
-          const existingMap = new Map(existingMetadata.map(m => [m._id, m]));
-
-          // Batch all writes using bulkWrite
-          const bulkOps = provKeys.map(currProv => {
-            const metadataId = `ap_${currProv.toLowerCase()}`;
-            if (existingMap.has(metadataId)) {
-              return {
-                updateOne: {
-                  filter: { _id: metadataId },
-                  update: { $set: { data: aggregatedData[currProv] } }
-                }
-              };
-            } else {
-              return {
-                updateOne: {
-                  filter: { _id: metadataId },
-                  update: { $set: { data: aggregatedData[currProv], type: 'ap' } },
-                  upsert: true
-                }
-              };
-            }
-          });
-
-          if (bulkOps.length > 0) {
-            await Metadata.bulkWrite(bulkOps);
-          }
-
-          if (resolve) return resolve();
-          res.send('OK');
-        } catch (e) {
-          passError(req, res, next, e);
-        }
-      });
-    })
-    .catch(e => passError(req, res, next, e));
-}
-
-function aggregateDimension(req, res, next, resolve = false) {
-  const dimension = req.query.dimension || false;
-  if (!dimension || (dimension !== 'ruler' && dimension !== 'culture' && dimension !== 'religion' && dimension !== 'religionGeneral')) {
-    // updateMany calls this after answering, also for capital or population edits.
-    if (resolve) return resolve();
-    return res.status(400).send('No valid dimension specified.');
-  }
-
-  Metadata.findById((dimension === 'religionGeneral') ? 'religion' : dimension)
-    .lean()
-    .exec()
-    .then((dimensionMetaRes) => {
-      const dimensionMeta = dimensionMetaRes.data;
-      const dimEntityList = (dimension === 'religionGeneral')
-        ? Object.values(dimensionMeta).map(entity => entity[3]).filter((el, i, a) => i === a.indexOf(el))
-        : Object.keys(dimensionMeta);
-
-      const aggregatedData = {};
-      const prevData = {};
-      const dimIndex = dimAccessor[dimension];
-
-      const areaStream = Area
-        .find()
-        .sort({ year: 1 })
-        .cursor();
-
-      let setUp = false;
-
-      areaStream.on('data', (area) => {
-        const currData = area.data;
-        const currYear = area.year;
-
-        let popTotal = 0;
-
-        if (!setUp) {
-          dimEntityList.forEach((currDimEntity) => {
-            aggregatedData[currDimEntity] = [];
-            prevData[currDimEntity] = {
-              provCount: 0,
-              popCount: 0,
-              popShare: 0
-            };
-          });
-          setUp = true;
-        }
-
-        const currYearAggregates = {};
-        dimEntityList.forEach((currDimEntity) => {
-          currYearAggregates[currDimEntity] = {
-            provCount: 0,
-            popCount: 0
-          };
-        });
-
-        Object.values(currData).forEach((currProvData) => {
-          if (typeof currProvData === 'undefined' || currProvData === null) return;
-          const currProvDim = (dimension === 'religionGeneral') ? (dimensionMeta[currProvData[dimIndex]] || {})[3] : currProvData[dimIndex];
-          const currProvPop = (isNaN(currProvData[4]) ? 0 : currProvData[4]);
-
-          popTotal += +currProvPop;
-
-          if (currYearAggregates[currProvDim]) {
-            currYearAggregates[currProvDim] = {
-              provCount: currYearAggregates[currProvDim].provCount + 1,
-              popCount: currYearAggregates[currProvDim].popCount + currProvPop
-            };
-          }
-        });
-
-        Object.keys(currYearAggregates).forEach((currDimEntity) => {
-          if (typeof aggregatedData[currDimEntity] === 'undefined') return;
-          const currValue = currYearAggregates[currDimEntity];
-          const currpopShare = currValue.popCount / popTotal * 100;
-          const prevDataValue = prevData[currDimEntity];
-
-          if (prevDataValue.provCount !== currValue.provCount) {
-            // add provCount entry
-            if (prevDataValue.provCount === 0 && !aggregatedData[currDimEntity].map(el => Object.keys(el)[0]).includes(`${currYear - 1}`)) {
-              aggregatedData[currDimEntity].push({ [currYear - 1]: [0, 0, 0] });
-            }
-            if (currValue.provCount === 0 && !aggregatedData[currDimEntity].map(el => Object.keys(el)[0]).includes(`${currYear - 1}`)) {
-              aggregatedData[currDimEntity].push({ [currYear - 1]: [prevDataValue.provCount, prevDataValue.popCount, prevDataValue.popShare] });
-            }
-            prevData[currDimEntity].provCount = currValue.provCount;
-            prevData[currDimEntity].popShare = currpopShare;
-            prevData[currDimEntity].popCount = currValue.popCount;
-
-            aggregatedData[currDimEntity].push({ [currYear]: [currValue.provCount, currValue.popCount, Math.round(currpopShare * 100) / 100] });
-          } else if (+currYear === 2000 && prevDataValue.provCount !== 0) {
-            aggregatedData[currDimEntity].push({ [currYear]: [prevDataValue.provCount, currValue.popCount, Math.round(currpopShare * 100) / 100] });
-          }
-        });
-        // popTotal
-      }).on('error', (e) => {
-        passError(req, res, next, e);
-      }).on('close', async () => {
-        try {
-          const dimKeys = Object.keys(aggregatedData);
-          const metadataIds = dimKeys.map(k => `a_${dimension}_${k}`);
-
-          // Single batch query instead of N individual findById calls
-          const existingMetadata = await Metadata.find({ _id: { $in: metadataIds } }).lean().exec();
-          const existingMap = new Map(existingMetadata.map(m => [m._id, m]));
-
-          const bulkOps = dimKeys.map(currDimEntity => {
-            const metadataId = `a_${dimension}_${currDimEntity}`;
-            const existing = existingMap.get(metadataId);
-            if (existing) {
-              return {
-                updateOne: {
-                  filter: { _id: metadataId },
-                  update: { $set: { data: { ...existing.data, influence: aggregatedData[currDimEntity] } } }
-                }
-              };
-            } else {
-              return {
-                updateOne: {
-                  filter: { _id: metadataId },
-                  update: { $set: { data: { influence: aggregatedData[currDimEntity] }, type: `a_${dimension}` } },
-                  upsert: true
-                }
-              };
-            }
-          });
-
-          if (bulkOps.length > 0) {
-            await Metadata.bulkWrite(bulkOps);
-          }
-
-          if (resolve) return resolve();
-          res.send('OK');
-        } catch (e) {
-          passError(req, res, next, e);
-        }
-      });
-    })
-    .catch(e => passError(req, res, next, e));
 }
 
 function _addRemoveLink(req, res, next, el, eORa, replaceWithId, toReplaceLinkId) {
@@ -483,16 +215,7 @@ function replaceAll(req, res, next) {
               }
             });
 
-            if (waitForCompletion) {
-              if (!res.headersSent) res.send('OK');
-            } else {
-              new Promise((resolve) => {
-                req.query.dimension = typeDim;
-                aggregateDimension(req, res, next, resolve);
-              }).then(() => {
-                aggregateProvinces(req, res, next, () => {});
-              });
-            }
+            if (waitForCompletion && !res.headersSent) res.send('OK');
           }), (_error) => {
           if (waitForCompletion && !res.headersSent) res.send('NOTOK');
         });
@@ -533,7 +256,7 @@ function replaceAll(req, res, next) {
  *
  * YEAR RANGE BEHAVIOR:
  * - Ranges <= 10 years: synchronous, waits for completion, chains to revision middleware
- * - Ranges > 10 years: returns response immediately, runs aggregation async
+ * - Ranges > 10 years: answers immediately and writes the years afterwards
  *
  * REVISION TRACKING:
  * prevBody/nextBody are compressed via getRanges() (consecutive years with identical
@@ -562,7 +285,6 @@ function updateMany(req, res, next) {
   if (!Array.isArray(provinces) || !provinces.every(province => typeof province === 'string')) {
     return next(new APIError('provinces must be an array of province names', httpStatus.BAD_REQUEST, true));
   }
-  const typeDim = ruler ? 'ruler' : culture ? 'culture' : religion ? 'religion' : null;
   const nextBody = []; // "SWE","swedish","redo","Stockholm",1000
 
   nextBody[0] = ruler;
@@ -621,16 +343,7 @@ function updateMany(req, res, next) {
     req.body.prevBody = getRanges(prevBody);
     req.body.nextBody = getRanges(trimmedNextBody);
 
-    if (waitForCompletion) {
-      return next();
-    } else {
-      new Promise((resolve) => {
-        req.query.dimension = typeDim;
-        aggregateDimension(req, res, next, resolve);
-      }).then(() => {
-        aggregateProvinces(req, res, next, () => {});
-      });
-    }
+    if (waitForCompletion) return next();
   }, (error) => {
     // Long ranges answered before the years were written.
     passError(req, res, next, error);
@@ -712,4 +425,4 @@ function getRanges(obj) {
   return compressedObj;
 }
 
-export default { aggregateProvinces, aggregateDimension, load, get, create, update, updateMany, replaceAll, list, remove, defineEntity };
+export default { load, get, create, update, updateMany, replaceAll, list, remove, defineEntity };
