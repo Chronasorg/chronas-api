@@ -2,6 +2,7 @@ import httpStatus from 'http-status';
 import Area from '../models/area.model.js';
 import Metadata from '../models/metadata.model.js';
 import metadataCtrl from '../controllers/metadata.controller.js';
+import * as linksStore from '../models/dynamo/links-store.js';
 import APIError from '../helpers/APIError.js';
 import passError, { logLateError } from '../helpers/pass-error.js';
 import { publicCacheControl } from '../helpers/edge-cache.js';
@@ -58,34 +59,52 @@ async function create(req, res, next) {
   }
 }
 
-function _addRemoveLink(req, res, next, el, eORa, replaceWithId, toReplaceLinkId) {
-  return new Promise((resolve) => {
-    req.body = {
-      linkedItemType1: el.properties.ct,
-      linkedItemType2: 'metadata', // because replace only affects area entities
-      linkedItemKey1: el.properties.id || el.properties.w,
-      linkedItemKey2: replaceWithId,
-      type1: eORa, // is for map
-      type2: eORa // is for map
-    };
-    new Promise((innerResolve) => {
-      metadataCtrl.updateLinkAtom(req, res, next, true, innerResolve);
-    }).then(() => {
-      req.body = {
-        linkedItemType1: el.properties.ct,
-        linkedItemType2: 'metadata', // because replace only affects area entities
-        linkedItemKey1: el.properties.id || el.properties.w,
-        linkedItemKey2: toReplaceLinkId
-      };
+/**
+ * What follows a replace: the items linked to the replaced entity whose year
+ * is in the range are linked to the new entity instead, and wars inside the
+ * range get the new ruler as participant. It runs next to the answer, so it
+ * uses nothing of the request or the response.
+ */
+async function moveLinksAndParticipants({ typeDim, toReplace, replaceWith, start, end }) {
+  // Adding and then removing the same link would delete it.
+  if (replaceWith === toReplace) return;
 
-      new Promise((innerResolve) => {
-        metadataCtrl.updateLinkAtom(req, res, next, false, innerResolve);
-      })
-        .then(() => resolve())
-        .catch(() => resolve());
-    })
-      .catch(() => resolve());
-  });
+  const oldRef = `1:ae|${typeDim}|${toReplace}`;
+  const newRef = `1:ae|${typeDim}|${replaceWith}`;
+  const linked = await metadataCtrl.linkedItems(oldRef);
+
+  // An item on the map list is linked as 'a', on the media list as 'e', on both as 'b'.
+  const linkTypes = new Map();
+  for (const [list, linkType] of [[linked.map, 'a'], [linked.media, 'e']]) {
+    for (const el of list) {
+      const { y, ct, id, w } = el.properties;
+      if (!(y >= start && y <= end)) continue;
+      const ref = `${ct === 'marker' ? 0 : 1}:${id || w}`;
+      linkTypes.set(ref, linkTypes.has(ref) ? 'b' : linkType);
+    }
+  }
+  for (const [ref, linkType] of linkTypes) {
+    await linksStore.addLink(ref, newRef, linkType, linkType);
+    await linksStore.removeLink(ref, oldRef);
+  }
+
+  // War participants are rulers: a culture or religion with the same key as a
+  // ruler must not rename it.
+  if (typeDim !== 'ruler') return;
+  const has = (war, name) => [0, 1].some(side => Array.isArray(war.data?.participants?.[side]) && war.data.participants[side].includes(name));
+  const wars = await Metadata.findBySubtypeBetweenYears('ew', +start + 1, +end - 1);
+  for (const found of wars.filter(war => has(war, toReplace))) {
+    // The index can lag behind the table: change what the table holds now.
+    const war = await Metadata.findById(found._id).exec();
+    if (!war || !has(war, toReplace)) continue;
+    for (const side of [0, 1]) {
+      const names = war.data.participants[side];
+      const at = Array.isArray(names) ? names.indexOf(toReplace) : -1;
+      if (at !== -1) names[at] = replaceWith;
+    }
+    war.markModified('data');
+    await war.save();
+  }
 }
 
 /**
@@ -93,7 +112,11 @@ function _addRemoveLink(req, res, next, el, eORa, replaceWithId, toReplaceLinkId
  *
  * WARNING: This replaces globally — every province matching the value is changed.
  * For targeted data corrections, use updateMany() with explicit province lists instead.
- * This function also updates metadata links and war participant data.
+ * Afterwards it moves the links of the replaced entity and renames it in war
+ * participants (moveLinksAndParticipants).
+ *
+ * Ranges over 10 years answer 'OK' immediately; the years, the revision and
+ * the links are written afterwards.
  */
 function replaceAll(req, res, next) {
   const { start, end = start, ruler, culture, religion, replaceWith } = req.body;
@@ -110,8 +133,6 @@ function replaceAll(req, res, next) {
   if (typeof replaceWith !== 'undefined') nextBody[typeId] = replaceWith;
 
   const typeDim = (ruler ? 'ruler' : culture ? 'culture' : 'religion');
-  const toReplaceLinkId = `ae|${typeDim}|${toReplace}`;
-  const replaceWithId = `ae|${typeDim}|${replaceWith}`;
 
   const prevBody = {};
   const trimmedNextBody = {};
@@ -167,59 +188,9 @@ function replaceAll(req, res, next) {
     , Promise.resolve()
   ).then(() => {
     // Links and war participants are updated in the background, next to the
-    // revision middleware that answers (next() below). Whatever answers
-    // second must not answer again, and a failure here is only logged.
-    Metadata.get('links', req.method)
-      .then((linkObj) => {
-        req.entity = linkObj;
-        req.query.source = `1:${toReplaceLinkId}`;
-        return new Promise((resolve) => {
-          metadataCtrl.getLinked(req, res, next, resolve);
-        });
-      })
-      .then((linkedItems) => {
-        const filteredMapItems = linkedItems.map.filter(el => {
-          const itemYear = ((el || {}).properties || {}).y;
-          return itemYear >= start && itemYear <= end;
-        });
-        const filteredMediaItems = linkedItems.media.filter(el => {
-          const itemYear = ((el || {}).properties || {}).y;
-          return itemYear >= start && itemYear <= end;
-        });
-
-        const mapItemsPromises = filteredMapItems.map(el => {
-          return [el, 'a', replaceWithId, toReplaceLinkId];
-        });
-        const mediaItemsPromises = filteredMediaItems.map(el => {
-          return [el, 'e', replaceWithId, toReplaceLinkId];
-        });
-        return mapItemsPromises.concat(mediaItemsPromises).reduce(
-          (p, x) => p.then(_ => _addRemoveLink(req, res, next, x[0], x[1], x[2], x[3])),
-          Promise.resolve()
-        ).then(() => Metadata.find({ subtype: 'ew', year: { $gt: start, $lt: end } })
-          .then((warMetadatas) => {
-            warMetadatas.forEach((warMetadata) => {
-              const attackersDirtyIndex = ((((warMetadata || {}).data || {}).participants || {})[0] || []).findIndex(el => el === toReplace);
-              const defenderDirtyIndex = ((((warMetadata || {}).data || {}).participants || {})[1] || []).findIndex(el => el === toReplace);
-
-              if (attackersDirtyIndex !== -1) {
-                warMetadata.data.participants[0][attackersDirtyIndex] = replaceWith;
-              }
-              if (defenderDirtyIndex !== -1) {
-                warMetadata.data.participants[1][defenderDirtyIndex] = replaceWith;
-              }
-
-              if (attackersDirtyIndex !== -1 || defenderDirtyIndex !== -1) {
-                warMetadata.markModified('data');
-                warMetadata.save().catch(e => logLateError(req, e));
-              }
-            });
-
-            if (waitForCompletion && !res.headersSent) res.send('OK');
-          }), (_error) => {
-          if (waitForCompletion && !res.headersSent) res.send('NOTOK');
-        });
-      })
+    // revision middleware (next() below), which answers unless a long range
+    // has answered already. A failure here is only logged.
+    moveLinksAndParticipants({ typeDim, toReplace, replaceWith, start, end })
       .catch(e => logLateError(req, e));
 
     // optimize prevBody and add revision record
@@ -256,7 +227,7 @@ function replaceAll(req, res, next) {
  *
  * YEAR RANGE BEHAVIOR:
  * - Ranges <= 10 years: synchronous, waits for completion, chains to revision middleware
- * - Ranges > 10 years: answers immediately and writes the years afterwards
+ * - Ranges > 10 years: answers 'OK' immediately, then writes the years and the revision
  *
  * REVISION TRACKING:
  * prevBody/nextBody are compressed via getRanges() (consecutive years with identical
@@ -343,13 +314,14 @@ function updateMany(req, res, next) {
     req.body.prevBody = getRanges(prevBody);
     req.body.nextBody = getRanges(trimmedNextBody);
 
-    if (waitForCompletion) return next();
+    // The revision middleware answers, unless a long range has answered already.
+    return next();
   }, (error) => {
     // Long ranges answered before the years were written.
     passError(req, res, next, error);
   });
 
-  if (!waitForCompletion) return next();
+  if (!waitForCompletion) return res.send('OK');
 }
 
 /**

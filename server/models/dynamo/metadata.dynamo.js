@@ -89,6 +89,16 @@ export default class MetadataDynamo extends DynamoDocument {
     return new QueryProxy(promise);
   }
 
+  /**
+   * The documents of one subtype with yearLo <= year <= yearHi, read through
+   * GSI-SubtypeYear. A find() with these filters would scan the whole table.
+   */
+  static async findBySubtypeBetweenYears(subtype, yearLo, yearHi) {
+    if (!Number.isFinite(yearLo) || !Number.isFinite(yearHi) || yearLo > yearHi) return [];
+    const items = await querySubtypeYearGSI([subtype], yearLo, yearHi, {});
+    return items.map(item => new MetadataDynamo(decodeFromRead(item)));
+  }
+
   static async get(id, _method = '') {
     const doc = await MetadataDynamo.findById(id).exec();
     if (doc) return doc;
