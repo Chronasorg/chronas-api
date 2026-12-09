@@ -7,7 +7,6 @@ import DynamoDocument from './dynamo-document.js';
 import DynamoQuery from './dynamo-query.js';
 import QueryProxy from './query-proxy.js';
 import { getDocClient, getDynamoClient, tableName, isPossibleKey } from './dynamo-client.js';
-import { notImplemented } from './not-implemented.js';
 import BoundedCache from '../../helpers/bounded-cache.js';
 import { cacheDataAge } from '../../helpers/edge-cache.js';
 import { markDirty } from '../../helpers/edge-invalidation.js';
@@ -40,8 +39,7 @@ export const areaCache = new BoundedCache({
  * year change, so the shape is intentionally minimal.
  *
  * Scope: `get`, `findById`, `findOne({year})`, `save`, `find()` via the
- * generic DynamoQuery (scan). `aggregate()` and `bulkWrite()` are stubbed
- * because the admin aggregation path isn't in the migration scope.
+ * generic DynamoQuery (scan).
  */
 export default class AreaDynamo extends DynamoDocument {
   static tableName = TABLE;
@@ -120,16 +118,6 @@ export default class AreaDynamo extends DynamoDocument {
   static list(_options = {}) {
     return new DynamoQuery(AreaDynamo, {}).exec();
   }
-
-  static aggregate = notImplemented(
-    'Area.aggregate',
-    'Admin aggregation paths (aggregateProvinces, aggregateDimension) are out of scope.'
-  );
-
-  static bulkWrite = notImplemented(
-    'Area.bulkWrite',
-    'Used by area aggregation admin paths — out of scope.'
-  );
 }
 
 function restoreEmptyStrings(data) {
