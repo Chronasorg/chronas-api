@@ -38,7 +38,7 @@ cat > $RESULTS_FILE << 'EOF'
         <div class="header">
             <h1>🚀 Chronas API Test Monitoring Results</h1>
             <p>Comprehensive API testing every 30 seconds for 3 minutes</p>
-            <p><strong>Test Suite:</strong> Enhanced Postman Collection (34 requests, 67 assertions)</p>
+            <p><strong>Test Suite:</strong> Enhanced Postman Collection</p>
         </div>
         
         <div class="summary">

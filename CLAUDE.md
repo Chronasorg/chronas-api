@@ -15,8 +15,10 @@ npm test                     # Unit tests (server/tests/unit) against dynalite
 npm run test:integration     # Round-trip tests through real Express + dynalite (server/tests/integration)
 npm run test:coverage        # c8 coverage report
 npm run lint                 # ESLint with auto-fix
+npm run test:postman:local   # The Postman collection against the API on this machine (dynalite), with its gate checks
+npm run test:postman:coverage  # The same, plus the code coverage of the run
 npm run test:postman:dev     # Newman/Postman tests against dev
-npm run test:postman:prod    # Newman/Postman tests against production
+npm run test:postman:prod    # Newman/Postman tests against production (needs API_SMOKE_PASSWORD)
 ```
 
 `test:integration` is a separate suite — it spins up the real Express app and
@@ -31,7 +33,7 @@ Single test file:
 cross-env NODE_ENV=test mocha --require server/tests/helpers.js server/tests/unit/dynamo-foundation.test.js --exit
 ```
 
-Local run: `AWS_LAMBDA_HTTP_ENDPOINT=127.0.0.1:3000 JWT_SECRET=dev node index.js` (needs AWS credentials or `DYNAMODB_ENDPOINT` for data). Testing is otherwise via dynalite in unit/integration tests and Postman against production. Key required env var: `JWT_SECRET` (or `JWT_SECRET_PARAMETER`, the SSM SecureString the Web Function loads it from; `SECRET_CONFIG_NAME` for a Secrets Manager secret). Entry point: `index.js` → `web-server.js`.
+Local run: `AWS_LAMBDA_HTTP_ENDPOINT=127.0.0.1:3000 JWT_SECRET=dev node index.js` (needs AWS credentials or `DYNAMODB_ENDPOINT` for data). Testing is otherwise via dynalite in unit/integration tests (including the Postman collection, `npm run test:postman:local`) and Postman against production. Key required env var: `JWT_SECRET` (or `JWT_SECRET_PARAMETER`, the SSM SecureString the Web Function loads it from; `SECRET_CONFIG_NAME` for a Secrets Manager secret). Entry point: `index.js` → `web-server.js`.
 
 ## Production Architecture (AWS, eu-west-1, account 937826731833)
 
@@ -116,8 +118,8 @@ The `USE_DYNAMODB_*` feature flags are gone (2026-12-08): DynamoDB is the only s
 
 ## Testing
 
-- **Unit/Integration tests**: Mocha + Chai (2026-12-09: 651 unit tests, 148 integration tests). DynamoDB models tested against dynalite (in-memory emulator). Test env auto-configured in `server/tests/helpers.js`. `server/tests/integration/web-server.test.js` starts `web-server.js` and `index.js` as their own processes, the way the runtime does (startup, SIGTERM, unhandled rejections, stalled Secrets Manager and DynamoDB endpoints).
-- **Postman/Newman tests**: `PostmanTests/chronas-enhanced.postman_collection.json` — 44 requests, 92 assertions. Run via `npm run test:postman:prod` against prod or `npm run test:postman:dev` against dev. Runs automatically in GitHub Actions post-deploy (with auto-rollback on failure).
+- **Unit/Integration tests**: Mocha + Chai (2026-12-09: 651 unit tests, 153 integration tests). DynamoDB models tested against dynalite (in-memory emulator). Test env auto-configured in `server/tests/helpers.js`. `server/tests/integration/web-server.test.js` starts `web-server.js` and `index.js` as their own processes, the way the runtime does (startup, SIGTERM, unhandled rejections, stalled Secrets Manager and DynamoDB endpoints).
+- **Postman/Newman tests**: `PostmanTests/chronas-enhanced.postman_collection.json` — 155 requests, 854 assertions, reaching 55 of the 56 registered endpoints (all but `POST /v1/statistics/refresh`, of which only the token check is called). It is the post-deploy check (a failure rolls back), so `server/tests/integration/postman-collection.test.js` runs it first against the real server on dynalite (part of `npm run test:integration`; alone: `npm run test:postman:local`) and fails when an assertion fails, an endpoint has no request, an admin-only endpoint is not also called without a token, a write is outside the sandbox (`test_marker`, `test_metadata_item`, `culture.test_field`, area year 9999), or a workflow uses another newman version than the devDependency. A new route therefore needs a request in the collection. Rules for requests that run against production: [PostmanTests/README.md](PostmanTests/README.md). `npm run test:postman:prod` runs it against prod.
 - **Playwright E2E**: `e2e-tests/dev-smoke.spec.js` — 12 tests covering API + frontend, run against deployed dev env.
 
 ## Infrastructure changes
