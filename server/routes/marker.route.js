@@ -16,8 +16,9 @@ router.route('/')
     // expressJwt({ secret: config.jwtSecret, requestProperty: 'auth', algorithms: ['HS256'] }),
     markerCtrl.list)
 
-  /** POST /v1/markers - Create new marker */
+  /** POST /v1/markers - Create new marker (400 when the id is taken, before a revision is written) */
   .post(
+    markerCtrl.refuseDuplicate,
     revisionCtrl.addCreateRevision,
     markerCtrl.create);
 

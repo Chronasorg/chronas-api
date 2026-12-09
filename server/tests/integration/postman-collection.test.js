@@ -46,7 +46,7 @@ const SANDBOX_WRITES = [
   { request: /^(PUT|DELETE) \/v1\/metadata\/test_metadata_item(\/single)?$/ },
   { request: /^PUT \/v1\/metadata\/links\/(addLink|removeLink)$/, body: /"linkedItemKey1": "test_marker"/ },
   { request: /^PUT \/v1\/metadata\/culture\/single$/, body: /"subEntityId": "test_field"/ },
-  { request: /^POST \/v1\/areas$/, body: /^\{\s*"year": "9999"/ },
+  { request: /^POST \/v1\/areas$/, body: /^\{\s*"year": ("9999"|9999),/ },
   { request: /^PUT \/v1\/areas$/, body: /^\{\s*"start": 9999,\s*"end": 9999,/ },
   { request: /^PUT \/v1\/areas$/, body: /^\{\s*"start": 9988,\s*"end": 9999,\s*"provinces": \[\s*"Postman_No_Such_Province"\s*\]/ },
   { request: /^PUT \/v1\/areas\/replace$/, body: /^\{\s*"start": 9999,\s*"end": 9999,\s*"(ruler|culture|religion)": "postman_/ },
