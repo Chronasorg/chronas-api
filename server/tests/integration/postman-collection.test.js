@@ -19,7 +19,9 @@ import { endpointCoverage, wasReached } from '../helpers/route-inventory.js';
  *   request in the collection,
  * - it calls every admin-only endpoint without a token as well,
  * - the writes the API accepts touch only the sandbox items,
- * - the workflows run it with the newman version used here.
+ * - the workflows run it with the newman version used here,
+ * - the deploy workflow runs this suite before it deploys, and the pull
+ *   request workflow runs it too, as steps that stop the job when they fail.
  *
  * `npm run test:postman:local` runs only this file, and
  * `npm run test:postman:coverage` adds the code coverage of the run.
@@ -102,6 +104,26 @@ describe('## Postman collection (the post-deploy check)', () => {
     const runs = workflows.flatMap(source => source.match(/newman\S* run /g) || []);
     expect(runs.length).to.be.at.least(3);
     expect([...new Set(runs)]).to.deep.equal([`newman@${devDependencies.newman} run `]);
+  });
+
+  // Always done before a deploy: removing the step from one workflow fails
+  // this test in the other.
+  it('runs on every pull request and before every deploy', async () => {
+    const workflow = name => readFile(path.join(ROOT, '.github/workflows', name), 'utf8');
+    const { scripts } = JSON.parse(await readFile(path.join(ROOT, 'package.json'), 'utf8'));
+    // This file is part of the suite the workflows run.
+    expect(scripts['test:integration']).to.match(/mocha .*server\/tests\/integration --recursive/);
+    for (const name of ['deploy-prod.yml', 'pr-ci.yml']) {
+      const steps = (await workflow(name)).split(/\n {6}- /);
+      const gate = steps.filter(step => /^\s*run: npm run test:integration\s*$/m.test(step));
+      expect(gate, `${name}: steps that run npm run test:integration`).to.have.length(1);
+      // A failure must stop the job, and nothing may skip the step.
+      expect(gate[0], name).to.not.match(/^\s*(continue-on-error|if):/m);
+    }
+    const deploy = await workflow('deploy-prod.yml');
+    const deployStep = deploy.indexOf('- name: Deploy to the Lambda Web Function');
+    expect(deployStep, 'the deploy step').to.be.above(-1);
+    expect(deploy.indexOf('run: npm run test:integration')).to.be.within(0, deployStep);
   });
 
   it('writes only to the sandbox items', () => {

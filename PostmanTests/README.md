@@ -54,16 +54,20 @@ every request that needs the token fail.
 
 [`.github/workflows/deploy-prod.yml`](../.github/workflows/deploy-prod.yml):
 
-1. **Before the deploy**, `npm run test:integration` runs
-   [`server/tests/integration/postman-collection.test.js`](../server/tests/integration/postman-collection.test.js).
-   It fails when
+1. **Before the deploy, always**, `npm run test:integration` runs
+   [`server/tests/integration/postman-collection.test.js`](../server/tests/integration/postman-collection.test.js)
+   (on every pull request too). A failure stops the workflow before anything
+   is deployed. It fails when
    - an assertion fails against the local API, or a request gets a 5xx,
    - an endpoint the API registers has no request (a new route needs one, or
      an entry in `NOT_REACHED_ON_PURPOSE` with the reason),
    - an admin-only endpoint is not also called without a token,
    - a write the API accepts is outside the sandbox (`SANDBOX_WRITES`),
    - a workflow runs the collection with another newman version than the
-     `newman` devDependency.
+     `newman` devDependency,
+   - `deploy-prod.yml` or `pr-ci.yml` no longer runs `npm run test:integration`
+     as a step that stops the job (in the deploy workflow: before the deploy
+     step).
 2. **After the deploy**, newman runs the collection against
    `https://api.chronas.org`. A failure rolls back to the previous revision.
 
