@@ -1,58 +1,113 @@
 # Chronas API Postman Tests
 
-Newman/Postman test collections for the deployed Chronas API. The collections
-run against the **dev** or **production** environment only — there is no
-local server (the API is DynamoDB-only with no in-memory emulation outside
-the Mocha unit tests).
+`chronas-enhanced.postman_collection.json` is the check the deploy workflow
+runs against production after every deploy. A failed assertion rolls the
+deploy back, so the collection itself is tested before anything is deployed.
 
-## Files
+## What it covers
 
-### Collections
+155 requests, 854 assertions (2026-12-09):
 
-- `chronas-enhanced.postman_collection.json` — primary collection used by the
-  deploy pipeline (post-deploy smoke + auto-rollback on failure)
-- `chronas.postman_collection.json` — older basic collection, retained for
-  ad-hoc manual runs via `node scripts/run-postman-tests.js <env> basic`
+- **55 of the 56 endpoints** the API registers (method × route), each with a
+  request its own code answers. The one left out on purpose is
+  `POST /v1/statistics/refresh` (it scans four tables and rewrites
+  `statistics.json`); only its token check is called.
+- **Every admin-only endpoint without a token** (401), and with a token that
+  is malformed, signed with another secret, unsigned (`alg: none`) or changed
+  after signing.
+- The requests chronas.org sends (areas by year, markers by year and type,
+  the init metadata, linked items), with lower bounds on the real sizes.
+- The parameter checks (400), missing items (404), retired APIs (410), CORS.
+- **Admin writes** on sandbox items: create, read, update, rename, link and
+  delete, for markers, metadata and areas.
+- On every response: no 5xx, `Cache-Control` is `no-store` or a public GET,
+  the security headers are set, no stack trace is sent.
 
-### Environments
-
-- `chronas-dev.postman_environment.json` — dev API
-- `chronas-api.postman_environment.json` — production (`https://api.chronas.org`)
+Run by the collection on this machine, the API's code is covered to 78% of
+statements, 72% of branches and 70% of functions
+(`npm run test:postman:coverage`). What it cannot reach: 5xx paths, the edge
+invalidation and the Parameter Store read (production only), the statistics
+refresh, and moving links in an area replace (the link endpoints can't set a
+link type).
 
 ## Running
 
-From the repo root, use the npm scripts:
-
 ```sh
-npm run test:postman:dev    # dev environment
-npm run test:postman:prod   # production
+npm run test:postman:local      # against the API on this machine (dynalite), with the gate checks
+npm run test:postman:coverage   # the same, plus the code coverage of the run
+npm run test:postman:prod       # against production; needs API_SMOKE_PASSWORD
+npm run test:postman:dev        # against the dev environment
 ```
 
-Both wrap [`scripts/run-postman-tests.js`](../scripts/run-postman-tests.js),
-which uses the `enhanced` collection by default. To run the basic collection
-manually:
+The local run needs no AWS access:
+[`server/tests/helpers/postman-local.js`](../server/tests/helpers/postman-local.js)
+seeds dynalite with data shaped like production and starts `index.js` as its
+own process with `NODE_ENV=production`.
 
-```sh
-node scripts/run-postman-tests.js dev basic
-node scripts/run-postman-tests.js prod basic
-```
+`test:postman:prod` and `test:postman:dev` wrap
+[`scripts/run-postman-tests.js`](../scripts/run-postman-tests.js) and write
+`postman-results-<env>-<collection>.json` (gitignored). The password of the
+smoke account `postman@aui.de` is not in the repo; without it the login and
+every request that needs the token fail.
 
-Result JSONs are written to `postman-results-<env>-<collection>.json`
-(gitignored).
+## In the pipeline
 
-## Continuous monitoring
+[`.github/workflows/deploy-prod.yml`](../.github/workflows/deploy-prod.yml):
 
-`monitor_tests.sh` runs the enhanced collection against production every 30
-seconds for 3 minutes and renders an HTML report. Useful for on-call spot
-checks; not part of any pipeline.
+1. **Before the deploy, always**, `npm run test:integration` runs
+   [`server/tests/integration/postman-collection.test.js`](../server/tests/integration/postman-collection.test.js)
+   (on every pull request too). A failure stops the workflow before anything
+   is deployed. It fails when
+   - an assertion fails against the local API, or a request gets a 5xx,
+   - an endpoint the API registers has no request (a new route needs one, or
+     an entry in `NOT_REACHED_ON_PURPOSE` with the reason),
+   - an admin-only endpoint is not also called without a token,
+   - a write the API accepts is outside the sandbox (`SANDBOX_WRITES`),
+   - a workflow runs the collection with another newman version than the
+     `newman` devDependency,
+   - `deploy-prod.yml` or `pr-ci.yml` no longer runs `npm run test:integration`
+     as a step that stops the job (in the deploy workflow: before the deploy
+     step).
+2. **After the deploy**, newman runs the collection against
+   `https://api.chronas.org`. A failure rolls back to the previous revision.
 
-```sh
-cd PostmanTests && ./monitor_tests.sh
-```
+## Rules for the collection
 
-## CI integration
+It writes to production on every deploy, so:
 
-The production deploy workflow ([`.github/workflows/deploy-prod.yml`](../.github/workflows/deploy-prod.yml))
-runs the enhanced collection against `https://api.chronas.org` after every
-deploy and rolls the Lambda back to the previous S3 zip if any assertion
-fails.
+- **Write only to the sandbox**: markers `test_marker` and
+  `test_marker_renamed`, metadata `test_metadata_item`, the field
+  `culture.test_field`, area year `9999` (a copy of year 1000). Each folder
+  starts by deleting leftovers of an aborted run and ends with nothing left.
+- **Requests without a token use sandbox ids too.** If the token check ever
+  broke, they must not change real data.
+- **Don't read area year 9999 with GET.** Years and metadata lists are cached
+  per environment for up to an hour and a write clears only the environment
+  that handled it. The area checks read the answer of `DELETE`, which loads
+  the year from DynamoDB. Public reads after a write add `?_cb={{$guid}}` to
+  pass the edge cache.
+- **No Scan-backed reads** (a metadata `type` or `search` without a
+  `subtype`): they would scan the table on every deploy.
+- **At most a few logins**: the login limiter allows 20 per 15 minutes per
+  client; one run uses 3.
+- Area range edits that answer before they write (over 11 years) must change
+  nothing, so no later check depends on timing.
+
+The reads rely on these production items: metadata `religion`, `culture`,
+`ap_aachen`, `e_Falklands_War`, `e_World_War_II`; marker
+`Battle_of_Hastings`; revision `5ed113175ce0f5af10a3f119`; area years 1000,
+1947, 2000 and -2000. The local seed has the same ids.
+
+To add a request for a new route: add it in Postman or in the JSON, give it
+at least a status check, run `npm run test:postman:local`, and if it writes,
+add its sandbox rule to `SANDBOX_WRITES`.
+
+## Files
+
+- `chronas-enhanced.postman_collection.json` — the collection described here
+- `chronas.postman_collection.json` — older basic collection, for manual runs
+  with `node scripts/run-postman-tests.js <env> basic`
+- `chronas-api.postman_environment.json` — production (`https://api.chronas.org`)
+- `chronas-dev.postman_environment.json` — dev API
+- `monitor_tests.sh` — runs the collection against production every 30
+  seconds for 3 minutes and renders an HTML report; not part of any pipeline

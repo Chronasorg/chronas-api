@@ -3,9 +3,10 @@
 /**
  * Postman Test Automation Script
  *
- * Runs newman against a remote environment (dev or prod). Local runs are no
- * longer supported — there is no in-memory test server now that the API is
- * DynamoDB-only.
+ * Runs newman against a remote environment (dev or prod). For a run against
+ * the API on this machine (dynalite, no AWS access), use
+ * `npm run test:postman:local`
+ * (server/tests/integration/postman-collection.test.js).
  */
 
 import fs from 'fs';

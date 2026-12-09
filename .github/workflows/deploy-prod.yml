@@ -178,6 +178,10 @@ jobs:
           echo "::error::/v1/version did not report $EXPECTED within 2 minutes"
           exit 1
 
+      # Every endpoint, the requests chronas.org sends, the admin-only writes
+      # (on sandbox items) and the response headers. The integration tests ran
+      # this collection against this commit before the deploy, with the same
+      # newman version (server/tests/integration/postman-collection.test.js).
       - name: Post-deploy Postman smoke tests
         id: postman
         if: steps.version.outcome == 'success'
@@ -185,8 +189,7 @@ jobs:
         env:
           SMOKE_PASSWORD: ${{ secrets.API_SMOKE_PASSWORD }}
         run: |
-          npm install -g newman
-          newman run PostmanTests/chronas-enhanced.postman_collection.json \
+          npx --yes newman@6.2.3 run PostmanTests/chronas-enhanced.postman_collection.json \
             -e PostmanTests/chronas-api.postman_environment.json \
             --env-var "smokePassword=$SMOKE_PASSWORD" \
             --timeout-request 60000 \
