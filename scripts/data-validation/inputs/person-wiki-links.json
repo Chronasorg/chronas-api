@@ -1,0 +1,9642 @@
+{
+ "generatedAt": "2026-11-28T06:14:23.902Z",
+ "persons": 69070,
+ "plan": [
+  {
+   "_id": "14th_Dalai_Lama",
+   "name": "Tenzin Dalai",
+   "year": 1668,
+   "linkedBirth": 1935,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Abbas_II_of_Egypt",
+   "name": "Abbas II",
+   "year": 1642,
+   "linkedBirth": 1874,
+   "linkedDeath": 1944,
+   "action": "relink",
+   "newId": "Abbas_II_of_Persia",
+   "qid": "Q287081",
+   "birth": 1633,
+   "death": 1666
+  },
+  {
+   "_id": "Abd_al-Latif_Bin_Abdullah_Salih_Muhammad_al-Kawari",
+   "name": "'Abd al-Latîf Khân",
+   "year": 1609,
+   "linkedBirth": 1975,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Abdal_Latif_Sultan_(Afak_Khan)",
+   "qid": "Q4054429",
+   "birth": 1604,
+   "death": 1630
+  },
+  {
+   "_id": "Abd_al-Wahid_II",
+   "name": "Abd al-Wahid",
+   "year": 1411,
+   "linkedBirth": 1210,
+   "linkedDeath": 1242,
+   "action": "delete"
+  },
+  {
+   "_id": "Abd_an-Nabi_Abd_al-Qadir_Mursal",
+   "name": "Abd an-Nabi",
+   "year": 1163,
+   "linkedBirth": 1918,
+   "linkedDeath": 1962,
+   "action": "delete"
+  },
+  {
+   "_id": "Abdalaziz_Alhamza",
+   "name": "Abdalaziz",
+   "year": 1725,
+   "linkedBirth": 1991,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Abderrahman_Samba",
+   "name": "Abderrahman",
+   "year": 1891,
+   "linkedBirth": 1995,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Abduaziz_al_Hussan",
+   "name": "Hussan I",
+   "year": 1388,
+   "linkedBirth": 1981,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Abdul_Halim_of_Kedah",
+   "name": "Mu'adzam Shâh",
+   "year": 1179,
+   "linkedBirth": 1927,
+   "linkedDeath": 2017,
+   "action": "relink",
+   "newId": "Mu'adzam_Shah_of_Kedah",
+   "qid": "Q7443061",
+   "birth": null,
+   "death": 1202
+  },
+  {
+   "_id": "Abdul_Karim_(the_Munshi)",
+   "name": "Abdul Karim",
+   "year": 1560,
+   "linkedBirth": 1863,
+   "linkedDeath": 1909,
+   "action": "delete"
+  },
+  {
+   "_id": "Abdul_Karim_Khan",
+   "name": "Abdul Karim Khan",
+   "year": 1609,
+   "linkedBirth": 1872,
+   "linkedDeath": 1936,
+   "action": "relink",
+   "newId": "Shudja_ad_Din_Ahmad_Khan",
+   "qid": "Q4527354",
+   "birth": 1570,
+   "death": 1618
+  },
+  {
+   "_id": "Abdul_Latif_Khan",
+   "name": "Latif Khan",
+   "year": 1734,
+   "linkedBirth": 1934,
+   "linkedDeath": 2002,
+   "action": "delete"
+  },
+  {
+   "_id": "Abdul_Motaleb_Malik",
+   "name": "Malik Pir Ahmad",
+   "year": 1378,
+   "linkedBirth": 1905,
+   "linkedDeath": 1977,
+   "action": "delete"
+  },
+  {
+   "_id": "Abdul_Rashid_Dostum",
+   "name": "Abdul-Rashid",
+   "year": 1049,
+   "linkedBirth": 1954,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Abdullah_Abdullah",
+   "name": "'Abdullâh",
+   "year": 1781,
+   "linkedBirth": 1960,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Abdullah_bin_Saud_Al_Saud",
+   "qid": "Q307587",
+   "birth": 1785,
+   "death": 1818
+  },
+  {
+   "_id": "Abdullah_Al-Salim_Al-Sabah",
+   "name": "Abdullah III",
+   "year": 1424,
+   "linkedBirth": 1895,
+   "linkedDeath": 1965,
+   "action": "delete"
+  },
+  {
+   "_id": "Abdullah_I_of_Jordan",
+   "name": "Abdullah I",
+   "year": 888,
+   "linkedBirth": 1882,
+   "linkedDeath": 1951,
+   "action": "delete"
+  },
+  {
+   "_id": "Abdulmumini_Aminu",
+   "name": "Abdul-Mumin",
+   "year": 1598,
+   "linkedBirth": 1949,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Abdulsalami_Abubakar",
+   "name": "Abubakar II",
+   "year": 1495,
+   "linkedBirth": 1942,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Abel_Aguilar",
+   "name": "Ma'azui",
+   "year": 1778,
+   "linkedBirth": 1985,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Abhaya_Subba",
+   "name": "Abhaya",
+   "year": 1216,
+   "linkedBirth": 1979,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Abhaya_Malla",
+   "qid": "Q4667341",
+   "birth": null,
+   "death": 1255
+  },
+  {
+   "_id": "Abi_Masatora",
+   "name": "Masatora",
+   "year": 1561,
+   "linkedBirth": 1994,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Abu_Abdallah_IV",
+   "name": "Abu IV",
+   "year": 1740,
+   "linkedBirth": null,
+   "linkedDeath": 1504,
+   "action": "delete"
+  },
+  {
+   "_id": "Abu_al-Hassan_al-Kharaqani",
+   "name": "Abu",
+   "year": 1636,
+   "linkedBirth": 963,
+   "linkedDeath": 1033,
+   "action": "delete"
+  },
+  {
+   "_id": "Abu_Bakr_al-Baghdadi",
+   "name": "Abi Habib al-Nadir",
+   "year": 400,
+   "linkedBirth": 1971,
+   "linkedDeath": 2019,
+   "action": "delete"
+  },
+  {
+   "_id": "Abu_Bakr_II",
+   "name": "Abu Bakr II",
+   "year": 1554,
+   "linkedBirth": 1300,
+   "linkedDeath": 1400,
+   "action": "delete"
+  },
+  {
+   "_id": "Abu_Hafs_Umar_al-Iqritishi",
+   "name": "Abu Hafs Umar I",
+   "year": 1284,
+   "linkedBirth": 750,
+   "linkedDeath": 850,
+   "action": "relink",
+   "newId": "Abu_Hafs_Umar_bin_Yahya",
+   "qid": "Q335030",
+   "birth": 1245,
+   "death": 1295
+  },
+  {
+   "_id": "Abu_Said_Uthman_III",
+   "name": "Abu III",
+   "year": 1690,
+   "linkedBirth": 1383,
+   "linkedDeath": 1420,
+   "action": "delete"
+  },
+  {
+   "_id": "Abu_Zakariya_Yahya_al-Wattasi",
+   "name": "Abu Zakariya",
+   "year": 1690,
+   "linkedBirth": null,
+   "linkedDeath": 1448,
+   "action": "delete"
+  },
+  {
+   "_id": "Abubakar_Shekau",
+   "name": "Abubakar II",
+   "year": 1495,
+   "linkedBirth": 1973,
+   "linkedDeath": 2021,
+   "action": "delete"
+  },
+  {
+   "_id": "Abul_Hasan_Ali_Hasani_Nadwi",
+   "name": "Abul-Hasan al-Hasan",
+   "year": 1121,
+   "linkedBirth": 1913,
+   "linkedDeath": 1999,
+   "action": "delete"
+  },
+  {
+   "_id": "Achyuta_Samanta",
+   "name": "Achyuta",
+   "year": 1529,
+   "linkedBirth": 1965,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Ada_Ehi",
+   "name": "Atuma I",
+   "year": 1452,
+   "linkedBirth": 1987,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Additi_Gupta",
+   "name": "Dikha",
+   "year": 1553,
+   "linkedBirth": 1978,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Adil_Rashid",
+   "name": "Rashid I",
+   "year": 1836,
+   "linkedBirth": 1988,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Zainal_Rashid_Al-Mu'adzam_Shah_I_of_Kedah",
+   "qid": "Q4207505",
+   "birth": 1803,
+   "death": 1854
+  },
+  {
+   "_id": "Aditya_Chopra",
+   "name": "Vijay Aditya V",
+   "year": 927,
+   "linkedBirth": 1971,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Aditya_Roy_Kapur",
+   "name": "Aditya Varman",
+   "year": 530,
+   "linkedBirth": 1985,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Aditya_Srivastava",
+   "name": "Vijay Aditya I",
+   "year": 755,
+   "linkedBirth": 1968,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Adlan_Khasanov",
+   "name": "Adlân",
+   "year": 1778,
+   "linkedBirth": 1970,
+   "linkedDeath": 2004,
+   "action": "delete"
+  },
+  {
+   "_id": "Ælla_of_Northumbria",
+   "name": "Aella",
+   "year": 559,
+   "linkedBirth": 800,
+   "linkedDeath": 867,
+   "action": "delete"
+  },
+  {
+   "_id": "Afridun_Amu",
+   "name": "Afridun",
+   "year": 1172,
+   "linkedBirth": 1987,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Aga_Khan_III",
+   "name": "Raja Isma'il Shah",
+   "year": 1511,
+   "linkedBirth": 1877,
+   "linkedDeath": 1957,
+   "action": "delete"
+  },
+  {
+   "_id": "Agathon_Rwasa",
+   "name": "Rwasa",
+   "year": 1800,
+   "linkedBirth": 1964,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Ahmad_Muhammad_Numan",
+   "name": "Hassan bin Zubayri",
+   "year": 1483,
+   "linkedBirth": 1909,
+   "linkedDeath": 1996,
+   "action": "delete"
+  },
+  {
+   "_id": "Ahmad_Shah_Massoud",
+   "name": "Ahmad Shah",
+   "year": 1595,
+   "linkedBirth": 1953,
+   "linkedDeath": 2001,
+   "action": "relink",
+   "newId": "Ahmad_Shah_II_of_Pahang",
+   "qid": "Q20312928",
+   "birth": null,
+   "death": 1617
+  },
+  {
+   "_id": "Ahmad_Shah_of_Pahang",
+   "name": "Mustain Billah",
+   "year": 1595,
+   "linkedBirth": 1930,
+   "linkedDeath": 2019,
+   "action": "delete"
+  },
+  {
+   "_id": "Ahmed_Kamal_(Egyptologist)",
+   "name": "Abou Kamal",
+   "year": 1036,
+   "linkedBirth": 1851,
+   "linkedDeath": 1923,
+   "action": "delete"
+  },
+  {
+   "_id": "Ahmose,_son_of_Ebana",
+   "name": "Ebana",
+   "year": 430,
+   "linkedBirth": -1600,
+   "linkedDeath": -1500,
+   "action": "delete"
+  },
+  {
+   "_id": "Aisha_Abd_al-Rahman",
+   "name": "Abd al-Rahmân Shâh",
+   "year": 1812,
+   "linkedBirth": 1913,
+   "linkedDeath": 1998,
+   "action": "delete"
+  },
+  {
+   "_id": "AJ_Lee",
+   "name": "Aj Took'",
+   "year": 900,
+   "linkedBirth": 1987,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Ajay_Jadeja",
+   "name": "Ajay Pal",
+   "year": 880,
+   "linkedBirth": 1971,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Aji_Muhammad_Salehuddin_II",
+   "name": "Hajji Muhammad II",
+   "year": 1703,
+   "linkedBirth": 1924,
+   "linkedDeath": 2018,
+   "action": "delete"
+  },
+  {
+   "_id": "Akihiko_Takeshige",
+   "name": "Takeshige",
+   "year": 1333,
+   "linkedBirth": 1987,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Akki_Chennabasappa",
+   "name": "Chennabasappa",
+   "year": 1754,
+   "linkedBirth": 1901,
+   "linkedDeath": 2018,
+   "action": "delete"
+  },
+  {
+   "_id": "Al-Sijzi",
+   "name": "'Abd al-Jalîl I",
+   "year": 1598,
+   "linkedBirth": 951,
+   "linkedDeath": 1020,
+   "action": "delete"
+  },
+  {
+   "_id": "Ala_al-Din_Husayn",
+   "name": "'Ala' ad-Din Husayn",
+   "year": 1493,
+   "linkedBirth": 1110,
+   "linkedDeath": 1161,
+   "action": "delete"
+  },
+  {
+   "_id": "Alaric_and_Eric",
+   "name": "Alrek",
+   "year": 600,
+   "linkedBirth": null,
+   "linkedDeath": 300,
+   "action": "delete"
+  },
+  {
+   "_id": "Alauddin_Husain_Shah",
+   "name": "Sultan Husain I",
+   "year": 1694,
+   "linkedBirth": 1450,
+   "linkedDeath": 1519,
+   "action": "delete"
+  },
+  {
+   "_id": "Alberto_Visconti",
+   "name": "Alberto Visconti",
+   "year": 1170,
+   "linkedBirth": 1901,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Albrecht,_Duke_of_Bavaria",
+   "name": "Albrecht von Wertheim",
+   "year": 1399,
+   "linkedBirth": 1905,
+   "linkedDeath": 1996,
+   "action": "delete"
+  },
+  {
+   "_id": "Alcetas_I_of_Epirus",
+   "name": "Alcetas I",
+   "year": -559,
+   "linkedBirth": -409,
+   "linkedDeath": -369,
+   "action": "delete"
+  },
+  {
+   "_id": "Alec_Baldwin",
+   "name": "Baldwin III",
+   "year": 1098,
+   "linkedBirth": 1958,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Baldwin_III_of_Hainaut",
+   "qid": "Q562553",
+   "birth": 1088,
+   "death": 1120
+  },
+  {
+   "_id": "Aleksandr_Solzhenitsyn",
+   "name": "Aleksandr IV",
+   "year": 1410,
+   "linkedBirth": 1918,
+   "linkedDeath": 2008,
+   "action": "delete"
+  },
+  {
+   "_id": "Aleksey_Belevsky-Zhukovsky",
+   "name": "Salkha",
+   "year": 1357,
+   "linkedBirth": 1871,
+   "linkedDeath": 1930,
+   "action": "delete"
+  },
+  {
+   "_id": "Alessandra_Ambrosio",
+   "name": "Ambrosio",
+   "year": 1626,
+   "linkedBirth": 1981,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Alexander_Fu_Sheng",
+   "name": "Fu Sheng",
+   "year": 355,
+   "linkedBirth": 1954,
+   "linkedDeath": 1983,
+   "action": "relink",
+   "newId": "Fu_Sheng_(Former_Qin)",
+   "qid": "Q1151680",
+   "birth": 335,
+   "death": 357
+  },
+  {
+   "_id": "Alexander_I_of_Yugoslavia",
+   "name": "Karl Alexander I",
+   "year": 1757,
+   "linkedBirth": 1888,
+   "linkedDeath": 1934,
+   "action": "delete"
+  },
+  {
+   "_id": "Alexander_III_of_Russia",
+   "name": "Alexander III",
+   "year": 1639,
+   "linkedBirth": 1845,
+   "linkedDeath": 1894,
+   "action": "relink",
+   "newId": "Alexander_III_of_Imereti",
+   "qid": "Q2618493",
+   "birth": 1609,
+   "death": 1660
+  },
+  {
+   "_id": "Alexander_IV_of_Macedon",
+   "name": "Alexander IV",
+   "year": 1683,
+   "linkedBirth": -322,
+   "linkedDeath": -308,
+   "action": "delete"
+  },
+  {
+   "_id": "Alfred_Brendel",
+   "name": "Daniel Brendel I",
+   "year": 1555,
+   "linkedBirth": 1931,
+   "linkedDeath": 2025,
+   "action": "delete"
+  },
+  {
+   "_id": "Algirdas_Julien_Greimas",
+   "name": "Algirdas",
+   "year": 1345,
+   "linkedBirth": 1917,
+   "linkedDeath": 1992,
+   "action": "relink",
+   "newId": "Algirdas",
+   "qid": "Q336754",
+   "birth": 1296,
+   "death": 1377
+  },
+  {
+   "_id": "Ali_al-Sistani",
+   "name": "Sayyid Ali",
+   "year": 1434,
+   "linkedBirth": 1930,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Ali_Mazrui",
+   "name": "'Alî",
+   "year": 1746,
+   "linkedBirth": 1933,
+   "linkedDeath": 2014,
+   "action": "relink",
+   "newId": "Ali_Pasha_of_Yanina",
+   "qid": "Q297285",
+   "birth": 1741,
+   "death": 1822
+  },
+  {
+   "_id": "Ali_Muhammad_Khan",
+   "name": "Ali Muhammad Khan",
+   "year": 1719,
+   "linkedBirth": 1977,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Ali_Mohammed_Khan",
+   "qid": "Q4725041",
+   "birth": 1706,
+   "death": 1748
+  },
+  {
+   "_id": "Alioun_Fall",
+   "name": "Alioun",
+   "year": 1449,
+   "linkedBirth": 1990,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Alp_Arslan",
+   "name": "Shuja' ad-Din Muhammad",
+   "year": 1726,
+   "linkedBirth": 1029,
+   "linkedDeath": 1072,
+   "action": "delete"
+  },
+  {
+   "_id": "Álvaro_Soler",
+   "name": "Alvaro X",
+   "year": 1690,
+   "linkedBirth": 1991,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Amado_Carrillo_Fuentes",
+   "name": "Amado",
+   "year": 1800,
+   "linkedBirth": 1956,
+   "linkedDeath": 1997,
+   "action": "delete"
+  },
+  {
+   "_id": "Amanda_McKittrick_Ros",
+   "name": "Ros",
+   "year": 360,
+   "linkedBirth": 1860,
+   "linkedDeath": 1939,
+   "action": "delete"
+  },
+  {
+   "_id": "Ambrogio_Spinola",
+   "name": "Nicolo Spinola",
+   "year": 1740,
+   "linkedBirth": 1569,
+   "linkedDeath": 1630,
+   "action": "relink",
+   "newId": "Nicolò_Spinola",
+   "qid": "Q11791130",
+   "birth": 1677,
+   "death": 1743
+  },
+  {
+   "_id": "Amha_Selassie",
+   "name": "Asfaw Wossen",
+   "year": 1775,
+   "linkedBirth": 1914,
+   "linkedDeath": 1997,
+   "action": "relink",
+   "newId": "Asfaw_Wossen_(ruler_of_Shewa)",
+   "qid": "Q18015064",
+   "birth": 1770,
+   "death": null
+  },
+  {
+   "_id": "Amin_al-Husseini",
+   "name": "Muhammad Amin",
+   "year": 1487,
+   "linkedBirth": 1895,
+   "linkedDeath": 1974,
+   "action": "delete"
+  },
+  {
+   "_id": "Amjad_Sabri",
+   "name": "Sabri I",
+   "year": 640,
+   "linkedBirth": 1976,
+   "linkedDeath": 2016,
+   "action": "delete"
+  },
+  {
+   "_id": "Amr_Zaki",
+   "name": "Baba Zaki I",
+   "year": 1768,
+   "linkedBirth": 1983,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "An_Wang",
+   "name": "U",
+   "year": 1374,
+   "linkedBirth": 1920,
+   "linkedDeath": 1990,
+   "action": "delete"
+  },
+  {
+   "_id": "Ananda_Thuriya_of_Kanba_Myint",
+   "name": "Thuriya Kala",
+   "year": 552,
+   "linkedBirth": 1160,
+   "linkedDeath": 1224,
+   "action": "delete"
+  },
+  {
+   "_id": "Anatoliy_Golitsyn",
+   "name": "A. Golitsyn",
+   "year": 1741,
+   "linkedBirth": 1926,
+   "linkedDeath": 2008,
+   "action": "relink",
+   "newId": "Alexander_Mikhailovich_Golitsyn",
+   "qid": "Q2833876",
+   "birth": 1718,
+   "death": 1783
+  },
+  {
+   "_id": "András_Schiff",
+   "name": "András I",
+   "year": 1046,
+   "linkedBirth": 1953,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Andreya_Triana",
+   "name": "Andreyas",
+   "year": 1429,
+   "linkedBirth": 1981,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Andriy_Matviyevych_Bobyr",
+   "name": "Andriy Nemyrovych",
+   "year": 1536,
+   "linkedBirth": 1915,
+   "linkedDeath": 1994,
+   "action": "delete"
+  },
+  {
+   "_id": "Andriy_Zborovskyi",
+   "name": "Zborovsky",
+   "year": 1606,
+   "linkedBirth": 1986,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Ang_Lee",
+   "name": "Ang Non I",
+   "year": 1640,
+   "linkedBirth": 1954,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Batom_Reachea",
+   "qid": "Q2891591",
+   "birth": 1615,
+   "death": 1642
+  },
+  {
+   "_id": "Anne_de_Tourville",
+   "name": "Anne de Tourville",
+   "year": 1690,
+   "linkedBirth": 1910,
+   "linkedDeath": 2004,
+   "action": "relink",
+   "newId": "Anne_Hilarion_de_Tourville",
+   "qid": "Q565409",
+   "birth": 1642,
+   "death": 1701
+  },
+  {
+   "_id": "Anne-Sophie_Mutter",
+   "name": "Anne Sophie",
+   "year": 1721,
+   "linkedBirth": 1963,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Anne_Sophie_Reventlow",
+   "qid": "Q237745",
+   "birth": 1693,
+   "death": 1743
+  },
+  {
+   "_id": "Antigonus_I_Monophthalmus",
+   "name": "Antigonus I Monophthalmus",
+   "year": -40,
+   "linkedBirth": -381,
+   "linkedDeath": -300,
+   "action": "delete"
+  },
+  {
+   "_id": "Antonia_Ax:son_Johnson",
+   "name": "Junson",
+   "year": 1476,
+   "linkedBirth": 1943,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Anurag_Kashyap",
+   "name": "Avadhut Singh",
+   "year": 1700,
+   "linkedBirth": 1972,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Anusha_Rahman",
+   "name": "Anusha Muhammad",
+   "year": 1663,
+   "linkedBirth": 1968,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Aodh_Buidhe_Mac_an_Bhaird",
+   "name": "Aodh Buidhe",
+   "year": 1260,
+   "linkedBirth": 1592,
+   "linkedDeath": 1635,
+   "action": "delete"
+  },
+  {
+   "_id": "Aoife_MacMurrough",
+   "name": "MacMurrough",
+   "year": 1317,
+   "linkedBirth": 1145,
+   "linkedDeath": 1188,
+   "action": "delete"
+  },
+  {
+   "_id": "Aonghus_Fionn_Ó_Dálaigh",
+   "name": "Aonghus Fionn",
+   "year": 80,
+   "linkedBirth": 1520,
+   "linkedDeath": 1601,
+   "action": "delete"
+  },
+  {
+   "_id": "Archduke_Karl_Ludwig_of_Austria",
+   "name": "Franz Ludwig I",
+   "year": 1729,
+   "linkedBirth": 1833,
+   "linkedDeath": 1896,
+   "action": "delete"
+  },
+  {
+   "_id": "Ardashir_III",
+   "name": "Ardashir II",
+   "year": 379,
+   "linkedBirth": 621,
+   "linkedDeath": 630,
+   "action": "relink",
+   "newId": "Ardashir_II",
+   "qid": "Q310311",
+   "birth": 315,
+   "death": 383
+  },
+  {
+   "_id": "Arijit_Singh",
+   "name": "Bijay Singh",
+   "year": 1773,
+   "linkedBirth": 1987,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Árpád_Göncz",
+   "name": "Imre I",
+   "year": 1196,
+   "linkedBirth": 1922,
+   "linkedDeath": 2015,
+   "action": "delete"
+  },
+  {
+   "_id": "Arsaces_I_of_Parthia",
+   "name": "Arsaces I",
+   "year": -87,
+   "linkedBirth": null,
+   "linkedDeath": -216,
+   "action": "delete"
+  },
+  {
+   "_id": "Artur_Pikk",
+   "name": "Artur II",
+   "year": 1305,
+   "linkedBirth": 1993,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Asclepiades_of_Phlius",
+   "name": "Asclepiades of Phlius",
+   "year": 330,
+   "linkedBirth": -349,
+   "linkedDeath": -269,
+   "action": "delete"
+  },
+  {
+   "_id": "Atiku_Abubakar",
+   "name": "Abubakar I",
+   "year": 1436,
+   "linkedBirth": 1946,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Atta_Yaqub",
+   "name": "Yaqûb",
+   "year": 1478,
+   "linkedBirth": 1979,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Aulay_MacAulay_of_Ardincaple",
+   "name": "Amalgaid",
+   "year": 406,
+   "linkedBirth": 1500,
+   "linkedDeath": 1617,
+   "action": "delete"
+  },
+  {
+   "_id": "Aulus_Verginius_Tricostus_Rutilus",
+   "name": "Aulus Verginius Tricostus",
+   "year": 260,
+   "linkedBirth": -550,
+   "linkedDeath": -401,
+   "action": "delete"
+  },
+  {
+   "_id": "Aung_San_Suu_Kyi",
+   "name": "Kyi",
+   "year": 700,
+   "linkedBirth": 1945,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Austan_Goolsbee",
+   "name": "Shigay",
+   "year": 1580,
+   "linkedBirth": 1969,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Ava_Cadell",
+   "name": "Cadell I",
+   "year": 930,
+   "linkedBirth": 1955,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Awni_Abd_al-Hadi",
+   "name": "'Abd al-Hâdî",
+   "year": 1781,
+   "linkedBirth": 1889,
+   "linkedDeath": 1970,
+   "action": "relink",
+   "newId": "Husayn_Abd_al-Hadi",
+   "qid": "Q21993700",
+   "birth": null,
+   "death": 1830
+  },
+  {
+   "_id": "Ayub_Bachchu",
+   "name": "Mone Keo",
+   "year": 1627,
+   "linkedBirth": 1962,
+   "linkedDeath": 2018,
+   "action": "delete"
+  },
+  {
+   "_id": "Ayub_Khan_(actor)",
+   "name": "Vijay Aditya III",
+   "year": 849,
+   "linkedBirth": 1969,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Azai_Sukemasa",
+   "name": "Sadayori",
+   "year": 1387,
+   "linkedBirth": 1491,
+   "linkedDeath": 1542,
+   "action": "delete"
+  },
+  {
+   "_id": "Azdren_Llullaku",
+   "name": "Imran bin Amr",
+   "year": 250,
+   "linkedBirth": 1988,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Babar_Awan",
+   "name": "Awan",
+   "year": 1640,
+   "linkedBirth": 1958,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Badr_al-Jamali",
+   "name": "Badr ibn 'Abdallah",
+   "year": 1516,
+   "linkedBirth": 1010,
+   "linkedDeath": 1094,
+   "action": "delete"
+  },
+  {
+   "_id": "Bagrat_III_of_Georgia",
+   "name": "Bagrat III",
+   "year": 1510,
+   "linkedBirth": 960,
+   "linkedDeath": 1014,
+   "action": "relink",
+   "newId": "Bagrat_III_of_Imereti",
+   "qid": "Q2879201",
+   "birth": 1495,
+   "death": 1565
+  },
+  {
+   "_id": "Bakari_Sellers",
+   "name": "Bakari",
+   "year": 1757,
+   "linkedBirth": 1984,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Bakht_Singh",
+   "name": "Bakht Singh",
+   "year": 1750,
+   "linkedBirth": 1903,
+   "linkedDeath": 2000,
+   "action": "relink",
+   "newId": "Bakht_Singh_of_Marwar",
+   "qid": "Q17495674",
+   "birth": 1706,
+   "death": 1752
+  },
+  {
+   "_id": "Baltasar_Kormákur",
+   "name": "Baltasar",
+   "year": 1630,
+   "linkedBirth": 1966,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Baltasar_Marradas",
+   "qid": "Q805559",
+   "birth": 1560,
+   "death": 1638
+  },
+  {
+   "_id": "Barack_Obama",
+   "name": "Barrak II",
+   "year": 1794,
+   "linkedBirth": 1961,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Barkhad_Abdi",
+   "name": "'Abdi",
+   "year": 1724,
+   "linkedBirth": 1985,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Barthélemy_Mukenge",
+   "name": "Mukenge",
+   "year": 1710,
+   "linkedBirth": 1925,
+   "linkedDeath": 2018,
+   "action": "delete"
+  },
+  {
+   "_id": "Bartosz_Salamon",
+   "name": "Salamon I",
+   "year": 1063,
+   "linkedBirth": 1991,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Bashir_Salahuddin",
+   "name": "Salahuddin",
+   "year": 1379,
+   "linkedBirth": 1976,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Basrief_Arief",
+   "name": "Muhammad Arief",
+   "year": 1752,
+   "linkedBirth": 1947,
+   "linkedDeath": 2021,
+   "action": "delete"
+  },
+  {
+   "_id": "Béatrice_Dalle",
+   "name": "Béatrice I",
+   "year": 1162,
+   "linkedBirth": 1964,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Beatrice_I_of_Burgundy",
+   "qid": "Q234219",
+   "birth": 1135,
+   "death": 1184
+  },
+  {
+   "_id": "Ben_Mbala",
+   "name": "Mbala",
+   "year": 1440,
+   "linkedBirth": 1995,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Bernhard_Rösing",
+   "name": "Bernhard II von Rohr",
+   "year": 1466,
+   "linkedBirth": 1866,
+   "linkedDeath": 1947,
+   "action": "delete"
+  },
+  {
+   "_id": "Bernie_Sanders",
+   "name": "Muhammad Guma III",
+   "year": 1816,
+   "linkedBirth": 1941,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Bertrand_III_of_Baux",
+   "name": "Bertrand III",
+   "year": 1461,
+   "linkedBirth": 1295,
+   "linkedDeath": 1351,
+   "action": "delete"
+  },
+  {
+   "_id": "Bethany_Mota",
+   "name": "Mota II",
+   "year": 1470,
+   "linkedBirth": 1995,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Bhai_Lakhi_Rai_Banjara",
+   "name": "Samat Singh",
+   "year": 1172,
+   "linkedBirth": 1580,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Bhairavi_Goswami",
+   "name": "Bhairava II",
+   "year": 1510,
+   "linkedBirth": 1984,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Bhim_Singh_(politician)",
+   "name": "Bhim Singh",
+   "year": 1578,
+   "linkedBirth": 1941,
+   "linkedDeath": 2022,
+   "action": "delete"
+  },
+  {
+   "_id": "Bhupinder_Singh_(musician)",
+   "name": "Bhupendra",
+   "year": 1687,
+   "linkedBirth": 1940,
+   "linkedDeath": 2022,
+   "action": "delete"
+  },
+  {
+   "_id": "Bianca_Gonzalez",
+   "name": "Malasma I",
+   "year": 1180,
+   "linkedBirth": 1983,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Bindu_(actress)",
+   "name": "Bindu",
+   "year": 660,
+   "linkedBirth": 1951,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Bing_Crosby",
+   "name": "Bing",
+   "year": 1278,
+   "linkedBirth": 1903,
+   "linkedDeath": 1977,
+   "action": "relink",
+   "newId": "Zhao_Bing",
+   "qid": "Q7503",
+   "birth": 1272,
+   "death": 1279
+  },
+  {
+   "_id": "Bingyi",
+   "name": "Bingyi",
+   "year": -75,
+   "linkedBirth": 1975,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Binnya_Dala_(minister-general)",
+   "name": "Binnya Dala",
+   "year": 1747,
+   "linkedBirth": 1518,
+   "linkedDeath": 1573,
+   "action": "delete"
+  },
+  {
+   "_id": "Binod_Chaudhary",
+   "name": "Lunkaran",
+   "year": 1530,
+   "linkedBirth": 1955,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Bir_Narayan_Chaudhary",
+   "name": "Bir",
+   "year": 1621,
+   "linkedBirth": 1856,
+   "linkedDeath": 1998,
+   "action": "delete"
+  },
+  {
+   "_id": "Bishan_Singh_Bedi",
+   "name": "Bishan Singh",
+   "year": 1688,
+   "linkedBirth": 1946,
+   "linkedDeath": 2023,
+   "action": "relink",
+   "newId": "Bishan_Singh",
+   "qid": "Q4917332",
+   "birth": 1672,
+   "death": 1699
+  },
+  {
+   "_id": "Björn_Ulvaeus",
+   "name": "Björn I",
+   "year": 829,
+   "linkedBirth": 1945,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Bo_Jonsson_(Grip)",
+   "name": "Bo Grip",
+   "year": 1561,
+   "linkedBirth": 1330,
+   "linkedDeath": 1386,
+   "action": "delete"
+  },
+  {
+   "_id": "Bob_Balaban",
+   "name": "Balaban",
+   "year": 1206,
+   "linkedBirth": 1945,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Bobby_Sands",
+   "name": "Gearóid I",
+   "year": 1517,
+   "linkedBirth": 1954,
+   "linkedDeath": 1981,
+   "action": "delete"
+  },
+  {
+   "_id": "Boubacar_Kamara",
+   "name": "Boubacar II",
+   "year": 1861,
+   "linkedBirth": 1999,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Bouzid_Mahiouz",
+   "name": "Bouzid",
+   "year": 1680,
+   "linkedBirth": 1952,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Bran_mac_Fáeláin",
+   "name": "Bran",
+   "year": 1016,
+   "linkedBirth": null,
+   "linkedDeath": 838,
+   "action": "delete"
+  },
+  {
+   "_id": "Bront_Palarae",
+   "name": "Amir Iskandar Zulkarnain Saifuddin",
+   "year": 1714,
+   "linkedBirth": 1978,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Bruno,_Duke_of_Saxony",
+   "name": "Bruno I",
+   "year": 1123,
+   "linkedBirth": 850,
+   "linkedDeath": 880,
+   "action": "delete"
+  },
+  {
+   "_id": "Bryan_Ferry",
+   "name": "Ferry I",
+   "year": 1205,
+   "linkedBirth": 1945,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Budai",
+   "name": "Budai",
+   "year": 1566,
+   "linkedBirth": 850,
+   "linkedDeath": 916,
+   "action": "delete"
+  },
+  {
+   "_id": "Cai_Yuanpei",
+   "name": "Jiemin",
+   "year": 531,
+   "linkedBirth": 1868,
+   "linkedDeath": 1940,
+   "action": "relink",
+   "newId": "Emperor_Jiemin_of_Northern_Wei",
+   "qid": "Q1074737",
+   "birth": 498,
+   "death": 532
+  },
+  {
+   "_id": "Cao_Qing",
+   "name": "Qing",
+   "year": -559,
+   "linkedBirth": 1952,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Caradoc",
+   "name": "Caradoc",
+   "year": 20,
+   "linkedBirth": 470,
+   "linkedDeath": 500,
+   "action": "delete"
+  },
+  {
+   "_id": "Carl,_Duke_of_Württemberg",
+   "name": "Konrad I Herzog",
+   "year": 1269,
+   "linkedBirth": 1936,
+   "linkedDeath": 2022,
+   "action": "delete"
+  },
+  {
+   "_id": "Carlo_III_Tocco",
+   "name": "Carlo III",
+   "year": 1849,
+   "linkedBirth": 1464,
+   "linkedDeath": 1518,
+   "action": "relink",
+   "newId": "Charles_III_of_Parma",
+   "qid": "Q360469",
+   "birth": 1823,
+   "death": 1854
+  },
+  {
+   "_id": "Carmen_Yulín_Cruz",
+   "name": "Yulin",
+   "year": 2,
+   "linkedBirth": 1963,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Ceolwulf_of_Wessex",
+   "name": "Ceolwulf",
+   "year": 815,
+   "linkedBirth": 600,
+   "linkedDeath": 611,
+   "action": "relink",
+   "newId": "Ceolwulf_I_of_Mercia",
+   "qid": "Q888634",
+   "birth": 800,
+   "death": 823
+  },
+  {
+   "_id": "Ceredig",
+   "name": "Ceredig",
+   "year": 590,
+   "linkedBirth": 420,
+   "linkedDeath": 453,
+   "action": "delete"
+  },
+  {
+   "_id": "Cesare_Cattaneo",
+   "name": "Cesare Cattaneo",
+   "year": 1748,
+   "linkedBirth": 1951,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Cesare_Cattaneo_Della_Volta",
+   "qid": "Q9188261",
+   "birth": 1680,
+   "death": 1756
+  },
+  {
+   "_id": "Chamaraja_Wodeyar_I",
+   "name": "Bettada Deva Râja",
+   "year": 1576,
+   "linkedBirth": 1408,
+   "linkedDeath": 1459,
+   "action": "delete"
+  },
+  {
+   "_id": "Charles_de_Salis",
+   "name": "Charles de Salis",
+   "year": 1736,
+   "linkedBirth": 1860,
+   "linkedDeath": 1942,
+   "action": "delete"
+  },
+  {
+   "_id": "Charles_III",
+   "name": "Charles III",
+   "year": 1346,
+   "linkedBirth": 1948,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Charles_III_of_Naples",
+   "qid": "Q311861",
+   "birth": 1345,
+   "death": 1386
+  },
+  {
+   "_id": "Charles_Mbire",
+   "name": "Mbire",
+   "year": 1380,
+   "linkedBirth": 1959,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Charlotte_Casiraghi",
+   "name": "Stefanos III",
+   "year": 821,
+   "linkedBirth": 1986,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Chen_Mingyuan",
+   "name": "Mingyuan",
+   "year": 409,
+   "linkedBirth": 1941,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Emperor_Mingyuan_of_Northern_Wei",
+   "qid": "Q1071591",
+   "birth": 392,
+   "death": 423
+  },
+  {
+   "_id": "Chen_Wen-chen",
+   "name": "Wen",
+   "year": 559,
+   "linkedBirth": 1950,
+   "linkedDeath": 1981,
+   "action": "relink",
+   "newId": "Emperor_Wen_of_Sui",
+   "qid": "Q7418",
+   "birth": 541,
+   "death": 604
+  },
+  {
+   "_id": "Chen_Xuan",
+   "name": "Xuan",
+   "year": 569,
+   "linkedBirth": 1978,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Emperor_Xuan_of_Chen",
+   "qid": "Q718227",
+   "birth": 530,
+   "death": 582
+  },
+  {
+   "_id": "Cherusseri_Namboothiri",
+   "name": "Udaya Varma",
+   "year": 1180,
+   "linkedBirth": 1375,
+   "linkedDeath": 1475,
+   "action": "delete"
+  },
+  {
+   "_id": "Chhatrasal",
+   "name": "Hirde",
+   "year": 1440,
+   "linkedBirth": 1649,
+   "linkedDeath": 1731,
+   "action": "delete"
+  },
+  {
+   "_id": "Chikaaki_Takasaki",
+   "name": "Chikaaki",
+   "year": 1401,
+   "linkedBirth": 1853,
+   "linkedDeath": 1920,
+   "action": "delete"
+  },
+  {
+   "_id": "Chikayo_Nagashima",
+   "name": "Chikayo",
+   "year": 1368,
+   "linkedBirth": 1976,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Childebert_III",
+   "name": "Antenor IV",
+   "year": 63,
+   "linkedBirth": 678,
+   "linkedDeath": 711,
+   "action": "delete"
+  },
+  {
+   "_id": "Chithira_Thirunal_Balarama_Varma",
+   "name": "Rama Varma II",
+   "year": 1658,
+   "linkedBirth": 1912,
+   "linkedDeath": 1991,
+   "action": "delete"
+  },
+  {
+   "_id": "Chlodio",
+   "name": "Chlodio II",
+   "year": 15,
+   "linkedBirth": 393,
+   "linkedDeath": 448,
+   "action": "delete"
+  },
+  {
+   "_id": "Chlodomer",
+   "name": "Chlodomer I",
+   "year": 317,
+   "linkedBirth": 495,
+   "linkedDeath": 524,
+   "action": "delete"
+  },
+  {
+   "_id": "Choi_Jin-hyuk",
+   "name": "You",
+   "year": -434,
+   "linkedBirth": 1986,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Christofer_Drew",
+   "name": "Christofer",
+   "year": 1576,
+   "linkedBirth": 1991,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Christoph_Waltz",
+   "name": "Christoph I",
+   "year": 1475,
+   "linkedBirth": 1956,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Christopher_I_of_Baden",
+   "qid": "Q66602",
+   "birth": 1453,
+   "death": 1527
+  },
+  {
+   "_id": "Chu_Xuan",
+   "name": "Xuan",
+   "year": -370,
+   "linkedBirth": 1981,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Chu_Ye-jin",
+   "name": "Chu",
+   "year": -475,
+   "linkedBirth": 2001,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Chuck_Pagano",
+   "name": "Pagano I",
+   "year": 1319,
+   "linkedBirth": 1960,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Chung_Hyeon",
+   "name": "Hyeon",
+   "year": 320,
+   "linkedBirth": 1996,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Claus_Christensen",
+   "name": "Claus Christensen",
+   "year": 1768,
+   "linkedBirth": 1968,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Collins_Chabane",
+   "name": "Chabane",
+   "year": 1688,
+   "linkedBirth": 1960,
+   "linkedDeath": 2015,
+   "action": "delete"
+  },
+  {
+   "_id": "Conall_mac_Taidg",
+   "name": "mac Conall",
+   "year": 464,
+   "linkedBirth": 701,
+   "linkedDeath": 807,
+   "action": "delete"
+  },
+  {
+   "_id": "Constance_Wu",
+   "name": "Constance",
+   "year": 1130,
+   "linkedBirth": 1982,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Constance_of_Antioch",
+   "qid": "Q238609",
+   "birth": 1127,
+   "death": 1163
+  },
+  {
+   "_id": "Constantin_Angelescu",
+   "name": "Constantin I",
+   "year": 1654,
+   "linkedBirth": 1869,
+   "linkedDeath": 1948,
+   "action": "delete"
+  },
+  {
+   "_id": "Constantin_von_Monakow",
+   "name": "Constantin V",
+   "year": 1741,
+   "linkedBirth": 1853,
+   "linkedDeath": 1930,
+   "action": "delete"
+  },
+  {
+   "_id": "Cormac_McCarthy",
+   "name": "Cormac",
+   "year": 701,
+   "linkedBirth": 1933,
+   "linkedDeath": 2023,
+   "action": "delete"
+  },
+  {
+   "_id": "Countess_Viktoria-Luise_of_Solms-Baruth",
+   "name": "Arnold von Solms",
+   "year": 1286,
+   "linkedBirth": 1921,
+   "linkedDeath": 2003,
+   "action": "delete"
+  },
+  {
+   "_id": "Dagobert_I",
+   "name": "Dagobert I",
+   "year": 306,
+   "linkedBirth": 611,
+   "linkedDeath": 639,
+   "action": "delete"
+  },
+  {
+   "_id": "Dagpo_Tashi_Namgyal",
+   "name": "Tashi Namgyel",
+   "year": 1792,
+   "linkedBirth": 1511,
+   "linkedDeath": 1587,
+   "action": "delete"
+  },
+  {
+   "_id": "Dalel_Singh",
+   "name": "Dalel Singh",
+   "year": 1735,
+   "linkedBirth": 1909,
+   "linkedDeath": 1984,
+   "action": "delete"
+  },
+  {
+   "_id": "Dalpat_Singh_Paraste",
+   "name": "Dalpat Singh",
+   "year": 1611,
+   "linkedBirth": 1950,
+   "linkedDeath": 2016,
+   "action": "delete"
+  },
+  {
+   "_id": "Dane_Cook",
+   "name": "Dan",
+   "year": 350,
+   "linkedBirth": 1972,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Daniil_Andreyev",
+   "name": "Daniil II",
+   "year": 1474,
+   "linkedBirth": 1906,
+   "linkedDeath": 1959,
+   "action": "delete"
+  },
+  {
+   "_id": "Daniil_Trifonov",
+   "name": "Daniil I",
+   "year": 1310,
+   "linkedBirth": 1991,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Dara_Rasmi",
+   "name": "Rasmi",
+   "year": 1649,
+   "linkedBirth": 1873,
+   "linkedDeath": 1933,
+   "action": "delete"
+  },
+  {
+   "_id": "Darryl_Kile",
+   "name": "Kiling",
+   "year": 1300,
+   "linkedBirth": 1968,
+   "linkedDeath": 2002,
+   "action": "delete"
+  },
+  {
+   "_id": "Darwish_Rasooli",
+   "name": "Darwîsh 'Alî",
+   "year": 1554,
+   "linkedBirth": 1999,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Date_Narimune",
+   "name": "Narimune",
+   "year": 1469,
+   "linkedBirth": 1796,
+   "linkedDeath": 1819,
+   "action": "delete"
+  },
+  {
+   "_id": "Date_Tanemune",
+   "name": "Tanemune",
+   "year": 1294,
+   "linkedBirth": 1488,
+   "linkedDeath": 1565,
+   "action": "delete"
+  },
+  {
+   "_id": "Davendra_Singh_(athlete)",
+   "name": "Davendra Singh",
+   "year": 1850,
+   "linkedBirth": 1965,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "David_Beckham",
+   "name": "Davyd",
+   "year": 1097,
+   "linkedBirth": 1975,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Davyd_Sviatoslavich",
+   "qid": "Q1980053",
+   "birth": 1050,
+   "death": 1123
+  },
+  {
+   "_id": "David_Lindsay_(swimmer)",
+   "name": "David Lindsay (swimmer)",
+   "year": 1526,
+   "linkedBirth": 1906,
+   "linkedDeath": 1943,
+   "action": "delete"
+  },
+  {
+   "_id": "David_Sobolov",
+   "name": "Ramir II",
+   "year": 1134,
+   "linkedBirth": 1964,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Dawood_Ibrahim",
+   "name": "Ibrâhim",
+   "year": 1378,
+   "linkedBirth": 1955,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Dawud_Ibsa_Ayana",
+   "name": "Dawud I",
+   "year": 1001,
+   "linkedBirth": 1952,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Daya_(singer)",
+   "name": "Dayas I",
+   "year": 982,
+   "linkedBirth": 1998,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Debendra_Pradhan",
+   "name": "Debendra",
+   "year": 1764,
+   "linkedBirth": 1941,
+   "linkedDeath": 2025,
+   "action": "delete"
+  },
+  {
+   "_id": "Deepa_Sashindran",
+   "name": "Kampini",
+   "year": 1800,
+   "linkedBirth": 1974,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Demet_Özdemir",
+   "name": "Özdemir",
+   "year": 1538,
+   "linkedBirth": 1992,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Özdemir_Pasha",
+   "qid": "Q3818634",
+   "birth": null,
+   "death": 1561
+  },
+  {
+   "_id": "Dennis_Alexio",
+   "name": "Alexio",
+   "year": 1750,
+   "linkedBirth": 1959,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Desiderius",
+   "name": "Desiderius",
+   "year": 583,
+   "linkedBirth": 710,
+   "linkedDeath": 786,
+   "action": "relink",
+   "newId": "Didier_of_Cahors",
+   "qid": "Q999529",
+   "birth": 580,
+   "death": 655
+  },
+  {
+   "_id": "Deval_Devi",
+   "name": "Karan Chand II",
+   "year": 1420,
+   "linkedBirth": 1201,
+   "linkedDeath": 1301,
+   "action": "delete"
+  },
+  {
+   "_id": "Devi_Singh_Bhati",
+   "name": "Devi Singh",
+   "year": 1635,
+   "linkedBirth": 1946,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Dhanya_Balakrishna",
+   "name": "Dhanya",
+   "year": 1450,
+   "linkedBirth": 1991,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Dhyan_Chand",
+   "name": "Narendra Chand",
+   "year": 1465,
+   "linkedBirth": 1905,
+   "linkedDeath": 1979,
+   "action": "delete"
+  },
+  {
+   "_id": "Diederik_Stapel",
+   "name": "Diederik I",
+   "year": 1128,
+   "linkedBirth": 1966,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Dieter_Dengler",
+   "name": "Dieter I",
+   "year": 1459,
+   "linkedBirth": 1938,
+   "linkedDeath": 2001,
+   "action": "delete"
+  },
+  {
+   "_id": "Ditta_Pásztory-Bartók",
+   "name": "Ditta",
+   "year": 1090,
+   "linkedBirth": 1903,
+   "linkedDeath": 1982,
+   "action": "delete"
+  },
+  {
+   "_id": "Djoumbé_Fatima",
+   "name": "Soudi",
+   "year": 1500,
+   "linkedBirth": 1836,
+   "linkedDeath": 1878,
+   "action": "delete"
+  },
+  {
+   "_id": "Dodda_Krishnaraja_I",
+   "name": "Krishnaraja I",
+   "year": 754,
+   "linkedBirth": 1702,
+   "linkedDeath": 1732,
+   "action": "delete"
+  },
+  {
+   "_id": "Domagoj_Vida",
+   "name": "Domagoj",
+   "year": 864,
+   "linkedBirth": 1989,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Domhnall_Gleeson",
+   "name": "Domhnall",
+   "year": 1314,
+   "linkedBirth": 1983,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Domnall_Ilchelgach",
+   "name": "Forggus",
+   "year": 742,
+   "linkedBirth": null,
+   "linkedDeath": 566,
+   "action": "delete"
+  },
+  {
+   "_id": "Duncan_II_of_Scotland",
+   "name": "Donnchad VIII",
+   "year": 1460,
+   "linkedBirth": 1060,
+   "linkedDeath": 1094,
+   "action": "delete"
+  },
+  {
+   "_id": "Ebony_Reigns",
+   "name": "Kuri Ghana",
+   "year": 1332,
+   "linkedBirth": 1997,
+   "linkedDeath": 2018,
+   "action": "delete"
+  },
+  {
+   "_id": "Eckhard_Christian",
+   "name": "Eckhard II",
+   "year": 1031,
+   "linkedBirth": 1907,
+   "linkedDeath": 1985,
+   "action": "delete"
+  },
+  {
+   "_id": "Eddie_Baza_Calvo",
+   "name": "Mariano Calvo",
+   "year": 1841,
+   "linkedBirth": 1961,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Mariano_Enrique_Calvo",
+   "qid": "Q886535",
+   "birth": 1782,
+   "death": 1842
+  },
+  {
+   "_id": "Édgar_Ramírez",
+   "name": "César-Constantin I",
+   "year": 1784,
+   "linkedBirth": 1977,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Edigu",
+   "name": "Edigu",
+   "year": 1550,
+   "linkedBirth": 1352,
+   "linkedDeath": 1419,
+   "action": "delete"
+  },
+  {
+   "_id": "Édika",
+   "name": "Edika",
+   "year": 440,
+   "linkedBirth": 1940,
+   "linkedDeath": 2025,
+   "action": "delete"
+  },
+  {
+   "_id": "Edmund_Ironside,_1st_Baron_Ironside",
+   "name": "Edmund II",
+   "year": 1016,
+   "linkedBirth": 1880,
+   "linkedDeath": 1959,
+   "action": "relink",
+   "newId": "Edmund_Ironside",
+   "qid": "Q188684",
+   "birth": 980,
+   "death": 1016
+  },
+  {
+   "_id": "Edwyn_Collins",
+   "name": "Edwyn I",
+   "year": 1015,
+   "linkedBirth": 1959,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Elena_Ferrante",
+   "name": "Ferrante I",
+   "year": 1458,
+   "linkedBirth": 1943,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Eleni_of_Ethiopia",
+   "name": "Ba'eda Mâryâm II",
+   "year": 1301,
+   "linkedBirth": 1500,
+   "linkedDeath": 1522,
+   "action": "delete"
+  },
+  {
+   "_id": "Elijah_Muhammad",
+   "name": "Muhammad X",
+   "year": 1687,
+   "linkedBirth": 1897,
+   "linkedDeath": 1975,
+   "action": "delete"
+  },
+  {
+   "_id": "Elisedd_ap_Cyngen",
+   "name": "Elisedd",
+   "year": 725,
+   "linkedBirth": 850,
+   "linkedDeath": 855,
+   "action": "relink",
+   "newId": "Elisedd_ap_Gwylog",
+   "qid": "Q886395",
+   "birth": 700,
+   "death": 755
+  },
+  {
+   "_id": "Elisha",
+   "name": "Al-Yasa I",
+   "year": 883,
+   "linkedBirth": -884,
+   "linkedDeath": -789,
+   "action": "delete"
+  },
+  {
+   "_id": "Eliud_Williams",
+   "name": "Eluid",
+   "year": 876,
+   "linkedBirth": 1948,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Emanuele_Filiberto_of_Savoy,_Prince_of_Venice",
+   "name": "Filiberto I",
+   "year": 1472,
+   "linkedBirth": 1972,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Philibert_I_of_Savoy",
+   "qid": "Q461459",
+   "birth": 1465,
+   "death": 1482
+  },
+  {
+   "_id": "Emperor_He_of_Han",
+   "name": "He",
+   "year": -76,
+   "linkedBirth": 79,
+   "linkedDeath": 106,
+   "action": "relink",
+   "newId": "Marquis_of_Haihun",
+   "qid": "Q7228",
+   "birth": -92,
+   "death": -59
+  },
+  {
+   "_id": "Emperor_Shun",
+   "name": "Chonghua",
+   "year": 346,
+   "linkedBirth": -2294,
+   "linkedDeath": -2183,
+   "action": "delete"
+  },
+  {
+   "_id": "Emperor_Wen_of_Han",
+   "name": "Wen",
+   "year": -387,
+   "linkedBirth": -202,
+   "linkedDeath": -156,
+   "action": "delete"
+  },
+  {
+   "_id": "Emperor_Xian_of_Han",
+   "name": "Xie",
+   "year": 943,
+   "linkedBirth": 181,
+   "linkedDeath": 234,
+   "action": "delete"
+  },
+  {
+   "_id": "Empress_Dowager_Cixi",
+   "name": "Xian",
+   "year": -385,
+   "linkedBirth": 1835,
+   "linkedDeath": 1908,
+   "action": "relink",
+   "newId": "King_Xian_of_Zhou",
+   "qid": "Q887650",
+   "birth": -400,
+   "death": -321
+  },
+  {
+   "_id": "Engelbert_Humperdinck_(singer)",
+   "name": "Engelbert",
+   "year": 1123,
+   "linkedBirth": 1936,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Engelbert_of_Carinthia",
+   "qid": "Q691897",
+   "birth": 1100,
+   "death": 1141
+  },
+  {
+   "_id": "Ensaf_Haidar",
+   "name": "Barrak I",
+   "year": 1725,
+   "linkedBirth": 1985,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Eóghan_of_Argyll",
+   "name": "Eoghan II",
+   "year": 1432,
+   "linkedBirth": null,
+   "linkedDeath": 1268,
+   "action": "delete"
+  },
+  {
+   "_id": "Erik_Erikson",
+   "name": "Erik X",
+   "year": 1208,
+   "linkedBirth": 1902,
+   "linkedDeath": 1994,
+   "action": "delete"
+  },
+  {
+   "_id": "Erik_Everhard",
+   "name": "Christian Everhard",
+   "year": 1665,
+   "linkedBirth": 1976,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Christian_Everhard,_Prince_of_East_Frisia",
+   "qid": "Q466684",
+   "birth": 1665,
+   "death": 1708
+  },
+  {
+   "_id": "Ernest_Augustus,_Duke_of_Brunswick",
+   "name": "Ernst August II",
+   "year": 1748,
+   "linkedBirth": 1887,
+   "linkedDeath": 1953,
+   "action": "delete"
+  },
+  {
+   "_id": "Ernest_Garcia_III",
+   "name": "Garcia II",
+   "year": 1641,
+   "linkedBirth": 1985,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Garcia_II_of_Kongo",
+   "qid": "Q3095343",
+   "birth": 1615,
+   "death": 1660
+  },
+  {
+   "_id": "Ernst_Rüdiger_Starhemberg",
+   "name": "von Starhemberg",
+   "year": 1685,
+   "linkedBirth": 1899,
+   "linkedDeath": 1956,
+   "action": "delete"
+  },
+  {
+   "_id": "Esteri_Tebandeke",
+   "name": "Tebandeke",
+   "year": 1704,
+   "linkedBirth": 1984,
+   "linkedDeath": 2026,
+   "action": "delete"
+  },
+  {
+   "_id": "Eti_Saaga",
+   "name": "Saaga",
+   "year": 1787,
+   "linkedBirth": 1950,
+   "linkedDeath": 2017,
+   "action": "delete"
+  },
+  {
+   "_id": "Everardo_Cristóbal",
+   "name": "Everardo",
+   "year": 1073,
+   "linkedBirth": 1986,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Fabricio_Oberto",
+   "name": "Oberto",
+   "year": 1259,
+   "linkedBirth": 1975,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Oberto_II_of_Biandrate",
+   "qid": "Q974575",
+   "birth": 1200,
+   "death": 1299
+  },
+  {
+   "_id": "Fadl_ibn_Shavur",
+   "name": "al-Fadl II",
+   "year": 1775,
+   "linkedBirth": null,
+   "linkedDeath": 1073,
+   "action": "delete"
+  },
+  {
+   "_id": "Fakhar-e-Alam",
+   "name": "Fakhr",
+   "year": 1399,
+   "linkedBirth": 1976,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Fakhri_Pasha",
+   "name": "Fahreddin",
+   "year": 1170,
+   "linkedBirth": 1868,
+   "linkedDeath": 1948,
+   "action": "delete"
+  },
+  {
+   "_id": "False_Dmitry_II",
+   "name": "Dmitry II",
+   "year": 1359,
+   "linkedBirth": 1600,
+   "linkedDeath": 1610,
+   "action": "delete"
+  },
+  {
+   "_id": "False_Dmitry_III",
+   "name": "Dmitry III",
+   "year": 1363,
+   "linkedBirth": 1550,
+   "linkedDeath": 1613,
+   "action": "delete"
+  },
+  {
+   "_id": "Fan_Bingbing",
+   "name": "Bing",
+   "year": 143,
+   "linkedBirth": 1981,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Farouk_El-Baz",
+   "name": "Wadi",
+   "year": 1214,
+   "linkedBirth": 1938,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Wadi_of_the_Maldives",
+   "qid": "Q7959267",
+   "birth": null,
+   "death": 1233
+  },
+  {
+   "_id": "Fastida",
+   "name": "Fastida",
+   "year": 51,
+   "linkedBirth": 300,
+   "linkedDeath": 300,
+   "action": "delete"
+  },
+  {
+   "_id": "Fateh_Singh_(Sikhism)",
+   "name": "Fateh Singh",
+   "year": 1884,
+   "linkedBirth": 1699,
+   "linkedDeath": 1705,
+   "action": "relink",
+   "newId": "Fateh_Singh_of_Mewar",
+   "qid": "Q5437404",
+   "birth": 1849,
+   "death": 1930
+  },
+  {
+   "_id": "Faten_Hamama",
+   "name": "Hamama",
+   "year": 1031,
+   "linkedBirth": 1931,
+   "linkedDeath": 2015,
+   "action": "delete"
+  },
+  {
+   "_id": "Fath-Ali_Khan_Qajar",
+   "name": "Hassan Quli",
+   "year": 1527,
+   "linkedBirth": 1686,
+   "linkedDeath": 1726,
+   "action": "delete"
+  },
+  {
+   "_id": "Fatima",
+   "name": "Fatima",
+   "year": 1694,
+   "linkedBirth": 615,
+   "linkedDeath": 632,
+   "action": "delete"
+  },
+  {
+   "_id": "Felicula",
+   "name": "Felicula",
+   "year": 100,
+   "linkedBirth": 400,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Ferdinand_I_of_Bulgaria",
+   "name": "Ferdinand Maria I",
+   "year": 1651,
+   "linkedBirth": 1861,
+   "linkedDeath": 1948,
+   "action": "delete"
+  },
+  {
+   "_id": "Fernando_Pérez_de_Lara",
+   "name": "F. Furtado de Castro",
+   "year": 1809,
+   "linkedBirth": 1107,
+   "linkedDeath": 1150,
+   "action": "delete"
+  },
+  {
+   "_id": "Ferran_Adrià",
+   "name": "Ferran I",
+   "year": 1412,
+   "linkedBirth": 1962,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Finghin_Collins",
+   "name": "Finghin",
+   "year": 1251,
+   "linkedBirth": 1977,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Flaithrí_Ó_Maolchonaire",
+   "name": "Flaithrí",
+   "year": 773,
+   "linkedBirth": 1560,
+   "linkedDeath": 1629,
+   "action": "delete"
+  },
+  {
+   "_id": "Francesco_Nenci",
+   "name": "Francesco Nenci",
+   "year": 1780,
+   "linkedBirth": 1969,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Francesco_Nenci_(artist)",
+   "qid": "Q1441162",
+   "birth": 1781,
+   "death": 1850
+  },
+  {
+   "_id": "Franceska_Mann",
+   "name": "Emmerich Josef I",
+   "year": 1763,
+   "linkedBirth": 1917,
+   "linkedDeath": 1943,
+   "action": "delete"
+  },
+  {
+   "_id": "Francis_Bourgeois",
+   "name": "Francis Bourgeois",
+   "year": 1753,
+   "linkedBirth": 2000,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Francis_Bourgeois_(painter)",
+   "qid": "Q1300643",
+   "birth": 1753,
+   "death": 1811
+  },
+  {
+   "_id": "Francisco_Cuenca",
+   "name": "Francisco Cueñas",
+   "year": 1863,
+   "linkedBirth": 1969,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Francisco_de_Aguilar_(conquistador)",
+   "name": "Francisco de Aguilar",
+   "year": 1855,
+   "linkedBirth": 1479,
+   "linkedDeath": 1571,
+   "action": "relink",
+   "newId": "Francisco_de_Aguilar_(politician)",
+   "qid": "Q887582",
+   "birth": 1810,
+   "death": 1900
+  },
+  {
+   "_id": "Francisco_Ferreras",
+   "name": "Francisco Ferrera",
+   "year": 1841,
+   "linkedBirth": 1962,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Francisco_Ferrera",
+   "qid": "Q887531",
+   "birth": 1794,
+   "death": 1851
+  },
+  {
+   "_id": "Franco_Donatoni",
+   "name": "Franco Donato",
+   "year": 1545,
+   "linkedBirth": 1927,
+   "linkedDeath": 2000,
+   "action": "delete"
+  },
+  {
+   "_id": "François_Gautier",
+   "name": "Gautier V",
+   "year": 1308,
+   "linkedBirth": 1950,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "François_Villeroy_de_Galhau",
+   "name": "François de Villeroy",
+   "year": 1690,
+   "linkedBirth": 1959,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Franz_Kafka",
+   "name": "Franz Arnold Wolff",
+   "year": 1706,
+   "linkedBirth": 1883,
+   "linkedDeath": 1924,
+   "action": "delete"
+  },
+  {
+   "_id": "Frederic_Pujulà_i_Vallès",
+   "name": "Frederic I",
+   "year": 959,
+   "linkedBirth": 1877,
+   "linkedDeath": 1963,
+   "action": "delete"
+  },
+  {
+   "_id": "Frederick_Augustus_III_of_Saxony",
+   "name": "Friedrich August III",
+   "year": 1763,
+   "linkedBirth": 1865,
+   "linkedDeath": 1932,
+   "action": "delete"
+  },
+  {
+   "_id": "Frederick_II_of_Zollern",
+   "name": "Friedrich II von Zollern",
+   "year": 1486,
+   "linkedBirth": 1125,
+   "linkedDeath": 1148,
+   "action": "relink",
+   "newId": "Eitel_Friedrich_II_of_Hohenzollern",
+   "qid": "Q324754",
+   "birth": 1452,
+   "death": 1512
+  },
+  {
+   "_id": "Frederick_II,_Count_of_Vaudémont",
+   "name": "Ferry II",
+   "year": 1206,
+   "linkedBirth": 1417,
+   "linkedDeath": 1470,
+   "action": "delete"
+  },
+  {
+   "_id": "Frederick_III,_German_Emperor",
+   "name": "Frederick III",
+   "year": 1393,
+   "linkedBirth": 1831,
+   "linkedDeath": 1888,
+   "action": "relink",
+   "newId": "Frederick_III_of_Moers",
+   "qid": "Q101532",
+   "birth": 1354,
+   "death": 1417
+  },
+  {
+   "_id": "Freema_Agyeman",
+   "name": "Agyeman",
+   "year": 1760,
+   "linkedBirth": 1979,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Friedrich_Nietzsche",
+   "name": "Friedrich II der Weise",
+   "year": 1544,
+   "linkedBirth": 1844,
+   "linkedDeath": 1900,
+   "action": "delete"
+  },
+  {
+   "_id": "Friedrich,_Count_of_Stade",
+   "name": "Lothar Friedrich I",
+   "year": 1673,
+   "linkedBirth": 1100,
+   "linkedDeath": 1135,
+   "action": "delete"
+  },
+  {
+   "_id": "Fujita_Sadasuke",
+   "name": "Sadasuke",
+   "year": 1300,
+   "linkedBirth": 1734,
+   "linkedDeath": 1807,
+   "action": "delete"
+  },
+  {
+   "_id": "Fujiwara_no_Akitsuna",
+   "name": "Akitsuna",
+   "year": 1460,
+   "linkedBirth": null,
+   "linkedDeath": 1100,
+   "action": "delete"
+  },
+  {
+   "_id": "Fujiwara_no_Yoritada",
+   "name": "Yoritada",
+   "year": 1390,
+   "linkedBirth": 924,
+   "linkedDeath": 989,
+   "action": "delete"
+  },
+  {
+   "_id": "Fujiwara_no_Yoshikado",
+   "name": "Yoshikado",
+   "year": 1461,
+   "linkedBirth": 813,
+   "linkedDeath": 867,
+   "action": "delete"
+  },
+  {
+   "_id": "Fumimaro_Konoe",
+   "name": "Konoe",
+   "year": 1142,
+   "linkedBirth": 1891,
+   "linkedDeath": 1945,
+   "action": "relink",
+   "newId": "Emperor_Konoe",
+   "qid": "Q373997",
+   "birth": 1139,
+   "death": 1155
+  },
+  {
+   "_id": "Fyodor_Kulakov",
+   "name": "Yuri",
+   "year": 1220,
+   "linkedBirth": 1918,
+   "linkedDeath": 1978,
+   "action": "delete"
+  },
+  {
+   "_id": "G._Somashekara_Reddy",
+   "name": "Somashekara",
+   "year": 1664,
+   "linkedBirth": 1967,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Gaj_Singh",
+   "name": "Gaj Singh",
+   "year": 1745,
+   "linkedBirth": 1948,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Gaj_Singh_of_Bikaner",
+   "qid": "Q123395799",
+   "birth": 1723,
+   "death": 1787
+  },
+  {
+   "_id": "Galeazzo_Ciano",
+   "name": "Giovanni Galeazzo II",
+   "year": 1476,
+   "linkedBirth": 1903,
+   "linkedDeath": 1944,
+   "action": "delete"
+  },
+  {
+   "_id": "Gao_Shilian",
+   "name": "Shilian",
+   "year": 371,
+   "linkedBirth": 576,
+   "linkedDeath": 647,
+   "action": "delete"
+  },
+  {
+   "_id": "García_Sánchez_II_of_Pamplona",
+   "name": "Garcia IV",
+   "year": 1802,
+   "linkedBirth": null,
+   "linkedDeath": 1000,
+   "action": "delete"
+  },
+  {
+   "_id": "Gebhard_II_(bishop_of_Regensburg)",
+   "name": "Gebhard II",
+   "year": 1577,
+   "linkedBirth": 1000,
+   "linkedDeath": 1036,
+   "action": "delete"
+  },
+  {
+   "_id": "Georg_Donatus,_Hereditary_Grand_Duke_of_Hesse",
+   "name": "Donatus",
+   "year": 410,
+   "linkedBirth": 1906,
+   "linkedDeath": 1937,
+   "action": "relink",
+   "newId": "Donatus_(Huns)",
+   "qid": "Q3655881",
+   "birth": 400,
+   "death": 412
+  },
+  {
+   "_id": "George_Soros",
+   "name": "György I",
+   "year": 1629,
+   "linkedBirth": 1930,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "George_VI",
+   "name": "George Albert",
+   "year": 1708,
+   "linkedBirth": 1895,
+   "linkedDeath": 1952,
+   "action": "relink",
+   "newId": "George_Albert,_Prince_of_East_Frisia",
+   "qid": "Q559478",
+   "birth": 1690,
+   "death": 1734
+  },
+  {
+   "_id": "Georges_St-Pierre",
+   "name": "Pierre I",
+   "year": 1342,
+   "linkedBirth": 1981,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Pierre_d'Orgemont",
+   "qid": "Q2094065",
+   "birth": 1300,
+   "death": 1389
+  },
+  {
+   "_id": "Georgi_Kay",
+   "name": "Georgi IV",
+   "year": 1213,
+   "linkedBirth": 1993,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Georgi_Plekhanov",
+   "name": "Georgi V",
+   "year": 1330,
+   "linkedBirth": 1856,
+   "linkedDeath": 1918,
+   "action": "delete"
+  },
+  {
+   "_id": "Georgios_Grivas",
+   "name": "Georgios III",
+   "year": 1080,
+   "linkedBirth": 1897,
+   "linkedDeath": 1974,
+   "action": "delete"
+  },
+  {
+   "_id": "Gerald_Ford",
+   "name": "Pierre-Gerald I",
+   "year": 1219,
+   "linkedBirth": 1913,
+   "linkedDeath": 2006,
+   "action": "delete"
+  },
+  {
+   "_id": "Gerardo_Matos_Rodríguez",
+   "name": "Mato XX",
+   "year": 1250,
+   "linkedBirth": 1897,
+   "linkedDeath": 1948,
+   "action": "delete"
+  },
+  {
+   "_id": "Gheorghe_Chiper",
+   "name": "Gheorge II",
+   "year": 1674,
+   "linkedBirth": 1978,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Ghulam_Ali_(singer)",
+   "name": "Ali",
+   "year": 1370,
+   "linkedBirth": 1940,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Ghulam_Yahya_Daneshian",
+   "name": "Qulam",
+   "year": 1784,
+   "linkedBirth": 1906,
+   "linkedDeath": 1986,
+   "action": "delete"
+  },
+  {
+   "_id": "Gideon_Emery",
+   "name": "Gideon I",
+   "year": 600,
+   "linkedBirth": 1972,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Gina_Raimondo",
+   "name": "Raimondo I",
+   "year": 1273,
+   "linkedBirth": 1971,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Giorgio_Carbone",
+   "name": "Giorgios I",
+   "year": 873,
+   "linkedBirth": 1936,
+   "linkedDeath": 2009,
+   "action": "delete"
+  },
+  {
+   "_id": "Giovanni_Fornari",
+   "name": "Giovanni Fornari",
+   "year": 1545,
+   "linkedBirth": 1903,
+   "linkedDeath": 2000,
+   "action": "relink",
+   "newId": "Giovanni_Battista_De_Fornari",
+   "qid": "Q3766636",
+   "birth": 1484,
+   "death": 1600
+  },
+  {
+   "_id": "Giovanni_Gentile",
+   "name": "Benedetto Gentile",
+   "year": 1547,
+   "linkedBirth": 1875,
+   "linkedDeath": 1944,
+   "action": "relink",
+   "newId": "Benedetto_Gentile_Pevere",
+   "qid": "Q3638081",
+   "birth": 1490,
+   "death": 1555
+  },
+  {
+   "_id": "Giovanni_Grimaldi",
+   "name": "Giovanni Grimaldi",
+   "year": 1752,
+   "linkedBirth": 1917,
+   "linkedDeath": 2001,
+   "action": "relink",
+   "newId": "Giovanni_Giacomo_Grimaldi",
+   "qid": "Q9268308",
+   "birth": 1705,
+   "death": 1777
+  },
+  {
+   "_id": "Giulio_Andreotti",
+   "name": "Andreotto",
+   "year": 1304,
+   "linkedBirth": 1919,
+   "linkedDeath": 2013,
+   "action": "delete"
+  },
+  {
+   "_id": "Gjúki",
+   "name": "Gjúki",
+   "year": 220,
+   "linkedBirth": 400,
+   "linkedDeath": 407,
+   "action": "delete"
+  },
+  {
+   "_id": "Godfrey_Kateregga",
+   "name": "Kateregga",
+   "year": 1644,
+   "linkedBirth": 1960,
+   "linkedDeath": 1999,
+   "action": "relink",
+   "newId": "Kateregga_of_Buganda",
+   "qid": "Q6375953",
+   "birth": 1600,
+   "death": 1674
+  },
+  {
+   "_id": "Gojong_of_Korea",
+   "name": "Gojong",
+   "year": 1213,
+   "linkedBirth": 1852,
+   "linkedDeath": 1919,
+   "action": "delete"
+  },
+  {
+   "_id": "Gopala_III",
+   "name": "Gopala III",
+   "year": 1129,
+   "linkedBirth": null,
+   "linkedDeath": 960,
+   "action": "delete"
+  },
+  {
+   "_id": "Gopinath_Munde",
+   "name": "Gopinath Deo",
+   "year": 1234,
+   "linkedBirth": 1949,
+   "linkedDeath": 2014,
+   "action": "delete"
+  },
+  {
+   "_id": "Gosbert_Blandes",
+   "name": "Gosbert",
+   "year": 845,
+   "linkedBirth": 1963,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Gottfrid_Svartholm",
+   "name": "Gottfrid",
+   "year": 1124,
+   "linkedBirth": 1984,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Gregorius_Nekschot",
+   "name": "Gregorius V",
+   "year": 996,
+   "linkedBirth": 2000,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Grigol_Dadiani",
+   "name": "Grigol I",
+   "year": 786,
+   "linkedBirth": 1770,
+   "linkedDeath": 1804,
+   "action": "delete"
+  },
+  {
+   "_id": "Gu_Long",
+   "name": "Fan Xiong",
+   "year": 230,
+   "linkedBirth": 1938,
+   "linkedDeath": 1985,
+   "action": "delete"
+  },
+  {
+   "_id": "Guglielmo_II_da_Verona",
+   "name": "Guglielmo II",
+   "year": 1453,
+   "linkedBirth": null,
+   "linkedDeath": 1270,
+   "action": "delete"
+  },
+  {
+   "_id": "Gundemaro_Pinióliz",
+   "name": "Gundemar",
+   "year": 610,
+   "linkedBirth": 950,
+   "linkedDeath": 1012,
+   "action": "relink",
+   "newId": "Gundemar",
+   "qid": "Q334783",
+   "birth": 600,
+   "death": 612
+  },
+  {
+   "_id": "Gunilla_Hutton",
+   "name": "Gunilla",
+   "year": 1585,
+   "linkedBirth": 1944,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Gunilla_Bielke",
+   "qid": "Q235659",
+   "birth": 1568,
+   "death": 1597
+  },
+  {
+   "_id": "Guntheuc",
+   "name": "Chlodomer III",
+   "year": 51,
+   "linkedBirth": 495,
+   "linkedDeath": 532,
+   "action": "delete"
+  },
+  {
+   "_id": "Gurdas_Maan",
+   "name": "Khan Laung",
+   "year": 535,
+   "linkedBirth": 1957,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Guy_Boniface",
+   "name": "Guy",
+   "year": 915,
+   "linkedBirth": 1937,
+   "linkedDeath": 1968,
+   "action": "delete"
+  },
+  {
+   "_id": "Gyeongjong_of_Joseon",
+   "name": "Gyeongjong",
+   "year": 975,
+   "linkedBirth": 1688,
+   "linkedDeath": 1724,
+   "action": "delete"
+  },
+  {
+   "_id": "Haben_Girma",
+   "name": "Girma",
+   "year": 1590,
+   "linkedBirth": 1988,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Hadiza_Aliyu",
+   "name": "'Aliyu",
+   "year": 1767,
+   "linkedBirth": 1989,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Hafez_al-Assad",
+   "name": "Shams al-Din Muhammad",
+   "year": 1480,
+   "linkedBirth": 1930,
+   "linkedDeath": 2000,
+   "action": "relink",
+   "newId": "Shams_al-Din_Muhammad_ibn_Tulun",
+   "qid": "Q55875033",
+   "birth": 1475,
+   "death": 1546
+  },
+  {
+   "_id": "Hammiradeva",
+   "name": "Virama Dev",
+   "year": 1440,
+   "linkedBirth": 1250,
+   "linkedDeath": 1301,
+   "action": "delete"
+  },
+  {
+   "_id": "Han_Da-min",
+   "name": "Da",
+   "year": 74,
+   "linkedBirth": 1983,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Han_Hong_(singer)",
+   "name": "Hong",
+   "year": 167,
+   "linkedBirth": 1971,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Han_Xiu",
+   "name": "Xiu",
+   "year": 24,
+   "linkedBirth": 672,
+   "linkedDeath": 739,
+   "action": "relink",
+   "newId": "Emperor_Guangwu_of_Han",
+   "qid": "Q7268",
+   "birth": -5,
+   "death": 57
+  },
+  {
+   "_id": "Han_Ying-chieh",
+   "name": "Ying",
+   "year": 4,
+   "linkedBirth": 1927,
+   "linkedDeath": 1991,
+   "action": "relink",
+   "newId": "Ruzi_Ying",
+   "qid": "Q7247",
+   "birth": 5,
+   "death": 25
+  },
+  {
+   "_id": "Hanayo",
+   "name": "Hanayos",
+   "year": 700,
+   "linkedBirth": 1970,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Hani_(singer)",
+   "name": "Hani'",
+   "year": 600,
+   "linkedBirth": 1992,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Hans_Ehrenbaum-Degele",
+   "name": "Degele",
+   "year": 1178,
+   "linkedBirth": 1889,
+   "linkedDeath": 1915,
+   "action": "delete"
+  },
+  {
+   "_id": "Hans_Heinrich_Pfeiffer",
+   "name": "Heinrich Pfeiffer",
+   "year": 1524,
+   "linkedBirth": 1896,
+   "linkedDeath": 1970,
+   "action": "delete"
+  },
+  {
+   "_id": "Hans_Zimmer",
+   "name": "Long",
+   "year": 105,
+   "linkedBirth": 1957,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Harihara_I",
+   "name": "Ballala I",
+   "year": 1143,
+   "linkedBirth": 1306,
+   "linkedDeath": 1356,
+   "action": "delete"
+  },
+  {
+   "_id": "Harris_Yulin",
+   "name": "Yulin",
+   "year": 2,
+   "linkedBirth": 1937,
+   "linkedDeath": 2025,
+   "action": "delete"
+  },
+  {
+   "_id": "Harshad_Mehta",
+   "name": "Harsha",
+   "year": 1015,
+   "linkedBirth": 1953,
+   "linkedDeath": 2001,
+   "action": "delete"
+  },
+  {
+   "_id": "Harshavarman_III",
+   "name": "Harshavarman II",
+   "year": 941,
+   "linkedBirth": 1050,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Harshavarman_II",
+   "qid": "Q130218",
+   "birth": 900,
+   "death": 944
+  },
+  {
+   "_id": "Haruhisa_Handa",
+   "name": "Haruhisa",
+   "year": 1537,
+   "linkedBirth": 1951,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Amago_Haruhisa",
+   "qid": "Q3273106",
+   "birth": 1514,
+   "death": 1561
+  },
+  {
+   "_id": "Hasan_Ali_(cricketer)",
+   "name": "Hasan 'Ali",
+   "year": 1467,
+   "linkedBirth": 1994,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Abu'l-Hasan_Ali_of_Granada",
+   "qid": "Q335624",
+   "birth": 1436,
+   "death": 1485
+  },
+  {
+   "_id": "Hasan_Tahsin_Pasha",
+   "name": "Hasan VIII",
+   "year": 1506,
+   "linkedBirth": 1845,
+   "linkedDeath": 1918,
+   "action": "delete"
+  },
+  {
+   "_id": "Hasim_Rahman",
+   "name": "Hasim",
+   "year": 848,
+   "linkedBirth": 1972,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Hassan_al-Banna",
+   "name": "Al-Hassan",
+   "year": 1241,
+   "linkedBirth": 1906,
+   "linkedDeath": 1949,
+   "action": "relink",
+   "newId": "Abu_al-Hassan_Ali_ibn_Mohammed_al-Zarwili",
+   "qid": "Q12177711",
+   "birth": null,
+   "death": 1319
+  },
+  {
+   "_id": "Hayam_Wuruk",
+   "name": "Hayam Wuruk",
+   "year": 1609,
+   "linkedBirth": 1334,
+   "linkedDeath": 1389,
+   "action": "delete"
+  },
+  {
+   "_id": "Henri-Alexandre_Deslandres",
+   "name": "Henri Alexandre I",
+   "year": 1560,
+   "linkedBirth": 1853,
+   "linkedDeath": 1948,
+   "action": "delete"
+  },
+  {
+   "_id": "Henri,_Grand_Duke_of_Luxembourg",
+   "name": "Henri I",
+   "year": 1170,
+   "linkedBirth": 1955,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Henry_I_of_Rodez",
+   "qid": "Q3131313",
+   "birth": 1175,
+   "death": 1222
+  },
+  {
+   "_id": "Heonjong_of_Joseon",
+   "name": "Heonjong",
+   "year": 1094,
+   "linkedBirth": 1827,
+   "linkedDeath": 1849,
+   "action": "delete"
+  },
+  {
+   "_id": "Hermann_II,_Count_of_Celje",
+   "name": "Hermann II",
+   "year": 1112,
+   "linkedBirth": 1361,
+   "linkedDeath": 1435,
+   "action": "delete"
+  },
+  {
+   "_id": "Hernán_Crespo",
+   "name": "Hernam",
+   "year": 790,
+   "linkedBirth": 1975,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Hidenari_Ugaki",
+   "name": "Hidenari",
+   "year": 1623,
+   "linkedBirth": 1963,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Mōri_Hidenari",
+   "qid": "Q3334056",
+   "birth": 1595,
+   "death": 1651
+  },
+  {
+   "_id": "Hilderic",
+   "name": "Hilderic I",
+   "year": 213,
+   "linkedBirth": 460,
+   "linkedDeath": 533,
+   "action": "delete"
+  },
+  {
+   "_id": "Hiromoto_Okubo",
+   "name": "Hiromoto",
+   "year": 1436,
+   "linkedBirth": 1967,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Hirotoki_Onozawa",
+   "name": "Hirotoki",
+   "year": 1312,
+   "linkedBirth": 1978,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Hōjō_Hirotoki",
+   "qid": "Q2331538",
+   "birth": 1279,
+   "death": 1315
+  },
+  {
+   "_id": "Hiroyo_Matsumoto",
+   "name": "Hiroyo",
+   "year": 1352,
+   "linkedBirth": 1985,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Hisamuddin_of_Selangor",
+   "name": "Sultân Buyong",
+   "year": 1588,
+   "linkedBirth": 1898,
+   "linkedDeath": 1960,
+   "action": "delete"
+  },
+  {
+   "_id": "Hisatsune_Sakomizu",
+   "name": "Hisatsune",
+   "year": 1272,
+   "linkedBirth": 1902,
+   "linkedDeath": 1977,
+   "action": "delete"
+  },
+  {
+   "_id": "Howard_Charles",
+   "name": "Charles Howard",
+   "year": 1585,
+   "linkedBirth": 1983,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Charles_Howard,_1st_Earl_of_Nottingham",
+   "qid": "Q954089",
+   "birth": 1536,
+   "death": 1624
+  },
+  {
+   "_id": "Howard_Georgi",
+   "name": "Georgi III",
+   "year": 1156,
+   "linkedBirth": 1947,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Hu_Jintao",
+   "name": "Dao",
+   "year": -574,
+   "linkedBirth": 1942,
+   "linkedDeath": null,
+   "action": "delete-duplicate",
+   "newId": "King_Dao_of_Zhou",
+   "qid": "Q1185205",
+   "birth": null,
+   "death": -520
+  },
+  {
+   "_id": "Huang_Xiaoming",
+   "name": "Xiaoming",
+   "year": 515,
+   "linkedBirth": 1977,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Emperor_Xiaoming_of_Northern_Wei",
+   "qid": "Q1071618",
+   "birth": 510,
+   "death": 528
+  },
+  {
+   "_id": "Hubertus_Prinz_von_Sachsen-Coburg_und_Gotha",
+   "name": "Friedrich von Sachsen",
+   "year": 1497,
+   "linkedBirth": 1975,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Hugbert_of_Meissen",
+   "name": "Hugbert I",
+   "year": 725,
+   "linkedBirth": 1000,
+   "linkedDeath": 1024,
+   "action": "delete"
+  },
+  {
+   "_id": "Hugleikur_Dagsson",
+   "name": "Hugleik",
+   "year": 380,
+   "linkedBirth": 1977,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Hussein_Ali_Wahid",
+   "name": "Al-Wahid Ali",
+   "year": 1161,
+   "linkedBirth": 1992,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Hussein,_Crown_Prince_of_Jordan",
+   "name": "Hussein II",
+   "year": 1626,
+   "linkedBirth": 1994,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Huyayy_ibn_Akhtab",
+   "name": "al-Khazraj ibn Abi Habib",
+   "year": 440,
+   "linkedBirth": 600,
+   "linkedDeath": 628,
+   "action": "delete"
+  },
+  {
+   "_id": "Hwung_Hwung-hweng",
+   "name": "Huanghui",
+   "year": -273,
+   "linkedBirth": 1946,
+   "linkedDeath": 2019,
+   "action": "delete"
+  },
+  {
+   "_id": "Ibn_Saud",
+   "name": "Abdul-Aziz",
+   "year": 1540,
+   "linkedBirth": 1876,
+   "linkedDeath": 1953,
+   "action": "delete"
+  },
+  {
+   "_id": "Ibrahim_ibn_al-Mahdi",
+   "name": "Al-Mahdi Ibrahim",
+   "year": 1271,
+   "linkedBirth": 779,
+   "linkedDeath": 839,
+   "action": "delete"
+  },
+  {
+   "_id": "Ibrahim_II_of_Ifriqiya",
+   "name": "Ibrâhîm II",
+   "year": 1745,
+   "linkedBirth": 850,
+   "linkedDeath": 902,
+   "action": "relink",
+   "newId": "Ibrahim_Iskander_II",
+   "qid": "Q25685075",
+   "birth": 1707,
+   "death": null
+  },
+  {
+   "_id": "Ibrahim_Shekarau",
+   "name": "Shekarau",
+   "year": 1290,
+   "linkedBirth": 1955,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Ignatiy_Vishnevetsky",
+   "name": "M. Vishnevetsky",
+   "year": 1563,
+   "linkedBirth": 1986,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Igor_of_Kiev",
+   "name": "Igor",
+   "year": 1198,
+   "linkedBirth": 878,
+   "linkedDeath": 945,
+   "action": "delete"
+  },
+  {
+   "_id": "Ikeda_Sen",
+   "name": "Kazuuji",
+   "year": 1330,
+   "linkedBirth": 1560,
+   "linkedDeath": 1640,
+   "action": "delete"
+  },
+  {
+   "_id": "Ilia_II_of_Georgia",
+   "name": "Ilias II",
+   "year": 1546,
+   "linkedBirth": 1933,
+   "linkedDeath": 2026,
+   "action": "delete"
+  },
+  {
+   "_id": "Indrajit_Lankesh",
+   "name": "Indrajit Singh",
+   "year": 1851,
+   "linkedBirth": 1976,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Indrajit_Singh",
+   "qid": "Q139961055",
+   "birth": 1840,
+   "death": 1894
+  },
+  {
+   "_id": "Indrani_Haldar",
+   "name": "Sundar Pal",
+   "year": 1398,
+   "linkedBirth": 1971,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Indravarman_III",
+   "name": "Indravarman II",
+   "year": 854,
+   "linkedBirth": 1237,
+   "linkedDeath": 1308,
+   "action": "relink",
+   "newId": "Indravarman_II_(Champa)",
+   "qid": "Q10925627",
+   "birth": 850,
+   "death": 898
+  },
+  {
+   "_id": "Ingjald",
+   "name": "Ingjald",
+   "year": 883,
+   "linkedBirth": null,
+   "linkedDeath": 700,
+   "action": "delete"
+  },
+  {
+   "_id": "Injong_of_Joseon",
+   "name": "Injong",
+   "year": 1122,
+   "linkedBirth": 1515,
+   "linkedDeath": 1545,
+   "action": "delete"
+  },
+  {
+   "_id": "Irmin_Schmidt",
+   "name": "Irmin",
+   "year": 51,
+   "linkedBirth": 1937,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Isabelle_Ferron",
+   "name": "La Sene T'ai",
+   "year": 1486,
+   "linkedBirth": 1967,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Ishmael",
+   "name": "Ismail",
+   "year": 1659,
+   "linkedBirth": null,
+   "linkedDeath": -1589,
+   "action": "relink",
+   "newId": "Ismail_Ibn_Sharif",
+   "qid": "Q276938",
+   "birth": 1645,
+   "death": 1727
+  },
+  {
+   "_id": "Iskandar_of_Johor",
+   "name": "Mahmûd Iskandar Shâh",
+   "year": 1654,
+   "linkedBirth": 1932,
+   "linkedDeath": 2010,
+   "action": "relink",
+   "newId": "Mahmud_Iskandar_Shah_of_Perak",
+   "qid": "Q12709865",
+   "birth": 1600,
+   "death": 1720
+  },
+  {
+   "_id": "Iskander_Mirza",
+   "name": "Mirza Ali",
+   "year": 1601,
+   "linkedBirth": 1899,
+   "linkedDeath": 1969,
+   "action": "delete"
+  },
+  {
+   "_id": "Istrate_Micescu",
+   "name": "Eustratie",
+   "year": 1661,
+   "linkedBirth": 1881,
+   "linkedDeath": 1951,
+   "action": "delete"
+  },
+  {
+   "_id": "István_Horthy",
+   "name": "István V",
+   "year": 1270,
+   "linkedBirth": 1904,
+   "linkedDeath": 1942,
+   "action": "delete"
+  },
+  {
+   "_id": "István_Horthy_Jr.",
+   "name": "István II",
+   "year": 1116,
+   "linkedBirth": 1941,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Ithel_ap_Hywel",
+   "name": "Ithel I",
+   "year": 590,
+   "linkedBirth": 750,
+   "linkedDeath": 843,
+   "action": "delete"
+  },
+  {
+   "_id": "Ivan_Fisher",
+   "name": "Ivan Stephan",
+   "year": 1330,
+   "linkedBirth": 1943,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Ivan_Rebrov",
+   "name": "Ivan Rebrov",
+   "year": 1633,
+   "linkedBirth": 1890,
+   "linkedDeath": 1960,
+   "action": "delete"
+  },
+  {
+   "_id": "Ivan_Trubetskoy",
+   "name": "Ivan Bolshoy",
+   "year": 1380,
+   "linkedBirth": 1667,
+   "linkedDeath": 1750,
+   "action": "delete"
+  },
+  {
+   "_id": "Ivy_Levan",
+   "name": "Levan I",
+   "year": 1520,
+   "linkedBirth": 1987,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Levan_I_Dadiani",
+   "qid": "Q4154006",
+   "birth": null,
+   "death": 1572
+  },
+  {
+   "_id": "Jack_Klugman",
+   "name": "Alan",
+   "year": 22,
+   "linkedBirth": 1922,
+   "linkedDeath": 2012,
+   "action": "delete"
+  },
+  {
+   "_id": "Jalaluddin_Haqqani",
+   "name": "Jalaluddin",
+   "year": 1763,
+   "linkedBirth": 1939,
+   "linkedDeath": 2018,
+   "action": "delete"
+  },
+  {
+   "_id": "Jamal_al-Fadl",
+   "name": "al-Fadl",
+   "year": 1728,
+   "linkedBirth": 1963,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Jamalul_Kiram_III",
+   "name": "Jamalul-Kiram I",
+   "year": 1823,
+   "linkedBirth": 1938,
+   "linkedDeath": 2013,
+   "action": "delete"
+  },
+  {
+   "_id": "James_Fitzjames",
+   "name": "James FitzJames",
+   "year": 1686,
+   "linkedBirth": 1813,
+   "linkedDeath": 1900,
+   "action": "relink",
+   "newId": "James_FitzJames,_1st_Duke_of_Berwick",
+   "qid": "Q166023",
+   "birth": 1670,
+   "death": 1734
+  },
+  {
+   "_id": "James_Lawson_(Australian_doctor)",
+   "name": "F.A. Rutowski",
+   "year": 1745,
+   "linkedBirth": 1934,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "James_MacDonald_(pastor)",
+   "name": "James MacDonald",
+   "year": 1793,
+   "linkedBirth": 1960,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Jamyang_Dolma",
+   "name": "Jamyang",
+   "year": 1555,
+   "linkedBirth": 1984,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Jamyang_Namgyal",
+   "qid": "Q2260478",
+   "birth": null,
+   "death": 1616
+  },
+  {
+   "_id": "Jamyang_Donyo_Gyaltsen",
+   "name": "rGyal-mts'an-'bum",
+   "year": 1480,
+   "linkedBirth": 1310,
+   "linkedDeath": 1344,
+   "action": "delete"
+  },
+  {
+   "_id": "Jan_Borkus",
+   "name": "Borkus",
+   "year": 1040,
+   "linkedBirth": 1920,
+   "linkedDeath": 2007,
+   "action": "delete"
+  },
+  {
+   "_id": "Jani_Beg",
+   "name": "Jânî Beg II",
+   "year": 1627,
+   "linkedBirth": 1350,
+   "linkedDeath": 1357,
+   "action": "delete"
+  },
+  {
+   "_id": "Jaromír_Jágr",
+   "name": "Jaromír I",
+   "year": 1004,
+   "linkedBirth": 1972,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Jassa_Ahluwalia",
+   "name": "Jassa Ahluwalia",
+   "year": 1758,
+   "linkedBirth": 1990,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Jassa_Singh_Ahluwalia",
+   "qid": "Q1639665",
+   "birth": 1718,
+   "death": 1783
+  },
+  {
+   "_id": "Jaswant_Singh",
+   "name": "Jaswant Singh",
+   "year": 1675,
+   "linkedBirth": 1938,
+   "linkedDeath": 2020,
+   "action": "relink",
+   "newId": "Jaswant_Singh_of_Marwar",
+   "qid": "Q5117540",
+   "birth": 1626,
+   "death": 1678
+  },
+  {
+   "_id": "Jaswant_Singh_Kanwal",
+   "name": "Jaswant Sing",
+   "year": 1702,
+   "linkedBirth": 1919,
+   "linkedDeath": 2020,
+   "action": "delete"
+  },
+  {
+   "_id": "Javi_García",
+   "name": "García Fernández",
+   "year": 970,
+   "linkedBirth": 1987,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "García_Fernández_of_Castile",
+   "qid": "Q439138",
+   "birth": 938,
+   "death": 990
+  },
+  {
+   "_id": "Javi_Mota",
+   "name": "Mota III",
+   "year": 1530,
+   "linkedBirth": 1984,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Javier_Espinosa",
+   "name": "Javier Espinosa",
+   "year": 1868,
+   "linkedBirth": 1992,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Juan_Javier_Espinosa",
+   "qid": "Q2688125",
+   "birth": 1815,
+   "death": 1870
+  },
+  {
+   "_id": "Jaya_Paramesvaravarman_II",
+   "name": "Jaya Paramesvaravarman I",
+   "year": 1044,
+   "linkedBirth": 1150,
+   "linkedDeath": 1252,
+   "action": "relink",
+   "newId": "Jaya_Paramesvaravarman_I",
+   "qid": "Q11144498",
+   "birth": null,
+   "death": 1060
+  },
+  {
+   "_id": "Jayavarman_VII",
+   "name": "Jayavarman V",
+   "year": 968,
+   "linkedBirth": 1122,
+   "linkedDeath": 1218,
+   "action": "relink",
+   "newId": "Jayavarman_V",
+   "qid": "Q888762",
+   "birth": 958,
+   "death": 1001
+  },
+  {
+   "_id": "Jayendra_Saraswathi",
+   "name": "Jayendra",
+   "year": 400,
+   "linkedBirth": 1935,
+   "linkedDeath": 2018,
+   "action": "delete"
+  },
+  {
+   "_id": "Jean_Arthuis",
+   "name": "Arthuis",
+   "year": 540,
+   "linkedBirth": 1944,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Jean-Christophe,_Prince_Napoléon",
+   "name": "Jean-Louis I",
+   "year": 1688,
+   "linkedBirth": 1986,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Jehoram_of_Israel",
+   "name": "Joram I",
+   "year": 1500,
+   "linkedBirth": -869,
+   "linkedDeath": -840,
+   "action": "delete"
+  },
+  {
+   "_id": "Jerome",
+   "name": "Jérôme",
+   "year": 1807,
+   "linkedBirth": 345,
+   "linkedDeath": 420,
+   "action": "relink",
+   "newId": "Antoine_Jérôme_Balard",
+   "qid": "Q314306",
+   "birth": 1802,
+   "death": 1876
+  },
+  {
+   "_id": "Jérôme_Nday_Kanyangu_Lukundwe",
+   "name": "Nday",
+   "year": 1660,
+   "linkedBirth": 1929,
+   "linkedDeath": 2011,
+   "action": "delete"
+  },
+  {
+   "_id": "Jigme_Dorji_Wangchuck",
+   "name": "Sherab Wangchuck",
+   "year": 1744,
+   "linkedBirth": 1929,
+   "linkedDeath": 1972,
+   "action": "delete"
+  },
+  {
+   "_id": "Jigme_Khesar_Namgyel_Wangchuck",
+   "name": "Jigme Namgyel",
+   "year": 1870,
+   "linkedBirth": 1980,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Jigme_Namgyel_Wangchuck",
+   "name": "Druk Namgyel",
+   "year": 1799,
+   "linkedBirth": 2016,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Jigme_Singye_Wangchuck",
+   "name": "Jigme Singye",
+   "year": 1776,
+   "linkedBirth": 1955,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Jin_Jing",
+   "name": "Jing",
+   "year": -452,
+   "linkedBirth": 1981,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Jin_Yi-han",
+   "name": "Yi",
+   "year": 124,
+   "linkedBirth": 1978,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Jitu_Rai",
+   "name": "Sindhu Rai",
+   "year": 1260,
+   "linkedBirth": 1989,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Joachim_Ernst,_Duke_of_Anhalt",
+   "name": "Joachim Ernst I",
+   "year": 1603,
+   "linkedBirth": 1901,
+   "linkedDeath": 1947,
+   "action": "delete"
+  },
+  {
+   "_id": "Joachim_von_Ribbentrop",
+   "name": "Joachim Friedrich I",
+   "year": 1566,
+   "linkedBirth": 1893,
+   "linkedDeath": 1946,
+   "action": "delete"
+  },
+  {
+   "_id": "Joan_Claudi_Peiròt",
+   "name": "Joan",
+   "year": 1249,
+   "linkedBirth": 1709,
+   "linkedDeath": 1795,
+   "action": "delete"
+  },
+  {
+   "_id": "Joan_Martí_i_Alanis",
+   "name": "Martí I",
+   "year": 1396,
+   "linkedBirth": 1928,
+   "linkedDeath": 2009,
+   "action": "delete"
+  },
+  {
+   "_id": "Joan_Miró",
+   "name": "Miro",
+   "year": 1410,
+   "linkedBirth": 1893,
+   "linkedDeath": 1983,
+   "action": "delete"
+  },
+  {
+   "_id": "João_Doria",
+   "name": "G. Doria",
+   "year": 1565,
+   "linkedBirth": 1957,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Joaquín_Cosío",
+   "name": "Joaquin del Cosío",
+   "year": 1839,
+   "linkedBirth": 1962,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Joe_Aribo",
+   "name": "Aribo",
+   "year": 1021,
+   "linkedBirth": 1996,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Aribo_(archbishop_of_Mainz)",
+   "qid": "Q73282",
+   "birth": 990,
+   "death": 1031
+  },
+  {
+   "_id": "Joe_Rogan",
+   "name": "Rogan",
+   "year": 1115,
+   "linkedBirth": 1967,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Johan_Cruyff",
+   "name": "Johan T. Tre Rosor",
+   "year": 1534,
+   "linkedBirth": 1947,
+   "linkedDeath": 2016,
+   "action": "delete"
+  },
+  {
+   "_id": "John_Adams_Morgan",
+   "name": "Morgan IV",
+   "year": 943,
+   "linkedBirth": 1930,
+   "linkedDeath": 2025,
+   "action": "delete"
+  },
+  {
+   "_id": "John_Asen_Zaccaria",
+   "name": "Giovanni Centurione",
+   "year": 1658,
+   "linkedBirth": 1450,
+   "linkedDeath": 1469,
+   "action": "relink",
+   "newId": "Giovanni_Battista_Centurione",
+   "qid": "Q16559785",
+   "birth": 1603,
+   "death": 1692
+  },
+  {
+   "_id": "John_Butler_(musician)",
+   "name": "John",
+   "year": 1461,
+   "linkedBirth": 1975,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "John_Mahama",
+   "name": "Mahama I",
+   "year": 1780,
+   "linkedBirth": 1958,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "John_McCain",
+   "name": "Shâh Brunî",
+   "year": 1578,
+   "linkedBirth": 1936,
+   "linkedDeath": 2018,
+   "action": "delete"
+  },
+  {
+   "_id": "John_Wey_Ling",
+   "name": "Ling",
+   "year": -559,
+   "linkedBirth": 1950,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "King_Ling_of_Zhou",
+   "qid": "Q887580",
+   "birth": -600,
+   "death": -545
+  },
+  {
+   "_id": "John_Williams_(Ab_Ithel)",
+   "name": "Ithel",
+   "year": 710,
+   "linkedBirth": 1811,
+   "linkedDeath": 1862,
+   "action": "delete"
+  },
+  {
+   "_id": "Jonas_Hummels",
+   "name": "Hermann II Hummel",
+   "year": 1333,
+   "linkedBirth": 1990,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "José_Manuel_Pinto",
+   "name": "Manuel Pinto",
+   "year": 1852,
+   "linkedBirth": 1975,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Manuel_Pinto_de_Sousa_Dantas",
+   "qid": "Q1797496",
+   "birth": 1831,
+   "death": 1894
+  },
+  {
+   "_id": "José_María_Cabral_(director)",
+   "name": "José María Cabral",
+   "year": 1865,
+   "linkedBirth": 1988,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "José_María_Cabral_y_Báez",
+   "qid": "Q18646029",
+   "birth": 1864,
+   "death": 1937
+  },
+  {
+   "_id": "Joseph_Contreras",
+   "name": "Joseph Contreras",
+   "year": 1710,
+   "linkedBirth": 2008,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "José_Contreras_(luthier)",
+   "qid": "Q5551008",
+   "birth": 1710,
+   "death": 1782
+  },
+  {
+   "_id": "Julian_Castro",
+   "name": "Julián Castro",
+   "year": 1858,
+   "linkedBirth": 1974,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Julián_Castro_(Venezuelan_politician)",
+   "qid": "Q2498267",
+   "birth": 1810,
+   "death": 1875
+  },
+  {
+   "_id": "Julian_of_Antioch",
+   "name": "Julian of Antioch",
+   "year": 500,
+   "linkedBirth": 231,
+   "linkedDeath": 249,
+   "action": "relink",
+   "newId": "Julian_I_(Miaphysite_patriarch_of_Antioch)",
+   "qid": "Q16200123",
+   "birth": 501,
+   "death": 595
+  },
+  {
+   "_id": "Julien_Ngoy",
+   "name": "Ngoy",
+   "year": 1490,
+   "linkedBirth": 1997,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Julius_Dorpmüller",
+   "name": "Julius Heinrich",
+   "year": 1656,
+   "linkedBirth": 1869,
+   "linkedDeath": 1945,
+   "action": "delete"
+  },
+  {
+   "_id": "Julius_Heinrich_Franz",
+   "name": "Julius Franz",
+   "year": 1666,
+   "linkedBirth": 1847,
+   "linkedDeath": 1913,
+   "action": "delete"
+  },
+  {
+   "_id": "Julius_Wilbrand",
+   "name": "Wilbrand",
+   "year": 1235,
+   "linkedBirth": 1839,
+   "linkedDeath": 1906,
+   "action": "relink",
+   "newId": "Wilbrand_von_Käfernburg",
+   "qid": "Q2570145",
+   "birth": 1180,
+   "death": 1253
+  },
+  {
+   "_id": "Jun_Hyo-seong",
+   "name": "Hyoseong",
+   "year": 737,
+   "linkedBirth": 1989,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Hyoseong_of_Silla",
+   "qid": "Q485847",
+   "birth": 717,
+   "death": 742
+  },
+  {
+   "_id": "Junaid_Jamshed",
+   "name": "Jamshed",
+   "year": 1342,
+   "linkedBirth": 1964,
+   "linkedDeath": 2016,
+   "action": "delete"
+  },
+  {
+   "_id": "Juraj_Kukura",
+   "name": "Kukura",
+   "year": 960,
+   "linkedBirth": 1947,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Kabayama_Sukenori",
+   "name": "Sukenori",
+   "year": 1600,
+   "linkedBirth": 1837,
+   "linkedDeath": 1922,
+   "action": "delete"
+  },
+  {
+   "_id": "Kaganoi_Shigemochi",
+   "name": "Shigemochi",
+   "year": 1760,
+   "linkedBirth": 1561,
+   "linkedDeath": 1600,
+   "action": "delete"
+  },
+  {
+   "_id": "Kalala_Ilunga",
+   "name": "Kalala Ilunga",
+   "year": 1630,
+   "linkedBirth": 1750,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Kalyan_Singh",
+   "name": "Kalyan Singh",
+   "year": 1542,
+   "linkedBirth": 1932,
+   "linkedDeath": 2021,
+   "action": "delete"
+  },
+  {
+   "_id": "Kameshwar_Singh",
+   "name": "Kameshwar Jha",
+   "year": 1326,
+   "linkedBirth": 1907,
+   "linkedDeath": 1962,
+   "action": "delete"
+  },
+  {
+   "_id": "Kanjana_Sungngoen",
+   "name": "Kanjana",
+   "year": 1060,
+   "linkedBirth": 1986,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Kaos_One",
+   "name": "Dogo Arma",
+   "year": 1758,
+   "linkedBirth": 1971,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Karan_Singh_Grover",
+   "name": "Karan Singh",
+   "year": 1631,
+   "linkedBirth": 1982,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Karl_Heinrich_Ulrichs",
+   "name": "Karl Heinrich I",
+   "year": 1678,
+   "linkedBirth": 1825,
+   "linkedDeath": 1895,
+   "action": "delete"
+  },
+  {
+   "_id": "Karl_Hofer",
+   "name": "Richold II",
+   "year": 360,
+   "linkedBirth": 1878,
+   "linkedDeath": 1955,
+   "action": "delete"
+  },
+  {
+   "_id": "Karl_Rove",
+   "name": "Karl Christian",
+   "year": 1753,
+   "linkedBirth": 1950,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Karl_von_Habsburg",
+   "name": "Anna",
+   "year": 1612,
+   "linkedBirth": 1961,
+   "linkedDeath": null,
+   "action": "delete-duplicate",
+   "newId": "Anne_of_Austria",
+   "qid": "Q151209",
+   "birth": 1601,
+   "death": 1666
+  },
+  {
+   "_id": "Kashi_Singh_Airy",
+   "name": "Indramani Singh",
+   "year": 1672,
+   "linkedBirth": 1953,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Kashinath_Ghanekar",
+   "name": "Madhuchandra",
+   "year": 1801,
+   "linkedBirth": 1940,
+   "linkedDeath": 1986,
+   "action": "delete"
+  },
+  {
+   "_id": "Kassim_Nakibinge",
+   "name": "Nakibinge",
+   "year": 1524,
+   "linkedBirth": 1966,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Kathrine_Narducci",
+   "name": "Anna Kathrine",
+   "year": 1597,
+   "linkedBirth": 1965,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Katsumi_Yusa",
+   "name": "Yusa",
+   "year": 1136,
+   "linkedBirth": 1988,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Katsuyori_Shibata",
+   "name": "Katsuyori",
+   "year": 1573,
+   "linkedBirth": 1979,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Takeda_Katsuyori",
+   "qid": "Q662482",
+   "birth": 1546,
+   "death": 1582
+  },
+  {
+   "_id": "Katya_Zamolodchikova",
+   "name": "Katya",
+   "year": 1737,
+   "linkedBirth": 1982,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Ken_Alibek",
+   "name": "Alibek",
+   "year": 1494,
+   "linkedBirth": 1950,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Ken_Takakura",
+   "name": "Takakura",
+   "year": 1168,
+   "linkedBirth": 1931,
+   "linkedDeath": 2014,
+   "action": "relink",
+   "newId": "Emperor_Takakura",
+   "qid": "Q357261",
+   "birth": 1161,
+   "death": 1181
+  },
+  {
+   "_id": "Keshub_Chandra_Sen",
+   "name": "Chandra Sena",
+   "year": 1467,
+   "linkedBirth": 1838,
+   "linkedDeath": 1884,
+   "action": "delete"
+  },
+  {
+   "_id": "Khalil_Ibrahim",
+   "name": "Ibrahim Khalil",
+   "year": 1761,
+   "linkedBirth": 1958,
+   "linkedDeath": 2011,
+   "action": "relink",
+   "newId": "Ibrahim_Khalil_Khan",
+   "qid": "Q2500172",
+   "birth": 1732,
+   "death": 1806
+  },
+  {
+   "_id": "Khengarji_III",
+   "name": "Khengar III",
+   "year": 1220,
+   "linkedBirth": 1866,
+   "linkedDeath": 1942,
+   "action": "delete"
+  },
+  {
+   "_id": "Khusro_Bakhtiar",
+   "name": "Muhammad Rahim III",
+   "year": 1864,
+   "linkedBirth": 1969,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Khwaja_Baqi_Billah",
+   "name": "Khwaja Baqi Billah",
+   "year": 971,
+   "linkedBirth": 1564,
+   "linkedDeath": 1603,
+   "action": "delete"
+  },
+  {
+   "_id": "Kigeli_I_Mukobanya",
+   "name": "Cwamali",
+   "year": 1665,
+   "linkedBirth": null,
+   "linkedDeath": 1418,
+   "action": "delete"
+  },
+  {
+   "_id": "Kiki_Sukezane",
+   "name": "Sukezane",
+   "year": 1661,
+   "linkedBirth": 1989,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Kim_Hong-jip",
+   "name": "Hongchi",
+   "year": 1487,
+   "linkedBirth": 1842,
+   "linkedDeath": 1896,
+   "action": "delete"
+  },
+  {
+   "_id": "King_Arthur",
+   "name": "Athrwys II",
+   "year": 774,
+   "linkedBirth": 500,
+   "linkedDeath": 600,
+   "action": "delete"
+  },
+  {
+   "_id": "Kireeti_Damaraju",
+   "name": "Maaku",
+   "year": 1797,
+   "linkedBirth": 1986,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Kirttivarman_I",
+   "name": "Kirttivarman",
+   "year": 1060,
+   "linkedBirth": 566,
+   "linkedDeath": 597,
+   "action": "delete"
+  },
+  {
+   "_id": "Kiya_Husayn_II",
+   "name": "Husayn II",
+   "year": 1609,
+   "linkedBirth": 1401,
+   "linkedDeath": 1504,
+   "action": "delete"
+  },
+  {
+   "_id": "Knut_Erik_Tranøy",
+   "name": "Knut II",
+   "year": 1229,
+   "linkedBirth": 1918,
+   "linkedDeath": 2012,
+   "action": "delete"
+  },
+  {
+   "_id": "Koke_(footballer,_born_1992)",
+   "name": "Koke",
+   "year": 1690,
+   "linkedBirth": 1992,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Konekham_Inthammavong",
+   "name": "Konekham",
+   "year": 1432,
+   "linkedBirth": 1992,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Konstantin_Eiges",
+   "name": "Konstantin Romanovich",
+   "year": 1299,
+   "linkedBirth": 1875,
+   "linkedDeath": 1950,
+   "action": "delete"
+  },
+  {
+   "_id": "Konstantinos_Mavropanos",
+   "name": "Konstantinos V",
+   "year": 741,
+   "linkedBirth": 1997,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Constantine_V",
+   "qid": "Q41635",
+   "birth": 718,
+   "death": 775
+  },
+  {
+   "_id": "Kostja_Mushidi",
+   "name": "Mushidi",
+   "year": 1490,
+   "linkedBirth": 1998,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Krishna",
+   "name": "Krishna",
+   "year": 1813,
+   "linkedBirth": -3227,
+   "linkedDeath": -3101,
+   "action": "delete"
+  },
+  {
+   "_id": "Krishna_Raja_Wadiyar_IV",
+   "name": "Krishna Râja I",
+   "year": 1714,
+   "linkedBirth": 1884,
+   "linkedDeath": 1940,
+   "action": "delete"
+  },
+  {
+   "_id": "Krystian_Pearce",
+   "name": "Krystian I",
+   "year": 1664,
+   "linkedBirth": 1990,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Kshemaraja",
+   "name": "Kshemaraja",
+   "year": 856,
+   "linkedBirth": 975,
+   "linkedDeath": 1025,
+   "action": "delete"
+  },
+  {
+   "_id": "Kubrat_Pulev",
+   "name": "Kubrat",
+   "year": 632,
+   "linkedBirth": 1981,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Kubrat",
+   "qid": "Q312477",
+   "birth": 584,
+   "death": 665
+  },
+  {
+   "_id": "Külüg_Khan",
+   "name": "Kuluk",
+   "year": 120,
+   "linkedBirth": 1281,
+   "linkedDeath": 1311,
+   "action": "delete"
+  },
+  {
+   "_id": "Kumarpal_Desai",
+   "name": "Kumarpal I",
+   "year": 1143,
+   "linkedBirth": 1942,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Kutsuki_Masatsuna",
+   "name": "Masatsuna",
+   "year": 1463,
+   "linkedBirth": 1750,
+   "linkedDeath": 1802,
+   "action": "delete"
+  },
+  {
+   "_id": "Kyriakos_Papadopoulos",
+   "name": "Kyriakos",
+   "year": 747,
+   "linkedBirth": 1992,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Lady_Gaga",
+   "name": "Gaga",
+   "year": 1490,
+   "linkedBirth": 1986,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Lagos_Kunga",
+   "name": "Kungas",
+   "year": 330,
+   "linkedBirth": 1998,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Lalit_Rai",
+   "name": "Lalit Rai",
+   "year": 750,
+   "linkedBirth": 1956,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Lamidi_Adeyemi_III",
+   "name": "Osiyago",
+   "year": 1700,
+   "linkedBirth": 1938,
+   "linkedDeath": 2022,
+   "action": "delete"
+  },
+  {
+   "_id": "Lamine_Diarra",
+   "name": "Da",
+   "year": 1808,
+   "linkedBirth": 1983,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Lat_Jor",
+   "name": "Lat-Samba",
+   "year": 1566,
+   "linkedBirth": 1842,
+   "linkedDeath": 1886,
+   "action": "delete"
+  },
+  {
+   "_id": "Lee_Seung-yeoul",
+   "name": "Yeoul",
+   "year": 346,
+   "linkedBirth": 1989,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Leon_Czolgosz",
+   "name": "Zolgu",
+   "year": 1469,
+   "linkedBirth": 1873,
+   "linkedDeath": 1901,
+   "action": "delete"
+  },
+  {
+   "_id": "Leonor,_Princess_of_Asturias",
+   "name": "Leonor I",
+   "year": 1479,
+   "linkedBirth": 2005,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Eleanor_of_Navarre",
+   "qid": "Q236889",
+   "birth": 1426,
+   "death": 1479
+  },
+  {
+   "_id": "Leontios_Petmezas",
+   "name": "Leontios",
+   "year": 695,
+   "linkedBirth": 1965,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Leopold_III_of_Belgium",
+   "name": "Leopold III",
+   "year": 1751,
+   "linkedBirth": 1901,
+   "linkedDeath": 1983,
+   "action": "relink",
+   "newId": "Leopold_III_of_Anhalt-Dessau",
+   "qid": "Q62144",
+   "birth": 1740,
+   "death": 1817
+  },
+  {
+   "_id": "Leslie_David_Baker",
+   "name": "David Leslie",
+   "year": 1644,
+   "linkedBirth": 1958,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "David_Leslie,_1st_Lord_Newark",
+   "qid": "Q4259456",
+   "birth": 1600,
+   "death": 1682
+  },
+  {
+   "_id": "Leslie_Marmon_Silko",
+   "name": "Silko",
+   "year": 530,
+   "linkedBirth": 1948,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Li_Chen_(actor)",
+   "name": "Li",
+   "year": 1363,
+   "linkedBirth": 1978,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Liang_Jingfeng",
+   "name": "Jing",
+   "year": 555,
+   "linkedBirth": 1944,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Liang_Zhen",
+   "name": "Zhen Yang",
+   "year": 555,
+   "linkedBirth": 801,
+   "linkedDeath": 901,
+   "action": "delete"
+  },
+  {
+   "_id": "Lisa_Lu",
+   "name": "Lu'lu' I",
+   "year": 1234,
+   "linkedBirth": 1927,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Liu_Can_(Tang_dynasty)",
+   "name": "Can",
+   "year": 318,
+   "linkedBirth": 850,
+   "linkedDeath": 906,
+   "action": "relink",
+   "newId": "Liu_Can",
+   "qid": "Q1152735",
+   "birth": 250,
+   "death": 318
+  },
+  {
+   "_id": "Liu_Sheng,_Prince_of_Zhongshan",
+   "name": "Jing",
+   "year": -410,
+   "linkedBirth": -200,
+   "linkedDeath": -112,
+   "action": "delete"
+  },
+  {
+   "_id": "Liu_Yifei",
+   "name": "Qian Fei",
+   "year": 465,
+   "linkedBirth": 1987,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Llywarch_Hen",
+   "name": "Llywarch",
+   "year": 893,
+   "linkedBirth": 534,
+   "linkedDeath": 634,
+   "action": "delete"
+  },
+  {
+   "_id": "Longchenpa",
+   "name": "Dön-yö Dorje",
+   "year": 1481,
+   "linkedBirth": 1308,
+   "linkedDeath": 1364,
+   "action": "delete"
+  },
+  {
+   "_id": "Lopön_Tenzin_Namdak",
+   "name": "Sangye Tenzin",
+   "year": 1805,
+   "linkedBirth": 1927,
+   "linkedDeath": 2025,
+   "action": "delete"
+  },
+  {
+   "_id": "Lorenzo_Pinamonte",
+   "name": "Pinamonte",
+   "year": 1273,
+   "linkedBirth": 1978,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Lothair_I",
+   "name": "Lothar I",
+   "year": 983,
+   "linkedBirth": 795,
+   "linkedDeath": 855,
+   "action": "relink",
+   "newId": "Lothair_Udo_I_of_Stade",
+   "qid": "Q20498306",
+   "birth": 950,
+   "death": 994
+  },
+  {
+   "_id": "Louis_Ferdinand,_Prince_of_Prussia",
+   "name": "Ferdinand von Preußen",
+   "year": 1750,
+   "linkedBirth": 1907,
+   "linkedDeath": 1994,
+   "action": "delete"
+  },
+  {
+   "_id": "Lu_Zhongyi",
+   "name": "Dao",
+   "year": -559,
+   "linkedBirth": 1849,
+   "linkedDeath": 1925,
+   "action": "relink",
+   "newId": "King_Dao_of_Zhou",
+   "qid": "Q1185205",
+   "birth": null,
+   "death": -520
+  },
+  {
+   "_id": "Luca_Grimaldi",
+   "name": "Luca Grimaldi",
+   "year": 1605,
+   "linkedBirth": null,
+   "linkedDeath": 1275,
+   "action": "delete"
+  },
+  {
+   "_id": "Lucas_Salinas",
+   "name": "Luca Spinola",
+   "year": 1551,
+   "linkedBirth": 1995,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Luca_Spinola_(1489–1579)",
+   "qid": "Q3838285",
+   "birth": 1489,
+   "death": 1579
+  },
+  {
+   "_id": "Luchino_Visconti",
+   "name": "Luchino",
+   "year": 1339,
+   "linkedBirth": 1906,
+   "linkedDeath": 1976,
+   "action": "relink",
+   "newId": "Luchino_Visconti_(died_1349)",
+   "qid": "Q195825",
+   "birth": 1287,
+   "death": 1349
+  },
+  {
+   "_id": "Ludvík_Svoboda",
+   "name": "Ludvik I",
+   "year": 1516,
+   "linkedBirth": 1895,
+   "linkedDeath": 1979,
+   "action": "delete"
+  },
+  {
+   "_id": "Ludwig_III_of_Bavaria",
+   "name": "Ludwig III",
+   "year": 1410,
+   "linkedBirth": 1845,
+   "linkedDeath": 1921,
+   "action": "delete"
+  },
+  {
+   "_id": "Luis_Yanza",
+   "name": "Yanza",
+   "year": 1527,
+   "linkedBirth": 1962,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Luitpold,_Margrave_of_Bavaria",
+   "name": "Liutpold",
+   "year": 1077,
+   "linkedBirth": null,
+   "linkedDeath": 907,
+   "action": "delete"
+  },
+  {
+   "_id": "Lý_Hùng",
+   "name": "Sao Hung Pha",
+   "year": 1527,
+   "linkedBirth": 1969,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Thohanbwa",
+   "qid": "Q3524796",
+   "birth": 1505,
+   "death": 1542
+  },
+  {
+   "_id": "Ma_Zhongying",
+   "name": "Ma Yin",
+   "year": 907,
+   "linkedBirth": 1910,
+   "linkedDeath": 1936,
+   "action": "relink",
+   "newId": "Ma_Yin",
+   "qid": "Q1071598",
+   "birth": 853,
+   "death": 930
+  },
+  {
+   "_id": "Maciej_Bernadowski",
+   "name": "Gavrylovych",
+   "year": 1632,
+   "linkedBirth": 1989,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Madho_Singh_II",
+   "name": "Madho Singh I",
+   "year": 1750,
+   "linkedBirth": 1861,
+   "linkedDeath": 1922,
+   "action": "relink",
+   "newId": "Madho_Singh_I",
+   "qid": "Q6727377",
+   "birth": 1728,
+   "death": 1768
+  },
+  {
+   "_id": "Maeda_Toshisada",
+   "name": "Toshisada",
+   "year": 1465,
+   "linkedBirth": 1874,
+   "linkedDeath": 1944,
+   "action": "delete"
+  },
+  {
+   "_id": "Máel_Dúin_mac_Conaill",
+   "name": "Eochaid mac Conaill",
+   "year": 932,
+   "linkedBirth": 600,
+   "linkedDeath": 689,
+   "action": "delete"
+  },
+  {
+   "_id": "Máel_Mórda_mac_Murchada",
+   "name": "Mael Morda",
+   "year": 1140,
+   "linkedBirth": 1000,
+   "linkedDeath": 1014,
+   "action": "delete"
+  },
+  {
+   "_id": "Maghan_I",
+   "name": "Maghan",
+   "year": 1518,
+   "linkedBirth": 1234,
+   "linkedDeath": 1341,
+   "action": "delete"
+  },
+  {
+   "_id": "Mahadevi_Varma",
+   "name": "Dharma Mahadevi I",
+   "year": 935,
+   "linkedBirth": 1907,
+   "linkedDeath": 1987,
+   "action": "delete"
+  },
+  {
+   "_id": "Mainard_(bishop_of_Turin)",
+   "name": "Meginhard",
+   "year": 809,
+   "linkedBirth": 1001,
+   "linkedDeath": 1116,
+   "action": "delete"
+  },
+  {
+   "_id": "Makino_Chikashige",
+   "name": "Chikashige",
+   "year": 1461,
+   "linkedBirth": 1607,
+   "linkedDeath": 1677,
+   "action": "delete"
+  },
+  {
+   "_id": "Makino_Narisada",
+   "name": "Narisada",
+   "year": 1822,
+   "linkedBirth": 1634,
+   "linkedDeath": 1712,
+   "action": "delete"
+  },
+  {
+   "_id": "Makino_Tadakuni",
+   "name": "Tadakuni",
+   "year": 1425,
+   "linkedBirth": 1844,
+   "linkedDeath": 1875,
+   "action": "delete"
+  },
+  {
+   "_id": "Malachy_Ó_Caollaidhe",
+   "name": "Maelseachlainn",
+   "year": 1185,
+   "linkedBirth": 1585,
+   "linkedDeath": 1645,
+   "action": "delete"
+  },
+  {
+   "_id": "Malhar_Rao_Holkar",
+   "name": "Malhar Rao I",
+   "year": 1870,
+   "linkedBirth": 1693,
+   "linkedDeath": 1766,
+   "action": "delete"
+  },
+  {
+   "_id": "Malik_Ghulam_Muhammad",
+   "name": "Muhammad Malik",
+   "year": 1789,
+   "linkedBirth": 1895,
+   "linkedDeath": 1956,
+   "action": "delete"
+  },
+  {
+   "_id": "Malik_Kafur",
+   "name": "Kafur",
+   "year": 966,
+   "linkedBirth": 1250,
+   "linkedDeath": 1316,
+   "action": "delete"
+  },
+  {
+   "_id": "Malik_Muhammad_Waris_Kallu",
+   "name": "Muhammad Wari III",
+   "year": 1758,
+   "linkedBirth": 1951,
+   "linkedDeath": 2021,
+   "action": "delete"
+  },
+  {
+   "_id": "Manas_Mukul_Pal",
+   "name": "Sahaj Pal",
+   "year": 1548,
+   "linkedBirth": 1987,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Manava_Naik",
+   "name": "Manava",
+   "year": 625,
+   "linkedBirth": 1982,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Mangli",
+   "name": "Manglî",
+   "year": 1468,
+   "linkedBirth": 1989,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Manius_Pomponius_Matho",
+   "name": "Mato XXII",
+   "year": 1280,
+   "linkedBirth": null,
+   "linkedDeath": -210,
+   "action": "delete"
+  },
+  {
+   "_id": "Manorama_(Tamil_actress)",
+   "name": "Rudra Vikraman",
+   "year": 728,
+   "linkedBirth": 1937,
+   "linkedDeath": 2015,
+   "action": "delete"
+  },
+  {
+   "_id": "Mansour_bin_Zayed_Al_Nahyan",
+   "name": "Tahnoun bin Shakbut",
+   "year": 1816,
+   "linkedBirth": 1970,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Maputeoa",
+   "name": "Gregorio I",
+   "year": 1251,
+   "linkedBirth": 1814,
+   "linkedDeath": 1857,
+   "action": "delete"
+  },
+  {
+   "_id": "Mara_Brock_Akil",
+   "name": "Akil",
+   "year": 1434,
+   "linkedBirth": 1970,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Marcelo_Rebelo_de_Sousa",
+   "name": "Ana #1 de Sousa",
+   "year": 1624,
+   "linkedBirth": 1948,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Marcus_Walker_(basketball)",
+   "name": "Ãengus",
+   "year": 453,
+   "linkedBirth": 1986,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Maredudd_ap_Tudur",
+   "name": "Maredudd",
+   "year": 987,
+   "linkedBirth": 1350,
+   "linkedDeath": 1406,
+   "action": "relink",
+   "newId": "Maredudd_ab_Owain",
+   "qid": "Q2670611",
+   "birth": 938,
+   "death": 999
+  },
+  {
+   "_id": "Margo_(singer)",
+   "name": "Margeret I",
+   "year": 1361,
+   "linkedBirth": 1951,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Maria_Altmann",
+   "name": "Altmann",
+   "year": 1124,
+   "linkedBirth": 1916,
+   "linkedDeath": 2011,
+   "action": "delete"
+  },
+  {
+   "_id": "Maria_João_Rodrigues",
+   "name": "Joao",
+   "year": 1669,
+   "linkedBirth": 1955,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Maria_Teresa,_Grand_Duchess_of_Luxembourg",
+   "name": "María Teresa",
+   "year": 1660,
+   "linkedBirth": 1956,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Maria_Theresa_of_Spain",
+   "qid": "Q152549",
+   "birth": 1638,
+   "death": 1683
+  },
+  {
+   "_id": "María_Victoria",
+   "name": "Maria Victoria",
+   "year": 1750,
+   "linkedBirth": 1923,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Mariano_Rivera",
+   "name": "Mariano III",
+   "year": 1308,
+   "linkedBirth": 1969,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Marija_Gimbutas",
+   "name": "Gimbutas",
+   "year": 1080,
+   "linkedBirth": 1921,
+   "linkedDeath": 1994,
+   "action": "delete"
+  },
+  {
+   "_id": "Marin_Tomasov",
+   "name": "Tomasov",
+   "year": 1808,
+   "linkedBirth": 1987,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Marino_Zorzi_(bishop_of_Brescia)",
+   "name": "Marino Zorzi",
+   "year": 1311,
+   "linkedBirth": 1559,
+   "linkedDeath": 1631,
+   "action": "delete"
+  },
+  {
+   "_id": "Mario_Budimir",
+   "name": "Budimir",
+   "year": 740,
+   "linkedBirth": 1986,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Martim_Afonso_Telo_de_Meneses",
+   "name": "D. Álvaro de Meneses",
+   "year": 1606,
+   "linkedBirth": 1301,
+   "linkedDeath": 1356,
+   "action": "delete"
+  },
+  {
+   "_id": "Martin_Lings",
+   "name": "Siraj ad-Dîn",
+   "year": 1712,
+   "linkedBirth": 1909,
+   "linkedDeath": 2005,
+   "action": "delete"
+  },
+  {
+   "_id": "Martino_della_Torre",
+   "name": "Oberto Della Torre ",
+   "year": 1689,
+   "linkedBirth": null,
+   "linkedDeath": 1263,
+   "action": "delete"
+  },
+  {
+   "_id": "Mary_Hopkin",
+   "name": "Hopkin",
+   "year": 810,
+   "linkedBirth": 1950,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Mas_Isman",
+   "name": "Isman",
+   "year": 1567,
+   "linkedBirth": 1924,
+   "linkedDeath": 1982,
+   "action": "delete"
+  },
+  {
+   "_id": "Masachika_Ichimura",
+   "name": "Masachika",
+   "year": 1473,
+   "linkedBirth": 1949,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Togashi_Masachika",
+   "qid": "Q11457018",
+   "birth": 1455,
+   "death": 1488
+  },
+  {
+   "_id": "Masanao_Aoki",
+   "name": "Masanao",
+   "year": 1573,
+   "linkedBirth": 1931,
+   "linkedDeath": 2018,
+   "action": "relink",
+   "newId": "Hoshina_Masanao",
+   "qid": "Q2405649",
+   "birth": 1542,
+   "death": 1601
+  },
+  {
+   "_id": "Masasue_Suho",
+   "name": "Masasue",
+   "year": 1453,
+   "linkedBirth": 1885,
+   "linkedDeath": 1942,
+   "action": "delete"
+  },
+  {
+   "_id": "Masauji_Hachisuka",
+   "name": "Masauji",
+   "year": 1257,
+   "linkedBirth": 1903,
+   "linkedDeath": 1953,
+   "action": "delete"
+  },
+  {
+   "_id": "Masayoshi_Son",
+   "name": "Masayoshi",
+   "year": 1195,
+   "linkedBirth": 1957,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Masimba_Musodza",
+   "name": "Masimba",
+   "year": 1730,
+   "linkedBirth": 1976,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Mathghamhain_mac_Conchobar_Maenmaige_Ua_Conchobair",
+   "name": "Mathghamhain",
+   "year": 1360,
+   "linkedBirth": null,
+   "linkedDeath": 1196,
+   "action": "delete"
+  },
+  {
+   "_id": "Matlaccoatzin",
+   "name": "Matlaccoatzin",
+   "year": 997,
+   "linkedBirth": 1427,
+   "linkedDeath": 1465,
+   "action": "delete"
+  },
+  {
+   "_id": "Matsudaira_Nobunori",
+   "name": "Nobunori",
+   "year": 1712,
+   "linkedBirth": 1855,
+   "linkedDeath": 1891,
+   "action": "delete"
+  },
+  {
+   "_id": "Matsudaira_Norikata",
+   "name": "Norikata",
+   "year": 1379,
+   "linkedBirth": 1839,
+   "linkedDeath": 1910,
+   "action": "delete"
+  },
+  {
+   "_id": "Matsudaira_Yorinori_(Shishido)",
+   "name": "Yorinori",
+   "year": 1535,
+   "linkedBirth": 1831,
+   "linkedDeath": 1864,
+   "action": "delete"
+  },
+  {
+   "_id": "Maurice_II_de_Craon",
+   "name": "Maurice II",
+   "year": 1356,
+   "linkedBirth": 1132,
+   "linkedDeath": 1196,
+   "action": "delete"
+  },
+  {
+   "_id": "Mauro_Matos",
+   "name": "Mato XXI",
+   "year": 1270,
+   "linkedBirth": 1982,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Maysoon_Zayid",
+   "name": "Zayid",
+   "year": 1789,
+   "linkedBirth": 1974,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Mazyar_Keshvari",
+   "name": "Mazyar",
+   "year": 825,
+   "linkedBirth": 1981,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Meher_Ali_Shah",
+   "name": "Kalima Shâh",
+   "year": 1459,
+   "linkedBirth": 1859,
+   "linkedDeath": 1937,
+   "action": "delete"
+  },
+  {
+   "_id": "Mehmed_VI",
+   "name": "Hasan VI",
+   "year": 1489,
+   "linkedBirth": 1861,
+   "linkedDeath": 1926,
+   "action": "delete"
+  },
+  {
+   "_id": "Mélissa_Nkonda",
+   "name": "Nkonda",
+   "year": 1490,
+   "linkedBirth": 1990,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Merovech",
+   "name": "Chlodio III",
+   "year": 272,
+   "linkedBirth": 415,
+   "linkedDeath": 457,
+   "action": "delete"
+  },
+  {
+   "_id": "Mesud_II",
+   "name": "Masud II",
+   "year": 1048,
+   "linkedBirth": 1260,
+   "linkedDeath": 1308,
+   "action": "delete"
+  },
+  {
+   "_id": "Mian_Shakirullah_Jan",
+   "name": "Shakirullah",
+   "year": 1821,
+   "linkedBirth": 1947,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Michimasa_Fujino",
+   "name": "Michimasa",
+   "year": 1540,
+   "linkedBirth": 1960,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Michinao_Yamamura",
+   "name": "Michinao",
+   "year": 1500,
+   "linkedBirth": 1978,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Michu",
+   "name": "Michu",
+   "year": 262,
+   "linkedBirth": 1986,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Michu_of_Silla",
+   "qid": "Q488160",
+   "birth": 250,
+   "death": 284
+  },
+  {
+   "_id": "Mideon",
+   "name": "Phineas I",
+   "year": 325,
+   "linkedBirth": 1968,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Mike_Bidlo",
+   "name": "Bidlo",
+   "year": 1440,
+   "linkedBirth": 1953,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Mikhail_III_of_Tver",
+   "name": "Mikhail III",
+   "year": 1322,
+   "linkedBirth": 1453,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Miku_(footballer)",
+   "name": "Ladislao I",
+   "year": 1386,
+   "linkedBirth": 1985,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Minae_Noji",
+   "name": "Minae",
+   "year": 838,
+   "linkedBirth": 1973,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Minae_of_Silla",
+   "qid": "Q488408",
+   "birth": 817,
+   "death": 839
+  },
+  {
+   "_id": "Minamoto_no_Michitomo",
+   "name": "Michitomo",
+   "year": 1342,
+   "linkedBirth": 1171,
+   "linkedDeath": 1227,
+   "action": "delete"
+  },
+  {
+   "_id": "Minamoto_no_Noriyori",
+   "name": "Noriyori",
+   "year": 1441,
+   "linkedBirth": 1150,
+   "linkedDeath": 1193,
+   "action": "delete"
+  },
+  {
+   "_id": "Minamoto_no_Yoshiari",
+   "name": "Yoshiari",
+   "year": 1498,
+   "linkedBirth": 845,
+   "linkedDeath": 897,
+   "action": "delete"
+  },
+  {
+   "_id": "Mir_Osman_Ali_Khan",
+   "name": "Fath Ali Khan",
+   "year": 1722,
+   "linkedBirth": 1886,
+   "linkedDeath": 1967,
+   "action": "delete"
+  },
+  {
+   "_id": "Miroslav_Klose",
+   "name": "Miroslav I",
+   "year": 945,
+   "linkedBirth": 1978,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Miroslav_Táborský",
+   "name": "Gianbattista Orsini",
+   "year": 1467,
+   "linkedBirth": 1959,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Mirza_Basheer-ud-Din_Mahmood_Ahmad",
+   "name": "Ala ud-Din Ahmad Shah II",
+   "year": 1436,
+   "linkedBirth": 1889,
+   "linkedDeath": 1965,
+   "action": "delete"
+  },
+  {
+   "_id": "Mirza_Masroor_Ahmad",
+   "name": "Ahmad V",
+   "year": 1739,
+   "linkedBirth": 1950,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Mirza_Muhammad_Hakim",
+   "name": "Mirza Muhammad",
+   "year": 1740,
+   "linkedBirth": 1553,
+   "linkedDeath": 1585,
+   "action": "delete"
+  },
+  {
+   "_id": "Mirza_Nasir_Ahmad",
+   "name": "Nasir ud din Muhammad III",
+   "year": 1390,
+   "linkedBirth": 1909,
+   "linkedDeath": 1982,
+   "action": "relink",
+   "newId": "Muhammad_Shah_III",
+   "qid": "Q3028975",
+   "birth": 1352,
+   "death": 1394
+  },
+  {
+   "_id": "Mirza_Shah_Abbas",
+   "name": "Mubarrak Shah II",
+   "year": 1421,
+   "linkedBirth": 1845,
+   "linkedDeath": 1910,
+   "action": "delete"
+  },
+  {
+   "_id": "Mirza_Tahir_Ahmad",
+   "name": "Ahmad IV",
+   "year": 1692,
+   "linkedBirth": 1928,
+   "linkedDeath": 2003,
+   "action": "delete"
+  },
+  {
+   "_id": "Misaki_Kuno",
+   "name": "Kuno I",
+   "year": 1100,
+   "linkedBirth": 1993,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Mishal_Husain",
+   "name": "Husain II",
+   "year": 1424,
+   "linkedBirth": 1973,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Mislav_Komorski",
+   "name": "Mislav",
+   "year": 835,
+   "linkedBirth": 1992,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Mislav,_Duke_of_Croatia",
+   "qid": "Q913524",
+   "birth": 800,
+   "death": 845
+  },
+  {
+   "_id": "Mithridates_I_of_Parthia",
+   "name": "Mithridates I",
+   "year": 35,
+   "linkedBirth": -194,
+   "linkedDeath": -131,
+   "action": "delete"
+  },
+  {
+   "_id": "Mitsos_Dimitriou",
+   "name": "Mitso I",
+   "year": 1256,
+   "linkedBirth": 1948,
+   "linkedDeath": 2002,
+   "action": "delete"
+  },
+  {
+   "_id": "Mitsumasa_Anno",
+   "name": "Mitsumasa",
+   "year": 1414,
+   "linkedBirth": 1926,
+   "linkedDeath": 2020,
+   "action": "delete"
+  },
+  {
+   "_id": "Mitsumasa_Yonai",
+   "name": "Mitsumasa",
+   "year": 1616,
+   "linkedBirth": 1880,
+   "linkedDeath": 1948,
+   "action": "relink",
+   "newId": "Ikeda_Mitsumasa",
+   "qid": "Q3148401",
+   "birth": 1609,
+   "death": 1682
+  },
+  {
+   "_id": "Mitsusuke_Harada",
+   "name": "Mitsusuke",
+   "year": 1427,
+   "linkedBirth": 1928,
+   "linkedDeath": 2021,
+   "action": "relink",
+   "newId": "Akamatsu_Mitsusuke",
+   "qid": "Q2496284",
+   "birth": 1381,
+   "death": 1441
+  },
+  {
+   "_id": "Mohamed_Elneny",
+   "name": "Sayyed Naser",
+   "year": 1430,
+   "linkedBirth": 1992,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Mohammad_Hidayatullah",
+   "name": "Hidayatullah",
+   "year": 1570,
+   "linkedBirth": 1905,
+   "linkedDeath": 1992,
+   "action": "relink",
+   "newId": "Hidayatullah_I_of_Banjar",
+   "qid": "Q4272717",
+   "birth": null,
+   "death": 1595
+  },
+  {
+   "_id": "Mohammad_Khatami",
+   "name": "Sayyed Mohammad",
+   "year": 1394,
+   "linkedBirth": 1943,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Mohammed_Ahmad_Ghulam_Rabbani",
+   "name": "Abu Rahim",
+   "year": 1721,
+   "linkedBirth": 1970,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Mohammed_Al-Rawahi",
+   "name": "Al-Nasr Faraj",
+   "year": 1399,
+   "linkedBirth": 1993,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Mohammed_Atef",
+   "name": "Mohammed bin Yazid",
+   "year": 920,
+   "linkedBirth": 1944,
+   "linkedDeath": 2001,
+   "action": "delete"
+  },
+  {
+   "_id": "Mohammed_El-Bakkar",
+   "name": "Bakkar",
+   "year": 769,
+   "linkedBirth": 1913,
+   "linkedDeath": 1959,
+   "action": "delete"
+  },
+  {
+   "_id": "Mohammed_Hanif_Omar",
+   "name": "Omar bin Mohammed",
+   "year": 912,
+   "linkedBirth": 1939,
+   "linkedDeath": 2024,
+   "action": "delete"
+  },
+  {
+   "_id": "Mohammed_VI_of_Morocco",
+   "name": "Muhammad VI",
+   "year": 1468,
+   "linkedBirth": 1963,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Mohsen_Chavoshi",
+   "name": "Havam",
+   "year": 1240,
+   "linkedBirth": 1979,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Mona_Zaki",
+   "name": "Muhammad Zaki I",
+   "year": 1582,
+   "linkedBirth": 1976,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Moolam_Thirunal_Rama_Varma",
+   "name": "Rama Varma V",
+   "year": 1701,
+   "linkedBirth": 1949,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Morcant_Bulc",
+   "name": "Morcant Bulc",
+   "year": 410,
+   "linkedBirth": 540,
+   "linkedDeath": 586,
+   "action": "delete"
+  },
+  {
+   "_id": "Mori_Ranmaru",
+   "name": "Naritoshi",
+   "year": 1829,
+   "linkedBirth": 1565,
+   "linkedDeath": 1582,
+   "action": "delete"
+  },
+  {
+   "_id": "Moriyuki_Kato",
+   "name": "Moriyuki",
+   "year": 1388,
+   "linkedBirth": 1934,
+   "linkedDeath": 2020,
+   "action": "delete"
+  },
+  {
+   "_id": "Moshe_Dayan",
+   "name": "Dayan",
+   "year": 1479,
+   "linkedBirth": 1915,
+   "linkedDeath": 1981,
+   "action": "relink",
+   "newId": "Dayan_Khan",
+   "qid": "Q9304",
+   "birth": 1472,
+   "death": 1517
+  },
+  {
+   "_id": "Moulay_Hassan,_Crown_Prince_of_Morocco",
+   "name": "Hassan III",
+   "year": 1640,
+   "linkedBirth": 2003,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "MS_Dhoni",
+   "name": "Man Singh Mahendra",
+   "year": 1768,
+   "linkedBirth": 1981,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Mstislav_II_Svyatoslavich",
+   "name": "Yasynya",
+   "year": 1060,
+   "linkedBirth": 1168,
+   "linkedDeath": 1223,
+   "action": "delete"
+  },
+  {
+   "_id": "Mswati_III",
+   "name": "Mswati II",
+   "year": 1840,
+   "linkedBirth": 1968,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Mswati_II",
+   "qid": "Q882710",
+   "birth": 1825,
+   "death": 1868
+  },
+  {
+   "_id": "Muhammad_Ahmad",
+   "name": "Al-Mahdi Ahmad",
+   "year": 1248,
+   "linkedBirth": 1844,
+   "linkedDeath": 1885,
+   "action": "relink",
+   "newId": "Al-Mahdi_Ahmad_bin_al-Husayn",
+   "qid": "Q4702780",
+   "birth": 1216,
+   "death": 1258
+  },
+  {
+   "_id": "Muhammad_al-Nasir",
+   "name": "Muhammad II al-Nasir",
+   "year": 1682,
+   "linkedBirth": 1179,
+   "linkedDeath": 1213,
+   "action": "delete"
+  },
+  {
+   "_id": "Muhammad_Ali",
+   "name": "Mahammad",
+   "year": 1749,
+   "linkedBirth": 1942,
+   "linkedDeath": 2016,
+   "action": "delete"
+  },
+  {
+   "_id": "Muhammad_Hamidullah",
+   "name": "Hamidullah",
+   "year": 1730,
+   "linkedBirth": 1908,
+   "linkedDeath": 2002,
+   "action": "delete"
+  },
+  {
+   "_id": "Muhammad_Ibrahim",
+   "name": "Muhammad Ibrahim",
+   "year": 1720,
+   "linkedBirth": 1911,
+   "linkedDeath": 1989,
+   "action": "relink",
+   "newId": "Muhammad_Ibrahim_(Mughal_emperor)",
+   "qid": "Q3051944",
+   "birth": 1703,
+   "death": 1746
+  },
+  {
+   "_id": "Muhammad_Iqbal",
+   "name": "Abdul Mufakir",
+   "year": 1580,
+   "linkedBirth": 1877,
+   "linkedDeath": 1938,
+   "action": "delete"
+  },
+  {
+   "_id": "Muhammad_Muhammad_Taib",
+   "name": "Tajul Ariffin Shâh",
+   "year": 1584,
+   "linkedBirth": 1945,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Muhammad_V_of_Kelantan",
+   "name": "Muhammad V",
+   "year": 1466,
+   "linkedBirth": 1969,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Abu_Abdallah_IV",
+   "qid": "Q11903873",
+   "birth": null,
+   "death": 1504
+  },
+  {
+   "_id": "Muhammad_Yasin",
+   "name": "Muhammad Yasin",
+   "year": 1796,
+   "linkedBirth": 1920,
+   "linkedDeath": 2012,
+   "action": "delete"
+  },
+  {
+   "_id": "Muhanna_ibn_Isa",
+   "name": "Muhannâ",
+   "year": 1718,
+   "linkedBirth": 1201,
+   "linkedDeath": 1335,
+   "action": "delete"
+  },
+  {
+   "_id": "Muireadhach_II,_Earl_of_Menteith",
+   "name": "Muireadhach II",
+   "year": 1531,
+   "linkedBirth": null,
+   "linkedDeath": 1230,
+   "action": "delete"
+  },
+  {
+   "_id": "Muiris_Ó_Gibealláin",
+   "name": "Muiris I",
+   "year": 1523,
+   "linkedBirth": null,
+   "linkedDeath": 1328,
+   "action": "delete"
+  },
+  {
+   "_id": "Muiris_Ó_Gormáin",
+   "name": "Muiris",
+   "year": 1280,
+   "linkedBirth": 1700,
+   "linkedDeath": 1794,
+   "action": "delete"
+  },
+  {
+   "_id": "Mukesh_(singer)",
+   "name": "Jai Chand V",
+   "year": 1570,
+   "linkedBirth": 1923,
+   "linkedDeath": 1976,
+   "action": "delete"
+  },
+  {
+   "_id": "Mukut_Bihari",
+   "name": "Mukut",
+   "year": 1330,
+   "linkedBirth": 1945,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Munefusa_Tokugawa",
+   "name": "Munefusa",
+   "year": 1734,
+   "linkedBirth": 1929,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Muneji_Munemura",
+   "name": "Munemura",
+   "year": 1743,
+   "linkedBirth": 1943,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Date_Munemura",
+   "qid": "Q5227536",
+   "birth": 1718,
+   "death": 1756
+  },
+  {
+   "_id": "Munetaka_Higuchi",
+   "name": "Munetaka",
+   "year": 1732,
+   "linkedBirth": 1958,
+   "linkedDeath": 2008,
+   "action": "delete"
+  },
+  {
+   "_id": "Munjong_of_Goryeo",
+   "name": "Munjong II",
+   "year": 1450,
+   "linkedBirth": 1020,
+   "linkedDeath": 1083,
+   "action": "delete"
+  },
+  {
+   "_id": "Murchad_mac_Flaithbertaig",
+   "name": "Murchad IV",
+   "year": 1478,
+   "linkedBirth": 701,
+   "linkedDeath": 767,
+   "action": "delete"
+  },
+  {
+   "_id": "Murong_Chui",
+   "name": "Shegui",
+   "year": 612,
+   "linkedBirth": 326,
+   "linkedDeath": 396,
+   "action": "delete"
+  },
+  {
+   "_id": "Murushid_Juuko",
+   "name": "Juuko",
+   "year": 1680,
+   "linkedBirth": 1994,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Mustafa_Wahbi_Tal",
+   "name": "Mustafa Wahbi Tal",
+   "year": 1315,
+   "linkedBirth": 1897,
+   "linkedDeath": 1949,
+   "action": "delete"
+  },
+  {
+   "_id": "Mutaga_III_of_Burundi",
+   "name": "Mutaga I",
+   "year": 1580,
+   "linkedBirth": 1700,
+   "linkedDeath": 1767,
+   "action": "delete"
+  },
+  {
+   "_id": "Muteb_Al-Mutlaq",
+   "name": "Muteb",
+   "year": 1430,
+   "linkedBirth": 1997,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Muwenda_Mutebi_II_of_Buganda",
+   "name": "Mutebi I",
+   "year": 1674,
+   "linkedBirth": 1955,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Muzaffar_Shah_I",
+   "name": "Muzaffar Shâh I",
+   "year": 1528,
+   "linkedBirth": null,
+   "linkedDeath": 1411,
+   "action": "relink",
+   "newId": "Muzaffar_Shah_I_of_Perak",
+   "qid": "Q12709876",
+   "birth": null,
+   "death": 1549
+  },
+  {
+   "_id": "Mwambutsa_I_of_Burundi",
+   "name": "Mwambutsa I",
+   "year": 1600,
+   "linkedBirth": 1750,
+   "linkedDeath": 1796,
+   "action": "delete"
+  },
+  {
+   "_id": "N._F._Varghese",
+   "name": "Rajadeva",
+   "year": 1212,
+   "linkedBirth": 1949,
+   "linkedDeath": 2002,
+   "action": "delete"
+  },
+  {
+   "_id": "N._N._Krishnadas",
+   "name": "Krishnadas",
+   "year": 825,
+   "linkedBirth": 1959,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Na_Kwang-hyun",
+   "name": "Gwanghyeon",
+   "year": 926,
+   "linkedBirth": 1982,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Nacho_(footballer,_born_1990)",
+   "name": "José Ignacio",
+   "year": 1832,
+   "linkedBirth": 1990,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "José_Ignacio_Rodríguez_Hernández",
+   "qid": "Q15987296",
+   "birth": 1831,
+   "death": 1907
+  },
+  {
+   "_id": "Nadiya_Hussain",
+   "name": "Hussain I",
+   "year": 1460,
+   "linkedBirth": 1984,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Naeem-ud-Deen_Muradabadi",
+   "name": "Naeem-ud-Deen Muradabadi",
+   "year": 1300,
+   "linkedBirth": 1887,
+   "linkedDeath": 1948,
+   "action": "delete"
+  },
+  {
+   "_id": "Naguib_Mahfouz",
+   "name": "Nagib",
+   "year": 1658,
+   "linkedBirth": 1911,
+   "linkedDeath": 2006,
+   "action": "delete"
+  },
+  {
+   "_id": "Nam_Sang-mi",
+   "name": "Nam-mk'a",
+   "year": 1570,
+   "linkedBirth": 1984,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Nana_Awere_Damoah",
+   "name": "Nana Yaw Awere",
+   "year": 1444,
+   "linkedBirth": 1975,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Nand_Kishore_Garg",
+   "name": "Shri Bhao Singh",
+   "year": 1614,
+   "linkedBirth": 1949,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Nandivarman_II",
+   "name": "Nandivarman I",
+   "year": 480,
+   "linkedBirth": 720,
+   "linkedDeath": 796,
+   "action": "delete"
+  },
+  {
+   "_id": "Naomichi_Ueda",
+   "name": "Naomichi",
+   "year": 1519,
+   "linkedBirth": 1994,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Narain_Karthikeyan",
+   "name": "Narai",
+   "year": 1629,
+   "linkedBirth": 1977,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Narai",
+   "qid": "Q718197",
+   "birth": 1632,
+   "death": 1688
+  },
+  {
+   "_id": "Narasimha_I",
+   "name": "Narasimha I",
+   "year": 921,
+   "linkedBirth": 1152,
+   "linkedDeath": 1173,
+   "action": "delete"
+  },
+  {
+   "_id": "Narayan_Dharap",
+   "name": "Krishnachandra Narayan",
+   "year": 1772,
+   "linkedBirth": 1925,
+   "linkedDeath": 2008,
+   "action": "delete"
+  },
+  {
+   "_id": "Narendra_Singh_Tomar",
+   "name": "Narendra Singh",
+   "year": 1845,
+   "linkedBirth": 1957,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Narinder_Singh_of_Patiala",
+   "qid": "Q106530426",
+   "birth": 1824,
+   "death": 1862
+  },
+  {
+   "_id": "Naseeruddin_Shah",
+   "name": "Salim Shah",
+   "year": 1554,
+   "linkedBirth": 1950,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Min_Razagyi",
+   "qid": "Q10330186",
+   "birth": 1557,
+   "death": 1612
+  },
+  {
+   "_id": "Naser_al-Din_Shah_Qajar",
+   "name": "Nasir Shah",
+   "year": 1500,
+   "linkedBirth": 1831,
+   "linkedDeath": 1896,
+   "action": "delete"
+  },
+  {
+   "_id": "Nasir_ad-Din_Mahmud",
+   "name": "Nasir ad-Din Mahmud II",
+   "year": 1490,
+   "linkedBirth": null,
+   "linkedDeath": 1234,
+   "action": "delete"
+  },
+  {
+   "_id": "Nasr_al-Din_(Yunnan)",
+   "name": "Shams ad-Din Abu Nasr",
+   "year": 1491,
+   "linkedBirth": null,
+   "linkedDeath": 1292,
+   "action": "delete"
+  },
+  {
+   "_id": "Nasu_Sukeharu",
+   "name": "Sukeharu",
+   "year": 1434,
+   "linkedBirth": 1557,
+   "linkedDeath": 1610,
+   "action": "delete"
+  },
+  {
+   "_id": "Nawaz_Sharif",
+   "name": "Muhammad Sharif I",
+   "year": 1703,
+   "linkedBirth": 1949,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Nayanthara",
+   "name": "Thara",
+   "year": 1801,
+   "linkedBirth": 1985,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Nazim_Al-Haqqani",
+   "name": "Muhammad al-'Adil",
+   "year": 1768,
+   "linkedBirth": 1922,
+   "linkedDeath": 2014,
+   "action": "delete"
+  },
+  {
+   "_id": "Nazir_Hussain",
+   "name": "Nazir II",
+   "year": 1490,
+   "linkedBirth": 1922,
+   "linkedDeath": 1987,
+   "action": "delete"
+  },
+  {
+   "_id": "Neil_Sedaka",
+   "name": "Sadaka Beg",
+   "year": 1398,
+   "linkedBirth": 1939,
+   "linkedDeath": 2026,
+   "action": "delete"
+  },
+  {
+   "_id": "Nikolaus,_Hereditary_Grand_Duke_of_Oldenburg",
+   "name": "Anne",
+   "year": 1603,
+   "linkedBirth": 1897,
+   "linkedDeath": 1970,
+   "action": "relink",
+   "newId": "Anne_of_Austria",
+   "qid": "Q151209",
+   "birth": 1601,
+   "death": 1666
+  },
+  {
+   "_id": "Nimai_Bali",
+   "name": "Makardhwaj",
+   "year": 1210,
+   "linkedBirth": 1969,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Nithard",
+   "name": "Nithard",
+   "year": 1037,
+   "linkedBirth": null,
+   "linkedDeath": 845,
+   "action": "delete"
+  },
+  {
+   "_id": "Nobuharu_Matsushita",
+   "name": "Nobuharu",
+   "year": 1394,
+   "linkedBirth": 1993,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Nobumitsu_Yuhara",
+   "name": "Nobumitsu",
+   "year": 1413,
+   "linkedBirth": 1957,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Nobunari_Oda",
+   "name": "Nobunari",
+   "year": 1359,
+   "linkedBirth": 1987,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "NoMBe",
+   "name": "Nombe",
+   "year": 1530,
+   "linkedBirth": 1991,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Norah_Al_Faiz",
+   "name": "Al-Faiz",
+   "year": 1154,
+   "linkedBirth": 1954,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Al-Fa'iz_bi-Nasr_Allah",
+   "qid": "Q285947",
+   "birth": 1149,
+   "death": 1160
+  },
+  {
+   "_id": "Nori_Aoki",
+   "name": "Norichika",
+   "year": 1440,
+   "linkedBirth": 1982,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Noriaki_Sugiyama",
+   "name": "Noriaki",
+   "year": 1336,
+   "linkedBirth": 1974,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Norifusa_Mita",
+   "name": "Norifusa",
+   "year": 1515,
+   "linkedBirth": 1958,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Noriharu_Yamazaki",
+   "name": "Noriharu",
+   "year": 1378,
+   "linkedBirth": 1986,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Noritada_Saneyoshi",
+   "name": "Noritada",
+   "year": 1433,
+   "linkedBirth": 1972,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Noritaka_Funamizu",
+   "name": "Noritaka",
+   "year": 1394,
+   "linkedBirth": 1965,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Ntare_I_of_Burundi",
+   "name": "Ntare I Rushatsi",
+   "year": 1530,
+   "linkedBirth": 1650,
+   "linkedDeath": 1709,
+   "action": "delete"
+  },
+  {
+   "_id": "Ntare_V_of_Burundi",
+   "name": "Baramparaye",
+   "year": 1470,
+   "linkedBirth": 1947,
+   "linkedDeath": 1972,
+   "action": "delete"
+  },
+  {
+   "_id": "Ntare_VI_of_Ankole",
+   "name": "Rwebishengye",
+   "year": 1790,
+   "linkedBirth": 1940,
+   "linkedDeath": 2011,
+   "action": "delete"
+  },
+  {
+   "_id": "Nusrat_Fateh_Ali_Khan",
+   "name": "Nusrat I",
+   "year": 1252,
+   "linkedBirth": 1948,
+   "linkedDeath": 1997,
+   "action": "delete"
+  },
+  {
+   "_id": "Nusrat_Jahan_Begum",
+   "name": "Nusrat II",
+   "year": 1296,
+   "linkedBirth": 1865,
+   "linkedDeath": 1952,
+   "action": "delete"
+  },
+  {
+   "_id": "Nzinga_of_Ndongo_and_Matamba",
+   "name": "a-Nzinga",
+   "year": 1444,
+   "linkedBirth": 1582,
+   "linkedDeath": 1663,
+   "action": "delete"
+  },
+  {
+   "_id": "Obadiah",
+   "name": "Obadiah",
+   "year": 910,
+   "linkedBirth": -586,
+   "linkedDeath": -500,
+   "action": "delete"
+  },
+  {
+   "_id": "Ogasawara_Nagatsune",
+   "name": "Nagatsune",
+   "year": 1535,
+   "linkedBirth": 1179,
+   "linkedDeath": 1247,
+   "action": "delete"
+  },
+  {
+   "_id": "Ohthere_of_Hålogaland",
+   "name": "Ohthere",
+   "year": 515,
+   "linkedBirth": 900,
+   "linkedDeath": 901,
+   "action": "delete"
+  },
+  {
+   "_id": "Oladipo_Agboluaje",
+   "name": "Agboluaje",
+   "year": 1754,
+   "linkedBirth": 1968,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Óláfr_Guðrøðarson_(died_1153)",
+   "name": "Olafr I",
+   "year": 939,
+   "linkedBirth": 1085,
+   "linkedDeath": 1153,
+   "action": "delete"
+  },
+  {
+   "_id": "Oleg_I_of_Chernigov",
+   "name": "Yuri",
+   "year": 1344,
+   "linkedBirth": 1052,
+   "linkedDeath": 1115,
+   "action": "delete"
+  },
+  {
+   "_id": "Olivia_Langdon_Clemens",
+   "name": "Joseph Clemens I",
+   "year": 1688,
+   "linkedBirth": 1845,
+   "linkedDeath": 1904,
+   "action": "delete"
+  },
+  {
+   "_id": "Olivier_Vadrot",
+   "name": "Claude de La Sangle",
+   "year": 1553,
+   "linkedBirth": 1970,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Omar_Abdulrahman",
+   "name": "Abdulrahman",
+   "year": 1821,
+   "linkedBirth": 1991,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Omar_Ali_Saifuddien_III",
+   "name": "Ali III",
+   "year": 1263,
+   "linkedBirth": 1914,
+   "linkedDeath": 1986,
+   "action": "delete"
+  },
+  {
+   "_id": "Onodera_Shigemichi",
+   "name": "Shigemichi",
+   "year": 1753,
+   "linkedBirth": 1566,
+   "linkedDeath": 1601,
+   "action": "relink",
+   "newId": "Maeda_Shigemichi",
+   "qid": "Q6729112",
+   "birth": 1741,
+   "death": 1786
+  },
+  {
+   "_id": "Opoku_Ware_II",
+   "name": "Opoku Ware I",
+   "year": 1731,
+   "linkedBirth": 1919,
+   "linkedDeath": 1999,
+   "action": "relink",
+   "newId": "Opoku_Ware_I",
+   "qid": "Q744343",
+   "birth": 1700,
+   "death": 1750
+  },
+  {
+   "_id": "Orélie-Antoine_de_Tounens",
+   "name": "Antoine I",
+   "year": 1537,
+   "linkedBirth": 1825,
+   "linkedDeath": 1878,
+   "action": "relink",
+   "newId": "Antoine_I_de_Gramont",
+   "qid": "Q4147666",
+   "birth": 1526,
+   "death": 1576
+  },
+  {
+   "_id": "Osana",
+   "name": "Osana",
+   "year": 698,
+   "linkedBirth": 800,
+   "linkedDeath": 800,
+   "action": "delete"
+  },
+  {
+   "_id": "Otto_Heinrich_Warburg",
+   "name": "Otto Heinrich",
+   "year": 1556,
+   "linkedBirth": 1883,
+   "linkedDeath": 1970,
+   "action": "delete"
+  },
+  {
+   "_id": "Otto_von_Pack",
+   "name": "Otto I",
+   "year": 1308,
+   "linkedBirth": 1480,
+   "linkedDeath": 1537,
+   "action": "delete"
+  },
+  {
+   "_id": "Otumfuo_Nana_Osei_Tutu_II",
+   "name": "Osei Kwame",
+   "year": 1781,
+   "linkedBirth": 1950,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Owain_Gwynedd",
+   "name": "Owain I",
+   "year": 920,
+   "linkedBirth": 1100,
+   "linkedDeath": 1170,
+   "action": "delete"
+  },
+  {
+   "_id": "Padarn_Beisrudd",
+   "name": "Iago",
+   "year": 1033,
+   "linkedBirth": 300,
+   "linkedDeath": 301,
+   "action": "delete"
+  },
+  {
+   "_id": "Pagano_(wrestler)",
+   "name": "Pagano II",
+   "year": 1240,
+   "linkedBirth": 1986,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Panagiotis_Giannakis",
+   "name": "Puti",
+   "year": 1200,
+   "linkedBirth": 1959,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Pantaleon",
+   "name": "Pantaleon",
+   "year": 510,
+   "linkedBirth": -200,
+   "linkedDeath": -200,
+   "action": "delete"
+  },
+  {
+   "_id": "Paul_von_Hatzfeldt",
+   "name": "von Hatzfeldt",
+   "year": 1624,
+   "linkedBirth": 1831,
+   "linkedDeath": 1901,
+   "action": "relink",
+   "newId": "Melchior_von_Hatzfeldt",
+   "qid": "Q78305",
+   "birth": 1593,
+   "death": 1658
+  },
+  {
+   "_id": "Paulo_Coelho",
+   "name": "Paulo I",
+   "year": 1626,
+   "linkedBirth": 1947,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Paulo_Freire",
+   "name": "B. Freire de Andrade",
+   "year": 1790,
+   "linkedBirth": 1921,
+   "linkedDeath": 2011,
+   "action": "delete"
+  },
+  {
+   "_id": "Pedro_Infante",
+   "name": "Infante Pedro",
+   "year": 1438,
+   "linkedBirth": 1917,
+   "linkedDeath": 1957,
+   "action": "delete"
+  },
+  {
+   "_id": "Pedro_Santana_Lopes",
+   "name": "Pedro Santana",
+   "year": 1844,
+   "linkedBirth": 1956,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Pedro_Santana",
+   "qid": "Q887185",
+   "birth": 1801,
+   "death": 1864
+  },
+  {
+   "_id": "Pelagius",
+   "name": "Pelagius",
+   "year": 718,
+   "linkedBirth": 354,
+   "linkedDeath": 420,
+   "action": "relink",
+   "newId": "Pelagius_of_Asturias",
+   "qid": "Q14655",
+   "birth": 685,
+   "death": 737
+  },
+  {
+   "_id": "Peter_Andre",
+   "name": "André I",
+   "year": 1291,
+   "linkedBirth": 1973,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Peter_Kaumba",
+   "name": "Kaumba",
+   "year": 1660,
+   "linkedBirth": 1958,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Philipine_Vinke",
+   "name": "H. Vinke",
+   "year": 1438,
+   "linkedBirth": 1968,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Philipp_Kirkorov",
+   "name": "Takoi",
+   "year": 750,
+   "linkedBirth": 1967,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Pier_Luigi_Nervi",
+   "name": "Pier Luigi",
+   "year": 1545,
+   "linkedBirth": 1891,
+   "linkedDeath": 1979,
+   "action": "relink",
+   "newId": "Pier_Luigi_Farnese",
+   "qid": "Q364023",
+   "birth": 1503,
+   "death": 1547
+  },
+  {
+   "_id": "Pierre_Bernard_(comedian)",
+   "name": "Pierre-Bernard I",
+   "year": 1064,
+   "linkedBirth": 2000,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Pierre_Lorillard_IV",
+   "name": "Pierre IV",
+   "year": 1368,
+   "linkedBirth": 1833,
+   "linkedDeath": 1901,
+   "action": "delete"
+  },
+  {
+   "_id": "Pietro_III_Candiano",
+   "name": "Pietro III",
+   "year": 1336,
+   "linkedBirth": 901,
+   "linkedDeath": 959,
+   "action": "delete"
+  },
+  {
+   "_id": "Ponhea_Yat",
+   "name": "Barom Reachea II",
+   "year": 1596,
+   "linkedBirth": 1393,
+   "linkedDeath": 1432,
+   "action": "delete"
+  },
+  {
+   "_id": "Pope_Boniface_II",
+   "name": "Boniface II",
+   "year": 1001,
+   "linkedBirth": null,
+   "linkedDeath": 532,
+   "action": "delete"
+  },
+  {
+   "_id": "Pope_Gregory_III",
+   "name": "Gregorius III",
+   "year": 864,
+   "linkedBirth": 700,
+   "linkedDeath": 741,
+   "action": "delete"
+  },
+  {
+   "_id": "Pope_John_Paul_II",
+   "name": "Paulus II",
+   "year": 1464,
+   "linkedBirth": 1920,
+   "linkedDeath": 2005,
+   "action": "relink",
+   "newId": "Pope_Paul_II",
+   "qid": "Q102605",
+   "birth": 1417,
+   "death": 1471
+  },
+  {
+   "_id": "Pope_Tawadros_II_of_Alexandria",
+   "name": "Theodorus II",
+   "year": 897,
+   "linkedBirth": 1952,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Pratap_Singh_II",
+   "name": "Pratap Singh II",
+   "year": 1572,
+   "linkedBirth": 1724,
+   "linkedDeath": 1754,
+   "action": "delete"
+  },
+  {
+   "_id": "Prataparudra_Deva",
+   "name": "Prataparudra II",
+   "year": 1296,
+   "linkedBirth": 1500,
+   "linkedDeath": 1600,
+   "action": "delete"
+  },
+  {
+   "_id": "Prince_August_Wilhelm_of_Prussia",
+   "name": "August Wilhelm I",
+   "year": 1714,
+   "linkedBirth": 1887,
+   "linkedDeath": 1949,
+   "action": "delete"
+  },
+  {
+   "_id": "Prince_Frederick_of_Schaumburg-Lippe",
+   "name": "Friedrich von Schaumburg",
+   "year": 1489,
+   "linkedBirth": 1868,
+   "linkedDeath": 1945,
+   "action": "delete"
+  },
+  {
+   "_id": "Prince_Maximilian_of_Baden",
+   "name": "Maximilian Friedrich",
+   "year": 1761,
+   "linkedBirth": 1867,
+   "linkedDeath": 1929,
+   "action": "relink",
+   "newId": "Maximilian_Friedrich_von_Königsegg-Rothenfels",
+   "qid": "Q69878",
+   "birth": 1708,
+   "death": 1784
+  },
+  {
+   "_id": "Prince_Narinaga",
+   "name": "Nariyoshi",
+   "year": 1828,
+   "linkedBirth": 1326,
+   "linkedDeath": 1338,
+   "action": "relink",
+   "newId": "Date_Nariyoshi",
+   "qid": "Q7201026",
+   "birth": 1798,
+   "death": 1828
+  },
+  {
+   "_id": "Prince_Nikolaos_of_Greece_and_Denmark",
+   "name": "Nikolaos I",
+   "year": 1318,
+   "linkedBirth": 1969,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Princess_Marie_Louise_of_Schleswig-Holstein",
+   "name": "Aribert I",
+   "year": 700,
+   "linkedBirth": 1872,
+   "linkedDeath": 1956,
+   "action": "delete"
+  },
+  {
+   "_id": "Princess_Victoria_Louise_of_Prussia",
+   "name": "K. Vovk",
+   "year": 1626,
+   "linkedBirth": 1892,
+   "linkedDeath": 1980,
+   "action": "delete"
+  },
+  {
+   "_id": "Princess_Wencheng",
+   "name": "Wencheng",
+   "year": 452,
+   "linkedBirth": 628,
+   "linkedDeath": 680,
+   "action": "relink",
+   "newId": "Emperor_Wencheng_of_Northern_Wei",
+   "qid": "Q1074798",
+   "birth": 440,
+   "death": 465
+  },
+  {
+   "_id": "Prithvi_Singh",
+   "name": "Prithvi Singh",
+   "year": 1735,
+   "linkedBirth": 1993,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Pulkit_Samrat",
+   "name": "Samrat",
+   "year": 1025,
+   "linkedBirth": 1983,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Qasim_Khan",
+   "name": "Qasim Khan",
+   "year": 1670,
+   "linkedBirth": 1420,
+   "linkedDeath": 1469,
+   "action": "delete"
+  },
+  {
+   "_id": "Qin_Hui",
+   "name": "Hui",
+   "year": -501,
+   "linkedBirth": 1090,
+   "linkedDeath": 1155,
+   "action": "delete"
+  },
+  {
+   "_id": "Queen_Sindeok",
+   "name": "Sindeok",
+   "year": 913,
+   "linkedBirth": 1356,
+   "linkedDeath": 1396,
+   "action": "delete"
+  },
+  {
+   "_id": "R._K._Narayan",
+   "name": "Dharma Narayan",
+   "year": 1325,
+   "linkedBirth": 1906,
+   "linkedDeath": 2001,
+   "action": "delete"
+  },
+  {
+   "_id": "Raden_Wijaya",
+   "name": "Raden Wijaya",
+   "year": 1759,
+   "linkedBirth": 1250,
+   "linkedDeath": 1309,
+   "action": "delete"
+  },
+  {
+   "_id": "Radha_Cuadrado",
+   "name": "Radda",
+   "year": 1111,
+   "linkedBirth": 1976,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Rafiuddin_Roddin",
+   "name": "Muhammad Rafiuddin",
+   "year": 1813,
+   "linkedBirth": 1989,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Raghu_Veera_Reddy",
+   "name": "Raghuveera",
+   "year": 1540,
+   "linkedBirth": 1957,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Rahat_Fateh_Ali_Khan",
+   "name": "Fateh Khan",
+   "year": 1655,
+   "linkedBirth": 1974,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Rahil_Azam",
+   "name": "Hatim II",
+   "year": 1138,
+   "linkedBirth": 1981,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Rahilya_Geybullayeva",
+   "name": "Rahilya",
+   "year": 880,
+   "linkedBirth": 1961,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Rai_Bular_Bhatti",
+   "name": "Bular",
+   "year": 1718,
+   "linkedBirth": null,
+   "linkedDeath": 1515,
+   "action": "delete"
+  },
+  {
+   "_id": "Raja_Ravi_Varma",
+   "name": "Goda Ravi Varma",
+   "year": 917,
+   "linkedBirth": 1848,
+   "linkedDeath": 1906,
+   "action": "delete"
+  },
+  {
+   "_id": "Rajah_Matanda",
+   "name": "Matanda",
+   "year": 1350,
+   "linkedBirth": 1480,
+   "linkedDeath": 1572,
+   "action": "delete"
+  },
+  {
+   "_id": "Rajarshi_Raghabananda_Nayak",
+   "name": "Banabira",
+   "year": 1427,
+   "linkedBirth": 1938,
+   "linkedDeath": 2016,
+   "action": "delete"
+  },
+  {
+   "_id": "Rajeshwari_Sachdev",
+   "name": "Bhenji",
+   "year": 1429,
+   "linkedBirth": 1975,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Rajyavardhan_Singh_Rathore",
+   "name": "Rai Pal",
+   "year": 1311,
+   "linkedBirth": 1970,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Ralph_IV_of_Valois",
+   "name": "John IV",
+   "year": 1415,
+   "linkedBirth": 1020,
+   "linkedDeath": 1074,
+   "action": "delete"
+  },
+  {
+   "_id": "Ram_Gopal_Varma",
+   "name": "Nandi Varma",
+   "year": 320,
+   "linkedBirth": 1962,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Ram_Shakal",
+   "name": "Binay Singh",
+   "year": 1815,
+   "linkedBirth": 1963,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Ram_Singh_II",
+   "name": "Ramsingh I",
+   "year": 1667,
+   "linkedBirth": 1835,
+   "linkedDeath": 1880,
+   "action": "delete"
+  },
+  {
+   "_id": "Ramdev",
+   "name": "Ramdev",
+   "year": 1690,
+   "linkedBirth": 1965,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Rana_Hamir_Singh",
+   "name": "Hamir Singh",
+   "year": 1848,
+   "linkedBirth": 1957,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Randa_Markos",
+   "name": "Markos",
+   "year": 730,
+   "linkedBirth": 1985,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Ranjit_Bawa",
+   "name": "Bawa I",
+   "year": 1801,
+   "linkedBirth": 1989,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Raqib_Shaw",
+   "name": "Raqib",
+   "year": 1829,
+   "linkedBirth": 1974,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Rashid_bin_Saeed_Al_Maktoum",
+   "name": "Rashid bin Said",
+   "year": 1032,
+   "linkedBirth": 1912,
+   "linkedDeath": 1990,
+   "action": "delete"
+  },
+  {
+   "_id": "Rasmus_Paludan",
+   "name": "Rasmus Paludan",
+   "year": 1702,
+   "linkedBirth": 1982,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Rasmus_Paludan_(bishop)",
+   "qid": "Q17130881",
+   "birth": 1702,
+   "death": 1759
+  },
+  {
+   "_id": "Ravi_Zacharias",
+   "name": "Zacharias",
+   "year": 660,
+   "linkedBirth": 1946,
+   "linkedDeath": 2020,
+   "action": "delete"
+  },
+  {
+   "_id": "Ray_Rice",
+   "name": "Janay",
+   "year": 1508,
+   "linkedBirth": 1987,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Renato_Sanches",
+   "name": "Renato I",
+   "year": 1435,
+   "linkedBirth": 1997,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Rhoemetalces_I",
+   "name": "Rhoemetalces",
+   "year": 132,
+   "linkedBirth": -50,
+   "linkedDeath": 12,
+   "action": "delete"
+  },
+  {
+   "_id": "Richa_Sharma_(singer)",
+   "name": "Aaskaran",
+   "year": 1548,
+   "linkedBirth": 1974,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Richard_R._Arnold",
+   "name": "Arnold II",
+   "year": 1198,
+   "linkedBirth": 1963,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Arnold_II,_Count_of_Cleves",
+   "qid": "Q695426",
+   "birth": 1200,
+   "death": 1200
+  },
+  {
+   "_id": "Rieko_Ioane",
+   "name": "Ioané",
+   "year": 1819,
+   "linkedBirth": 1997,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Rishi_Shah",
+   "name": "Upendra Shah",
+   "year": 1716,
+   "linkedBirth": 1986,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Robert_Blake_(actor)",
+   "name": "Robert Blake",
+   "year": 1649,
+   "linkedBirth": 1933,
+   "linkedDeath": 2023,
+   "action": "relink",
+   "newId": "Robert_Blake_(admiral)",
+   "qid": "Q320959",
+   "birth": 1598,
+   "death": 1657
+  },
+  {
+   "_id": "Robert_Griffin_III",
+   "name": "Robert III",
+   "year": 1136,
+   "linkedBirth": 1990,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Robert_I_of_Alençon",
+   "qid": "Q2803913",
+   "birth": null,
+   "death": 1217
+  },
+  {
+   "_id": "Robert_John_Burke",
+   "name": "John",
+   "year": 1708,
+   "linkedBirth": 1960,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Rolf_Steiner",
+   "name": "ThÃ³rolf",
+   "year": 800,
+   "linkedBirth": 1933,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Roman_Sidorov",
+   "name": "Roman Olegovich",
+   "year": 1258,
+   "linkedBirth": 1955,
+   "linkedDeath": 2015,
+   "action": "delete"
+  },
+  {
+   "_id": "Romulus",
+   "name": "Romulus",
+   "year": 753,
+   "linkedBirth": -770,
+   "linkedDeath": -716,
+   "action": "delete"
+  },
+  {
+   "_id": "Roshan_Mahanama",
+   "name": "Mahanama",
+   "year": 412,
+   "linkedBirth": 1966,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Rostam_Batmanglij",
+   "name": "Rostam",
+   "year": 1476,
+   "linkedBirth": 1983,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Rubén_Tejada",
+   "name": "Francisco de Tejada",
+   "year": 1773,
+   "linkedBirth": 1989,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Francisco_Ximénez_de_Tejada",
+   "qid": "Q1442253",
+   "birth": 1703,
+   "death": 1775
+  },
+  {
+   "_id": "Rudolf_August_Oetker",
+   "name": "Rudolf August I",
+   "year": 1666,
+   "linkedBirth": 1916,
+   "linkedDeath": 2007,
+   "action": "delete"
+  },
+  {
+   "_id": "Rudolf_Diesel",
+   "name": "Rudolf Christian",
+   "year": 1625,
+   "linkedBirth": 1858,
+   "linkedDeath": 1913,
+   "action": "relink",
+   "newId": "Rudolf_Christian,_Count_of_East_Frisia",
+   "qid": "Q452319",
+   "birth": 1602,
+   "death": 1628
+  },
+  {
+   "_id": "Rustam_Khan_Khoyski",
+   "name": "Rustam Khan",
+   "year": 1630,
+   "linkedBirth": 1888,
+   "linkedDeath": 1948,
+   "action": "relink",
+   "newId": "Rostam_Khan_(sepahsalar_under_Safi)",
+   "qid": "Q657424",
+   "birth": 1588,
+   "death": 1642
+  },
+  {
+   "_id": "S._I._Hayakawa",
+   "name": "Sámuel I",
+   "year": 1041,
+   "linkedBirth": 1906,
+   "linkedDeath": 1992,
+   "action": "delete"
+  },
+  {
+   "_id": "Saadat_Hasan_Manto",
+   "name": "Hasan X",
+   "year": 1701,
+   "linkedBirth": 1912,
+   "linkedDeath": 1955,
+   "action": "delete"
+  },
+  {
+   "_id": "Sadaaki_Akamatsu",
+   "name": "Sadaaki",
+   "year": 1326,
+   "linkedBirth": 1910,
+   "linkedDeath": 1980,
+   "action": "relink",
+   "newId": "Hōjō_Sadaaki",
+   "qid": "Q1083385",
+   "birth": 1278,
+   "death": 1333
+  },
+  {
+   "_id": "Sadasiva_Brahmendra",
+   "name": "Sadashiva",
+   "year": 1574,
+   "linkedBirth": 1700,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Sadhguru",
+   "name": "Vasudev",
+   "year": 1020,
+   "linkedBirth": 1957,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Saeed_bin_Maktoum_bin_Hasher_Al_Maktoum",
+   "name": "Mani bin Ali",
+   "year": 1427,
+   "linkedBirth": 1878,
+   "linkedDeath": 1958,
+   "action": "delete"
+  },
+  {
+   "_id": "Safa_Giray",
+   "name": "Safa",
+   "year": 1524,
+   "linkedBirth": 1931,
+   "linkedDeath": 2011,
+   "action": "relink",
+   "newId": "Safa_Giray_of_Kazan",
+   "qid": "Q2426967",
+   "birth": 1510,
+   "death": 1549
+  },
+  {
+   "_id": "Sahib_Singh",
+   "name": "Sahib Singh",
+   "year": 1782,
+   "linkedBirth": 1892,
+   "linkedDeath": 1977,
+   "action": "delete"
+  },
+  {
+   "_id": "Sai_Sai_Kham_Leng",
+   "name": "Chit-sai",
+   "year": 1747,
+   "linkedBirth": 1979,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Saif_Farghani",
+   "name": "Sayf I",
+   "year": 1679,
+   "linkedBirth": 1268,
+   "linkedDeath": 1348,
+   "action": "delete"
+  },
+  {
+   "_id": "Sakya_Trizin_Ngawang_Kunga",
+   "name": "Kunga Rinchen",
+   "year": 1773,
+   "linkedBirth": 1945,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Salah_al-Din_al-Bitar",
+   "name": "al-Salih Salah al-Din",
+   "year": 1433,
+   "linkedBirth": 1912,
+   "linkedDeath": 1980,
+   "action": "delete"
+  },
+  {
+   "_id": "Salih_Özcan",
+   "name": "Salih II",
+   "year": 803,
+   "linkedBirth": 1998,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Sallehuddin_of_Kedah",
+   "name": "Sallehuddin Shâh",
+   "year": 1630,
+   "linkedBirth": 1942,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Sally_Morgan_(psychic)",
+   "name": "Morgan I",
+   "year": 610,
+   "linkedBirth": 1951,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Samantha_Paxinos",
+   "name": "Paxinos",
+   "year": 1725,
+   "linkedBirth": 1988,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Samar_Jai_Singh",
+   "name": "Samar Singh",
+   "year": 1273,
+   "linkedBirth": 1966,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Samsu-iluna",
+   "name": "Samsu",
+   "year": 1761,
+   "linkedBirth": -1791,
+   "linkedDeath": -1711,
+   "action": "delete"
+  },
+  {
+   "_id": "Samyuktha_Varma",
+   "name": "Kerala Varma I",
+   "year": 1746,
+   "linkedBirth": 1982,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Sankardev",
+   "name": "Shankaradeva",
+   "year": 1067,
+   "linkedBirth": 1449,
+   "linkedDeath": 1568,
+   "action": "delete"
+  },
+  {
+   "_id": "Santokh_Singh_Dhir",
+   "name": "Dhir Singh",
+   "year": 1459,
+   "linkedBirth": 1920,
+   "linkedDeath": 2010,
+   "action": "delete"
+  },
+  {
+   "_id": "Sao_Nang_Hearn_Kham",
+   "name": "Sao In Hkam",
+   "year": 1650,
+   "linkedBirth": 1916,
+   "linkedDeath": 2003,
+   "action": "delete"
+  },
+  {
+   "_id": "Sara_Gilbert",
+   "name": "Gilbert I",
+   "year": 915,
+   "linkedBirth": 1975,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Sarah_Colonna",
+   "name": "M. Colonna",
+   "year": 1550,
+   "linkedBirth": 1974,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Sardara_Singh",
+   "name": "Sardar Singh",
+   "year": 1851,
+   "linkedBirth": 1986,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Sarup_Singh",
+   "name": "Sarup Singh",
+   "year": 1698,
+   "linkedBirth": 1917,
+   "linkedDeath": 2003,
+   "action": "delete"
+  },
+  {
+   "_id": "Sassa_Narimasa",
+   "name": "Narimasa",
+   "year": 1794,
+   "linkedBirth": 1536,
+   "linkedDeath": 1588,
+   "action": "relink",
+   "newId": "Hachisuka_Narimasa",
+   "qid": "Q304892",
+   "birth": 1795,
+   "death": 1859
+  },
+  {
+   "_id": "Satake_Yoshiatsu",
+   "name": "Yoshiatsu",
+   "year": 1418,
+   "linkedBirth": 1748,
+   "linkedDeath": 1785,
+   "action": "delete"
+  },
+  {
+   "_id": "Satake_Yoshisato",
+   "name": "Yoshisato",
+   "year": 1434,
+   "linkedBirth": 1858,
+   "linkedDeath": 1914,
+   "action": "delete"
+  },
+  {
+   "_id": "Satchidanandendra_Saraswati",
+   "name": "Laksminarasimha",
+   "year": 1620,
+   "linkedBirth": 1880,
+   "linkedDeath": 1975,
+   "action": "delete"
+  },
+  {
+   "_id": "Saul",
+   "name": "Talut I",
+   "year": 1190,
+   "linkedBirth": -1079,
+   "linkedDeath": -1009,
+   "action": "delete"
+  },
+  {
+   "_id": "Sayf_al-Dawla",
+   "name": "Sayf ad-Daula",
+   "year": 1766,
+   "linkedBirth": 916,
+   "linkedDeath": 967,
+   "action": "delete"
+  },
+  {
+   "_id": "Sebastian_Cabot_(actor)",
+   "name": "Sebastian Cabot",
+   "year": 1508,
+   "linkedBirth": 1918,
+   "linkedDeath": 1977,
+   "action": "relink",
+   "newId": "Sebastian_Cabot_(explorer)",
+   "qid": "Q348340",
+   "birth": 1476,
+   "death": 1557
+  },
+  {
+   "_id": "Sebastian_Munulo",
+   "name": "Mwaana",
+   "year": 1660,
+   "linkedBirth": 1960,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Seble_Desta",
+   "name": "Tenagne",
+   "year": 1440,
+   "linkedBirth": 1931,
+   "linkedDeath": 2023,
+   "action": "delete"
+  },
+  {
+   "_id": "Senhime",
+   "name": "Tadatoki",
+   "year": 1227,
+   "linkedBirth": 1597,
+   "linkedDeath": 1666,
+   "action": "delete"
+  },
+  {
+   "_id": "Serizawa_Kamo",
+   "name": "Mitsumoto",
+   "year": 1397,
+   "linkedBirth": 1826,
+   "linkedDeath": 1863,
+   "action": "delete"
+  },
+  {
+   "_id": "Seyed_Mahmood_Hosseini",
+   "name": "Seyed Mahmood Hosseini",
+   "year": 1334,
+   "linkedBirth": 1954,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Shaban_Polluzha",
+   "name": "Shaban I",
+   "year": 1345,
+   "linkedBirth": 1871,
+   "linkedDeath": 1945,
+   "action": "delete"
+  },
+  {
+   "_id": "Shafi_(actor)",
+   "name": "Mustafa Shafi",
+   "year": 1710,
+   "linkedBirth": 1980,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Shah_Abdul_Latif_Bhittai",
+   "name": "Abdul-Latif",
+   "year": 1550,
+   "linkedBirth": 1690,
+   "linkedDeath": 1751,
+   "action": "delete"
+  },
+  {
+   "_id": "Shah_Inayat_Qadiri",
+   "name": "Inayat Shah",
+   "year": 1390,
+   "linkedBirth": 1643,
+   "linkedDeath": 1728,
+   "action": "delete"
+  },
+  {
+   "_id": "Shahaji",
+   "name": "Shahaji",
+   "year": 1839,
+   "linkedBirth": 1594,
+   "linkedDeath": 1664,
+   "action": "delete"
+  },
+  {
+   "_id": "Shail_Hada",
+   "name": "Udi Ram Chand",
+   "year": 1687,
+   "linkedBirth": 1975,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Shams_ud_Din_Khan",
+   "name": "Dâ'ûd III",
+   "year": 1660,
+   "linkedBirth": 1900,
+   "linkedDeath": 1969,
+   "action": "delete"
+  },
+  {
+   "_id": "Shankar_Mahadevan",
+   "name": "Lingayya Kumara",
+   "year": 1595,
+   "linkedBirth": 1967,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Shanshan_Feng",
+   "name": "Amgoka",
+   "year": 184,
+   "linkedBirth": 1989,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Sharad_Pawar",
+   "name": "Govind Rao",
+   "year": 1793,
+   "linkedBirth": 1940,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Govind_Rao_Gaekwad",
+   "qid": "Q16838148",
+   "birth": 1751,
+   "death": 1800
+  },
+  {
+   "_id": "Sharafuddin_of_Selangor",
+   "name": "Abd al-Jalîl Shâh",
+   "year": 1570,
+   "linkedBirth": 1945,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Shareef_Abdur-Rahim",
+   "name": "Muhammad Rahim II",
+   "year": 1842,
+   "linkedBirth": 1976,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Muhammad_Rahim_Khan_II_of_Khiva",
+   "qid": "Q3827288",
+   "birth": 1845,
+   "death": 1910
+  },
+  {
+   "_id": "Sharif_Kabungsuwan",
+   "name": "Maka-alang Saripada",
+   "year": 1730,
+   "linkedBirth": 1500,
+   "linkedDeath": 1543,
+   "action": "delete"
+  },
+  {
+   "_id": "Sheikh_Rasheed_Ahmad",
+   "name": "Ahmad VI",
+   "year": 1628,
+   "linkedBirth": 1950,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Sher_Singh_Rana",
+   "name": "Sher Singh",
+   "year": 1841,
+   "linkedBirth": 1976,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Sher_Singh",
+   "qid": "Q7494639",
+   "birth": 1807,
+   "death": 1843
+  },
+  {
+   "_id": "Shi_Jianqiao",
+   "name": "Shi Jian",
+   "year": 349,
+   "linkedBirth": 1905,
+   "linkedDeath": 1979,
+   "action": "relink",
+   "newId": "Shi_Jian",
+   "qid": "Q283828",
+   "birth": 350,
+   "death": 350
+  },
+  {
+   "_id": "Shigetaka_Kurita",
+   "name": "Shigetaka",
+   "year": 1747,
+   "linkedBirth": 1972,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Shihabuddin_Omar",
+   "name": "Shihab ud Din",
+   "year": 1685,
+   "linkedBirth": 1310,
+   "linkedDeath": 1316,
+   "action": "relink",
+   "newId": "Ghazi_ud-Din_Khan_Feroze_Jung_I",
+   "qid": "Q5556084",
+   "birth": 1649,
+   "death": 1710
+  },
+  {
+   "_id": "Shiva_Kirti_Singh",
+   "name": "Kirti Singh",
+   "year": 1360,
+   "linkedBirth": 1951,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Shivendra_Singh",
+   "name": "Shivendra",
+   "year": 1839,
+   "linkedBirth": 1983,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Shriya_Saran",
+   "name": "Saran",
+   "year": 440,
+   "linkedBirth": 1982,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Shwe_Ba",
+   "name": "Thamada",
+   "year": 1782,
+   "linkedBirth": 1918,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Siddakatte_Chennappa_Shetty",
+   "name": "Chennappa",
+   "year": 1535,
+   "linkedBirth": 1952,
+   "linkedDeath": 2014,
+   "action": "delete"
+  },
+  {
+   "_id": "Sigfredo_Casero-Ortiz",
+   "name": "Sigfred",
+   "year": 770,
+   "linkedBirth": 1997,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Sigfred",
+   "qid": "Q2078430",
+   "birth": 750,
+   "death": 800
+  },
+  {
+   "_id": "Sigmund_Freud",
+   "name": "Alexander Sigmund",
+   "year": 1690,
+   "linkedBirth": 1856,
+   "linkedDeath": 1939,
+   "action": "delete"
+  },
+  {
+   "_id": "Sigurd_Snake-in-the-Eye",
+   "name": "Alof",
+   "year": 550,
+   "linkedBirth": 801,
+   "linkedDeath": 891,
+   "action": "delete"
+  },
+  {
+   "_id": "Sigurður_Þorvaldsson",
+   "name": "Sigurður Þorvaldsson",
+   "year": 1266,
+   "linkedBirth": 1980,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Simeon_Adebo",
+   "name": "Adebo",
+   "year": 1796,
+   "linkedBirth": 1913,
+   "linkedDeath": 1994,
+   "action": "delete"
+  },
+  {
+   "_id": "Slim_Amamou",
+   "name": "Amamu",
+   "year": 1520,
+   "linkedBirth": 1977,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Sobha_Singh_(builder)",
+   "name": "Sujan Singh I",
+   "year": 1653,
+   "linkedBirth": 1890,
+   "linkedDeath": 1978,
+   "action": "delete"
+  },
+  {
+   "_id": "Solomon",
+   "name": "Solomon",
+   "year": 1077,
+   "linkedBirth": -989,
+   "linkedDeath": -930,
+   "action": "relink",
+   "newId": "Solomon,_King_of_Hungary",
+   "qid": "Q318824",
+   "birth": 1053,
+   "death": 1087
+  },
+  {
+   "_id": "Someshvara_I",
+   "name": "Someshvara I",
+   "year": 1255,
+   "linkedBirth": 1042,
+   "linkedDeath": 1068,
+   "action": "delete"
+  },
+  {
+   "_id": "Soong_Ching-ling",
+   "name": "Ling",
+   "year": -559,
+   "linkedBirth": 1893,
+   "linkedDeath": 1981,
+   "action": "delete-duplicate",
+   "newId": "King_Ling_of_Zhou",
+   "qid": "Q887580",
+   "birth": -600,
+   "death": -545
+  },
+  {
+   "_id": "Sophie_Ndaba",
+   "name": "Ndaba",
+   "year": 1745,
+   "linkedBirth": 1973,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Sophie_Turner",
+   "name": "Sophie I",
+   "year": 1033,
+   "linkedBirth": 1996,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Steelo_Brim",
+   "name": "Brim",
+   "year": 1399,
+   "linkedBirth": 1988,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Stefanos_Tsitsipas",
+   "name": "Stefanos I",
+   "year": 684,
+   "linkedBirth": 1998,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Steffan_Rhodri",
+   "name": "Rhodri I",
+   "year": 983,
+   "linkedBirth": 1967,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Stella_Boumi",
+   "name": "Boumi",
+   "year": 1842,
+   "linkedBirth": 1988,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Stepan_Naumenko",
+   "name": "Stepan I",
+   "year": 1421,
+   "linkedBirth": 1920,
+   "linkedDeath": 2004,
+   "action": "delete"
+  },
+  {
+   "_id": "Stjepan_Hauser",
+   "name": "Stjepan I",
+   "year": 1030,
+   "linkedBirth": 1986,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Stjepan_Tomas",
+   "name": "Stjepan Toma",
+   "year": 1443,
+   "linkedBirth": 1976,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Subhan_Quli_Qutb_Shah",
+   "name": "Subhan Quli",
+   "year": 1681,
+   "linkedBirth": 1543,
+   "linkedDeath": 1550,
+   "action": "relink",
+   "newId": "Subhan_Quli_Khan",
+   "qid": "Q12831247",
+   "birth": 1624,
+   "death": 1702
+  },
+  {
+   "_id": "Sudhir_Dalvi",
+   "name": "Bharat-sai",
+   "year": 1751,
+   "linkedBirth": 1939,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Sugata_Marjit",
+   "name": "Marjit",
+   "year": 1814,
+   "linkedBirth": 1959,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Sujan_Singh",
+   "name": "Sujan Singh",
+   "year": 1700,
+   "linkedBirth": 1909,
+   "linkedDeath": 1993,
+   "action": "delete"
+  },
+  {
+   "_id": "Sukhraj_Aujla",
+   "name": "Sukhraj",
+   "year": 647,
+   "linkedBirth": 1968,
+   "linkedDeath": 2013,
+   "action": "delete"
+  },
+  {
+   "_id": "Sultan_bin_Zayed_bin_Khalifa_Al_Nahyan",
+   "name": "Shakbut",
+   "year": 1580,
+   "linkedBirth": 1881,
+   "linkedDeath": 1926,
+   "action": "delete"
+  },
+  {
+   "_id": "Sumantra_Ghoshal",
+   "name": "Sumantra",
+   "year": 380,
+   "linkedBirth": 1948,
+   "linkedDeath": 2004,
+   "action": "delete"
+  },
+  {
+   "_id": "Sumiyuki_Kotani",
+   "name": "Sumiyuki",
+   "year": 1507,
+   "linkedBirth": 1903,
+   "linkedDeath": 1991,
+   "action": "delete"
+  },
+  {
+   "_id": "Sunjong_of_Korea",
+   "name": "Sunjong",
+   "year": 1083,
+   "linkedBirth": 1874,
+   "linkedDeath": 1926,
+   "action": "delete"
+  },
+  {
+   "_id": "Sunno",
+   "name": "Sunno I",
+   "year": 186,
+   "linkedBirth": 400,
+   "linkedDeath": 400,
+   "action": "delete"
+  },
+  {
+   "_id": "Suraj_Mal",
+   "name": "Suraj Mal",
+   "year": 1527,
+   "linkedBirth": 1707,
+   "linkedDeath": 1763,
+   "action": "delete"
+  },
+  {
+   "_id": "Suraj_Singh_Thakuri",
+   "name": "Suraj Singh",
+   "year": 1595,
+   "linkedBirth": 1979,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Surat_Singh_Khalsa",
+   "name": "Surat Singh",
+   "year": 1787,
+   "linkedBirth": 1933,
+   "linkedDeath": 2025,
+   "action": "relink",
+   "newId": "Surat_Singh_of_Bikaner",
+   "qid": "Q123396442",
+   "birth": null,
+   "death": 1828
+  },
+  {
+   "_id": "Suzanne_Pleshette",
+   "name": "Suzanne I",
+   "year": 1503,
+   "linkedBirth": 1937,
+   "linkedDeath": 2008,
+   "action": "delete"
+  },
+  {
+   "_id": "Suzuki_Magoichi",
+   "name": "Shigehide",
+   "year": 1755,
+   "linkedBirth": 1534,
+   "linkedDeath": 1589,
+   "action": "delete"
+  },
+  {
+   "_id": "Suzzanna",
+   "name": "Ratu Sakti",
+   "year": 1543,
+   "linkedBirth": 1942,
+   "linkedDeath": 2008,
+   "action": "delete"
+  },
+  {
+   "_id": "Svatopluk_I_of_Moravia",
+   "name": "Svatopluk I",
+   "year": 1107,
+   "linkedBirth": 840,
+   "linkedDeath": 894,
+   "action": "delete"
+  },
+  {
+   "_id": "Sviatoslav_Richter",
+   "name": "Sviatoslav",
+   "year": 1054,
+   "linkedBirth": 1915,
+   "linkedDeath": 1997,
+   "action": "relink",
+   "newId": "Sviatoslav_II_of_Kiev",
+   "qid": "Q469731",
+   "birth": 1027,
+   "death": 1076
+  },
+  {
+   "_id": "Syncletica_of_Alexandria",
+   "name": "Syncletica of Alexandria",
+   "year": 201,
+   "linkedBirth": 320,
+   "linkedDeath": 400,
+   "action": "delete"
+  },
+  {
+   "_id": "T._Padmanabhan",
+   "name": "T. Padmanabhan",
+   "year": 193,
+   "linkedBirth": 1931,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Tadahito_Mochinaga",
+   "name": "Mochinaga",
+   "year": 1420,
+   "linkedBirth": 1919,
+   "linkedDeath": 1993,
+   "action": "delete"
+  },
+  {
+   "_id": "Tadasuke",
+   "name": "Tadasuke",
+   "year": 1485,
+   "linkedBirth": 1986,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Tadhg_Dall_Ó_hUiginn",
+   "name": "Mathghamhain Dall",
+   "year": 1438,
+   "linkedBirth": 1550,
+   "linkedDeath": 1591,
+   "action": "delete"
+  },
+  {
+   "_id": "Taejo_of_Joseon",
+   "name": "Taejo",
+   "year": 918,
+   "linkedBirth": 1335,
+   "linkedDeath": 1408,
+   "action": "delete"
+  },
+  {
+   "_id": "Taga_Takatada",
+   "name": "Takatada",
+   "year": 1192,
+   "linkedBirth": 1425,
+   "linkedDeath": 1486,
+   "action": "delete"
+  },
+  {
+   "_id": "Tagir_Khaybulaev",
+   "name": "Tagir",
+   "year": 1523,
+   "linkedBirth": 1984,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Tahir_Pasha_Mahmud_Bey-zade",
+   "name": "Mahmud Bey",
+   "year": 1324,
+   "linkedBirth": 1601,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Tahnoun_bin_Zayed_bin_Khalifa_Al_Nahyan",
+   "name": "Tahnun",
+   "year": 1480,
+   "linkedBirth": 1857,
+   "linkedDeath": 1912,
+   "action": "delete"
+  },
+  {
+   "_id": "Tajuddin_Ahmad",
+   "name": "Ahmad Tajuddin Shâh",
+   "year": 1577,
+   "linkedBirth": 1925,
+   "linkedDeath": 1975,
+   "action": "delete"
+  },
+  {
+   "_id": "Takahiro_Norimoto",
+   "name": "Norimoto",
+   "year": 1415,
+   "linkedBirth": 1990,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Takako_Shimazu",
+   "name": "Hisanaga",
+   "year": 1440,
+   "linkedBirth": 1939,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Takayasu_Akira",
+   "name": "Takayasu",
+   "year": 1240,
+   "linkedBirth": 1990,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Takefusa_Kubo",
+   "name": "Takefusa",
+   "year": 1260,
+   "linkedBirth": 2001,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Kikuchi_Takefusa",
+   "qid": "Q6406396",
+   "birth": 1245,
+   "death": 1285
+  },
+  {
+   "_id": "Takehito_Koyasu",
+   "name": "Takehito",
+   "year": 1338,
+   "linkedBirth": 1967,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Takemasa_Okuyama",
+   "name": "Takemasa",
+   "year": 1373,
+   "linkedBirth": 1944,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Talha_Harith",
+   "name": "Talha",
+   "year": 1700,
+   "linkedBirth": 1989,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Talib_El-Shibib",
+   "name": "Shabib",
+   "year": 1019,
+   "linkedBirth": 1934,
+   "linkedDeath": 1997,
+   "action": "delete"
+  },
+  {
+   "_id": "Taliqua_Clancy",
+   "name": "Taliqu",
+   "year": 1308,
+   "linkedBirth": 1992,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Tamar_Braxton",
+   "name": "Tamar I",
+   "year": 1184,
+   "linkedBirth": 1977,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Tamelerdeamani",
+   "name": "Tamelerdeamani",
+   "year": 120,
+   "linkedBirth": 300,
+   "linkedDeath": 300,
+   "action": "delete"
+  },
+  {
+   "_id": "Tang_Min",
+   "name": "Min",
+   "year": 933,
+   "linkedBirth": 1971,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Taran_Killam",
+   "name": "Taran I",
+   "year": 692,
+   "linkedBirth": 1982,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Tatsuhisa_Suzuki",
+   "name": "Tatsuhisa",
+   "year": 1470,
+   "linkedBirth": 1983,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Tawakkol_Karman",
+   "name": "Tawakkul",
+   "year": 1582,
+   "linkedBirth": 1979,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Ted_Hughes",
+   "name": "Edward Hughes",
+   "year": 1778,
+   "linkedBirth": 1930,
+   "linkedDeath": 1998,
+   "action": "delete"
+  },
+  {
+   "_id": "Teitur_Thordarson",
+   "name": "Teitur Þorvaldsson",
+   "year": 1219,
+   "linkedBirth": 1952,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Tej_Pratap_Singh_Yadav",
+   "name": "Tej Singh",
+   "year": 1262,
+   "linkedBirth": 1987,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Tej_Pratap_Yadav",
+   "name": "Pratap Rai",
+   "year": 925,
+   "linkedBirth": 1986,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Tekle_Giyorgis_II",
+   "name": "Georgi II",
+   "year": 1321,
+   "linkedBirth": 1836,
+   "linkedDeath": 1873,
+   "action": "delete"
+  },
+  {
+   "_id": "Tengku_Putra",
+   "name": "Diraja Putra",
+   "year": 660,
+   "linkedBirth": 1951,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Tenmon_(composer)",
+   "name": "Hisamune",
+   "year": 1487,
+   "linkedBirth": 1971,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Teodoro_Agoncillo",
+   "name": "Teodoro II",
+   "year": 1381,
+   "linkedBirth": 1912,
+   "linkedDeath": 1985,
+   "action": "delete"
+  },
+  {
+   "_id": "Thakur_Anoop_Singh",
+   "name": "Anoop Singh",
+   "year": 1643,
+   "linkedBirth": 1989,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Thakur_Malkhan_Singh",
+   "name": "Malkhan Singh",
+   "year": 1479,
+   "linkedBirth": 1889,
+   "linkedDeath": 1962,
+   "action": "delete"
+  },
+  {
+   "_id": "Theodoric_I",
+   "name": "Theodoric I",
+   "year": 978,
+   "linkedBirth": 393,
+   "linkedDeath": 451,
+   "action": "relink",
+   "newId": "Theodoric_I_of_Upper_Lorraine",
+   "qid": "Q576692",
+   "birth": 965,
+   "death": 1026
+  },
+  {
+   "_id": "Theodoric_II",
+   "name": "Theodoric II",
+   "year": 1093,
+   "linkedBirth": 426,
+   "linkedDeath": 466,
+   "action": "relink",
+   "newId": "Theodoric_II_of_Lorraine",
+   "qid": "Q700593",
+   "birth": 1040,
+   "death": 1115
+  },
+  {
+   "_id": "Thomas_S._Monson",
+   "name": "Monson",
+   "year": 1790,
+   "linkedBirth": 1927,
+   "linkedDeath": 2018,
+   "action": "relink",
+   "newId": "William_Monson_(British_Army_officer)",
+   "qid": "Q18736084",
+   "birth": 1760,
+   "death": 1807
+  },
+  {
+   "_id": "Thor_Heyerdahl",
+   "name": "Cari",
+   "year": 1444,
+   "linkedBirth": 1914,
+   "linkedDeath": 2002,
+   "action": "delete"
+  },
+  {
+   "_id": "Thupstan_Chhewang",
+   "name": "Tsepel Tondup",
+   "year": 1820,
+   "linkedBirth": 1947,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Thyra",
+   "name": "Thyra",
+   "year": 800,
+   "linkedBirth": 914,
+   "linkedDeath": 958,
+   "action": "delete"
+  },
+  {
+   "_id": "Tirumalai_Krishnamacharya",
+   "name": "Tirumala",
+   "year": 1623,
+   "linkedBirth": 1888,
+   "linkedDeath": 1989,
+   "action": "relink",
+   "newId": "Tirumala_Nayaka",
+   "qid": "Q3535322",
+   "birth": null,
+   "death": 1659
+  },
+  {
+   "_id": "Todung_Mulya_Lubis",
+   "name": "Mulya",
+   "year": 1567,
+   "linkedBirth": 1949,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Toirdelbach_Ua_Briain",
+   "name": "Toirdelbach",
+   "year": 1284,
+   "linkedBirth": 1009,
+   "linkedDeath": 1086,
+   "action": "delete"
+  },
+  {
+   "_id": "Tokugawa_Yoshinobu",
+   "name": "Yoshinobu",
+   "year": 1362,
+   "linkedBirth": 1837,
+   "linkedDeath": 1913,
+   "action": "delete"
+  },
+  {
+   "_id": "Tolgay_Arslan",
+   "name": "Ali Arslan",
+   "year": 970,
+   "linkedBirth": 1990,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Tom_Verica",
+   "name": "Verica",
+   "year": 15,
+   "linkedBirth": 1964,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Tomás_Martínez_(footballer)",
+   "name": "Tomás Martínez",
+   "year": 1857,
+   "linkedBirth": 1995,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Tomihiko_Morimi",
+   "name": "Morimi",
+   "year": 1401,
+   "linkedBirth": 1979,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Tony_Buzan",
+   "name": "Buzan",
+   "year": 1334,
+   "linkedBirth": 1942,
+   "linkedDeath": 2019,
+   "action": "delete"
+  },
+  {
+   "_id": "Toquinho",
+   "name": "Aillavilu",
+   "year": 1610,
+   "linkedBirth": 1946,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Toyohara_Kunichika",
+   "name": "Kunichika",
+   "year": 1508,
+   "linkedBirth": 1835,
+   "linkedDeath": 1900,
+   "action": "relink",
+   "newId": "Chōsokabe_Kunichika",
+   "qid": "Q2469687",
+   "birth": 1504,
+   "death": 1560
+  },
+  {
+   "_id": "Tribhuwana_Wijayatunggadewi",
+   "name": "Kertawardhana",
+   "year": 1549,
+   "linkedBirth": 1309,
+   "linkedDeath": 1350,
+   "action": "delete"
+  },
+  {
+   "_id": "Tsewang_Paljor",
+   "name": "Tsewang",
+   "year": 1532,
+   "linkedBirth": 1968,
+   "linkedDeath": 1996,
+   "action": "relink",
+   "newId": "Tsewang_Namgyal_I",
+   "qid": "Q2912328",
+   "birth": 1535,
+   "death": 1595
+  },
+  {
+   "_id": "Tsunetane_Oda",
+   "name": "Tsunetane",
+   "year": 1192,
+   "linkedBirth": 1892,
+   "linkedDeath": 1955,
+   "action": "delete"
+  },
+  {
+   "_id": "Tumke_Bagra",
+   "name": "Bagra I",
+   "year": 340,
+   "linkedBirth": 1955,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Tunku_Abdul_Rahman",
+   "name": "'Abdul Rahman II",
+   "year": 1785,
+   "linkedBirth": 1903,
+   "linkedDeath": 1990,
+   "action": "delete"
+  },
+  {
+   "_id": "Turgut_Alp",
+   "name": "Turgut",
+   "year": 880,
+   "linkedBirth": 1265,
+   "linkedDeath": 1335,
+   "action": "delete"
+  },
+  {
+   "_id": "Turki_bin_Salman_Al_Saud",
+   "name": "Ali",
+   "year": 1607,
+   "linkedBirth": 1987,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Turki_I_bin_Abdulaziz_Al_Saud",
+   "name": "Wadhah",
+   "year": 1011,
+   "linkedBirth": 1901,
+   "linkedDeath": 1919,
+   "action": "delete"
+  },
+  {
+   "_id": "Ubaldo_Oppi",
+   "name": "Francesco Ubaldo I",
+   "year": 1621,
+   "linkedBirth": 1889,
+   "linkedDeath": 1942,
+   "action": "delete"
+  },
+  {
+   "_id": "Udayaditya",
+   "name": "Udayaditya",
+   "year": 1690,
+   "linkedBirth": null,
+   "linkedDeath": 1087,
+   "action": "delete"
+  },
+  {
+   "_id": "Ugo_De_Censi",
+   "name": "Mato XIX",
+   "year": 1240,
+   "linkedBirth": 1924,
+   "linkedDeath": 2018,
+   "action": "delete"
+  },
+  {
+   "_id": "Ugo_Orlandi",
+   "name": "Simone Orlandi",
+   "year": 1494,
+   "linkedBirth": 1958,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Ugolino_da_Gualdo_Cattaneo",
+   "name": "Giovanni Cattaneo",
+   "year": 1691,
+   "linkedBirth": 1200,
+   "linkedDeath": 1260,
+   "action": "relink",
+   "newId": "Giovanni_Battista_Cattaneo_Della_Volta",
+   "qid": "Q16559781",
+   "birth": 1638,
+   "death": 1721
+  },
+  {
+   "_id": "Umaid_Singh",
+   "name": "Umaid Singh",
+   "year": 1749,
+   "linkedBirth": 1903,
+   "linkedDeath": 1947,
+   "action": "delete"
+  },
+  {
+   "_id": "Umberto_I_of_Italy",
+   "name": "Humbert I",
+   "year": 1282,
+   "linkedBirth": 1844,
+   "linkedDeath": 1900,
+   "action": "delete"
+  },
+  {
+   "_id": "Upendra_(actor)",
+   "name": "Upendra",
+   "year": 1714,
+   "linkedBirth": 1968,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Urduja",
+   "name": "Urduja",
+   "year": 1500,
+   "linkedBirth": 1304,
+   "linkedDeath": 1360,
+   "action": "delete"
+  },
+  {
+   "_id": "Václav_Talich",
+   "name": "Talich",
+   "year": 1411,
+   "linkedBirth": 1883,
+   "linkedDeath": 1961,
+   "action": "delete"
+  },
+  {
+   "_id": "Valentinus_(Gnostic)",
+   "name": "Valentinus I",
+   "year": 827,
+   "linkedBirth": null,
+   "linkedDeath": 160,
+   "action": "delete"
+  },
+  {
+   "_id": "Vamsi_Mootha",
+   "name": "Mootha",
+   "year": 1444,
+   "linkedBirth": 1970,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Vasiliy_Grabin",
+   "name": "Vasiliy V",
+   "year": 1499,
+   "linkedBirth": 1900,
+   "linkedDeath": 1980,
+   "action": "delete"
+  },
+  {
+   "_id": "Vasily_Blyukher",
+   "name": "Vasily Konstantinovich",
+   "year": 1301,
+   "linkedBirth": 1890,
+   "linkedDeath": 1938,
+   "action": "relink",
+   "newId": "Vasily_of_Rostov",
+   "qid": "Q4104435",
+   "birth": 1291,
+   "death": 1316
+  },
+  {
+   "_id": "Vasily_Orlov",
+   "name": "Vasily Aleksandrovich",
+   "year": 1344,
+   "linkedBirth": 1975,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Vasily_Vakhrushev",
+   "name": "Vasiliy Golitsyn",
+   "year": 1680,
+   "linkedBirth": 1902,
+   "linkedDeath": 1947,
+   "action": "delete"
+  },
+  {
+   "_id": "Vasudeva",
+   "name": "Vasudeva",
+   "year": 1260,
+   "linkedBirth": null,
+   "linkedDeath": -400,
+   "action": "delete"
+  },
+  {
+   "_id": "Vasundhara_Raje",
+   "name": "Sheo Singh",
+   "year": 1760,
+   "linkedBirth": 1953,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Sheo_Singh_Nathawat",
+   "qid": "Q131691300",
+   "birth": null,
+   "death": 1854
+  },
+  {
+   "_id": "Veera_Ballala_III",
+   "name": "Veera Ballala I",
+   "year": 1102,
+   "linkedBirth": 1291,
+   "linkedDeath": 1343,
+   "action": "relink",
+   "newId": "Veera_Ballala_I",
+   "qid": "Q4009233",
+   "birth": 1102,
+   "death": 1108
+  },
+  {
+   "_id": "Veniamin_Alexandrov",
+   "name": "Venjamin",
+   "year": 1582,
+   "linkedBirth": 1937,
+   "linkedDeath": 1991,
+   "action": "delete"
+  },
+  {
+   "_id": "Vijay_Prakash",
+   "name": "Vijay Aditya VI",
+   "year": 1063,
+   "linkedBirth": 1976,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Vikramaditya",
+   "name": "Vikramaditya",
+   "year": 1618,
+   "linkedBirth": -100,
+   "linkedDeath": 19,
+   "action": "delete"
+  },
+  {
+   "_id": "Vineet_Kumar_Singh",
+   "name": "Kumar Singh",
+   "year": 1179,
+   "linkedBirth": 1980,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Vishnu_Bhagwat",
+   "name": "Baghwat Singh",
+   "year": 1684,
+   "linkedBirth": 1944,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Vishnuprasad_Trivedi",
+   "name": "Vishnuprasad",
+   "year": 950,
+   "linkedBirth": 1899,
+   "linkedDeath": 1991,
+   "action": "delete"
+  },
+  {
+   "_id": "Vissarion_of_Bulgaria",
+   "name": "Visarion I",
+   "year": 1649,
+   "linkedBirth": null,
+   "linkedDeath": 1201,
+   "action": "delete"
+  },
+  {
+   "_id": "Vyacheslav_Molotov",
+   "name": "Viacheslav II",
+   "year": 1113,
+   "linkedBirth": 1890,
+   "linkedDeath": 1986,
+   "action": "delete"
+  },
+  {
+   "_id": "Vykintas_Slivka",
+   "name": "Vykintas",
+   "year": 1160,
+   "linkedBirth": 1995,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Waleed_bin_Ibrahim_Al_Ibrahim",
+   "name": "Rashid bin Waleed",
+   "year": 970,
+   "linkedBirth": 1950,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Wang_Jian_(Qin)",
+   "name": "Jian",
+   "year": -415,
+   "linkedBirth": -300,
+   "linkedDeath": -300,
+   "action": "delete"
+  },
+  {
+   "_id": "Wermund_Bendtsen",
+   "name": "Wermund",
+   "year": 340,
+   "linkedBirth": 1917,
+   "linkedDeath": 2003,
+   "action": "delete"
+  },
+  {
+   "_id": "Widukind",
+   "name": "Widukind",
+   "year": 1265,
+   "linkedBirth": 755,
+   "linkedDeath": 807,
+   "action": "delete"
+  },
+  {
+   "_id": "Willem_van_Dedem",
+   "name": "Dedem",
+   "year": 840,
+   "linkedBirth": 1929,
+   "linkedDeath": 2015,
+   "action": "delete"
+  },
+  {
+   "_id": "Willem-Alexander_of_the_Netherlands",
+   "name": "Willem VI",
+   "year": 1404,
+   "linkedBirth": 1967,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "William_F._Baker_(engineer)",
+   "name": "Int'a Som",
+   "year": 1727,
+   "linkedBirth": 1953,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "William_Fitzwilliam,_4th_Earl_Fitzwilliam",
+   "name": "William Fitzwilliam",
+   "year": 1556,
+   "linkedBirth": 1748,
+   "linkedDeath": 1833,
+   "action": "delete"
+  },
+  {
+   "_id": "Winta",
+   "name": "Winta",
+   "year": 450,
+   "linkedBirth": 1984,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Wobgho",
+   "name": "Wobgho",
+   "year": 1700,
+   "linkedBirth": 1850,
+   "linkedDeath": 1904,
+   "action": "delete"
+  },
+  {
+   "_id": "Wolde_Giyorgis_Wolde_Yohannes",
+   "name": "Gîyôrgîs I Yohannes",
+   "year": 1794,
+   "linkedBirth": 1901,
+   "linkedDeath": 1976,
+   "action": "delete"
+  },
+  {
+   "_id": "Wu_Bangguo",
+   "name": "Yuanxiong",
+   "year": 453,
+   "linkedBirth": 1941,
+   "linkedDeath": 2024,
+   "action": "delete"
+  },
+  {
+   "_id": "Wu_Qidi",
+   "name": "Wu",
+   "year": 482,
+   "linkedBirth": 1947,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Emperor_Wu_of_Liang",
+   "qid": "Q736726",
+   "birth": 464,
+   "death": 549
+  },
+  {
+   "_id": "Xianfeng_Emperor",
+   "name": "Qing",
+   "year": -559,
+   "linkedBirth": 1831,
+   "linkedDeath": 1861,
+   "action": "delete"
+  },
+  {
+   "_id": "Xu_Qing",
+   "name": "Qing",
+   "year": -559,
+   "linkedBirth": 1969,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Yahya_Abdul-Mateen_II",
+   "name": "Yahyâ II",
+   "year": 1813,
+   "linkedBirth": 1986,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Yahya_Hammuda",
+   "name": "Hammuda I",
+   "year": 1782,
+   "linkedBirth": 1909,
+   "linkedDeath": 2006,
+   "action": "delete"
+  },
+  {
+   "_id": "Yahya_ibn_Muhammad",
+   "name": "Yahya ibn Muhammad al-Mansur",
+   "year": 1067,
+   "linkedBirth": 829,
+   "linkedDeath": 864,
+   "action": "delete"
+  },
+  {
+   "_id": "Yamayoshi_Morisuke",
+   "name": "Morisuke",
+   "year": 1400,
+   "linkedBirth": 1835,
+   "linkedDeath": 1902,
+   "action": "delete"
+  },
+  {
+   "_id": "Yang_Kun-pi",
+   "name": "Yang",
+   "year": -559,
+   "linkedBirth": 1998,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Yao_Xingtong",
+   "name": "Yao Xing",
+   "year": 394,
+   "linkedBirth": 1983,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Yao_Xing",
+   "qid": "Q1149160",
+   "birth": 366,
+   "death": 416
+  },
+  {
+   "_id": "Yaroslav_Halan",
+   "name": "Yaroslav Aleksandrovich",
+   "year": 1342,
+   "linkedBirth": 1902,
+   "linkedDeath": 1949,
+   "action": "delete"
+  },
+  {
+   "_id": "Yaya_Diallo",
+   "name": "Nia",
+   "year": 1480,
+   "linkedBirth": 1946,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Yazdegerd_III",
+   "name": "Yazdegerd I",
+   "year": 399,
+   "linkedBirth": 624,
+   "linkedDeath": 652,
+   "action": "relink",
+   "newId": "Yazdegerd_I",
+   "qid": "Q217290",
+   "birth": 400,
+   "death": 421
+  },
+  {
+   "_id": "Yazid_III",
+   "name": "Yazid III",
+   "year": 991,
+   "linkedBirth": 701,
+   "linkedDeath": 744,
+   "action": "delete"
+  },
+  {
+   "_id": "Yejong_of_Joseon",
+   "name": "Yejong",
+   "year": 1105,
+   "linkedBirth": 1450,
+   "linkedDeath": 1469,
+   "action": "delete"
+  },
+  {
+   "_id": "Yesugei",
+   "name": "Ba'atur",
+   "year": 1634,
+   "linkedBirth": 1135,
+   "linkedDeath": 1171,
+   "action": "delete"
+  },
+  {
+   "_id": "Yesung",
+   "name": "Ye-jong",
+   "year": 1468,
+   "linkedBirth": 1984,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Yoh_Yoshinari",
+   "name": "Yoshinari",
+   "year": 1689,
+   "linkedBirth": 1971,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Yohannes_IV",
+   "name": "Yôhannes I",
+   "year": 1667,
+   "linkedBirth": 1837,
+   "linkedDeath": 1889,
+   "action": "relink",
+   "newId": "Yohannes_I",
+   "qid": "Q888036",
+   "birth": 1640,
+   "death": 1682
+  },
+  {
+   "_id": "Yoritake_Matsudaira",
+   "name": "Yoritake",
+   "year": 1498,
+   "linkedBirth": 1938,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Yoshihiro_Akiyama",
+   "name": "Yoshihiro",
+   "year": 1694,
+   "linkedBirth": 1975,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Yoshikane_Mizuno",
+   "name": "Yoshikane",
+   "year": 1194,
+   "linkedBirth": 1954,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Yoshikatsu_Kawaguchi",
+   "name": "Yoshikatsu",
+   "year": 1441,
+   "linkedBirth": 1975,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Ashikaga_Yoshikatsu",
+   "qid": "Q455351",
+   "birth": 1434,
+   "death": 1443
+  },
+  {
+   "_id": "Yoshisuke_Aikawa",
+   "name": "Yoshisuke",
+   "year": 1558,
+   "linkedBirth": 1880,
+   "linkedDeath": 1967,
+   "action": "relink",
+   "newId": "Itō_Yoshisuke",
+   "qid": "Q6095349",
+   "birth": 1512,
+   "death": 1585
+  },
+  {
+   "_id": "Yoshitaka_Amano",
+   "name": "Yoshitaka",
+   "year": 1220,
+   "linkedBirth": 1952,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Yostos_El_Antony",
+   "name": "Yôstôs",
+   "year": 1711,
+   "linkedBirth": 1906,
+   "linkedDeath": 1976,
+   "action": "relink",
+   "newId": "Yostos",
+   "qid": "Q711866",
+   "birth": 1650,
+   "death": 1716
+  },
+  {
+   "_id": "Yukinobu_Hoshino",
+   "name": "Yukinobu",
+   "year": 1702,
+   "linkedBirth": 1954,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Nanbu_Yukinobu",
+   "qid": "Q8514008",
+   "birth": 1642,
+   "death": 1702
+  },
+  {
+   "_id": "Yulbars_Khan",
+   "name": "Yulbars",
+   "year": 1669,
+   "linkedBirth": 1889,
+   "linkedDeath": 1971,
+   "action": "delete"
+  },
+  {
+   "_id": "Yuri_Ofrosimov",
+   "name": "Iurii II",
+   "year": 1240,
+   "linkedBirth": 1894,
+   "linkedDeath": 1967,
+   "action": "delete"
+  },
+  {
+   "_id": "Yury_Patrikeyev",
+   "name": "Yuri Patrikeev",
+   "year": 1420,
+   "linkedBirth": 1979,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Yury_Vikulin",
+   "name": "Yury Igorevich",
+   "year": 1235,
+   "linkedBirth": 1986,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Yus_Arfandy_Djafar",
+   "name": "Djafar",
+   "year": 1580,
+   "linkedBirth": 1987,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Yusof_Ishak",
+   "name": "Ishak",
+   "year": 1118,
+   "linkedBirth": 1910,
+   "linkedDeath": 1970,
+   "action": "delete"
+  },
+  {
+   "_id": "Yves_Montand",
+   "name": "Mota IV",
+   "year": 1580,
+   "linkedBirth": 1921,
+   "linkedDeath": 1991,
+   "action": "delete"
+  },
+  {
+   "_id": "Yvonne_Chaka_Chaka",
+   "name": "Chaka I",
+   "year": 1299,
+   "linkedBirth": 1965,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Yvonne_Jacquette",
+   "name": "Jacquette",
+   "year": 1417,
+   "linkedBirth": 1934,
+   "linkedDeath": 2023,
+   "action": "delete"
+  },
+  {
+   "_id": "Zabit_Samedov",
+   "name": "Ubaydulla",
+   "year": 1533,
+   "linkedBirth": 1984,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Ubaidullah_Khan",
+   "qid": "Q6689180",
+   "birth": 1476,
+   "death": 1539
+  },
+  {
+   "_id": "Zainal_Abidin_of_Ternate",
+   "name": "Gapi Baguna",
+   "year": 1372,
+   "linkedBirth": 1528,
+   "linkedDeath": 1583,
+   "action": "delete"
+  },
+  {
+   "_id": "Zechariah_(Hebrew_prophet)",
+   "name": "Zakharias I",
+   "year": 835,
+   "linkedBirth": -550,
+   "linkedDeath": -449,
+   "action": "delete"
+  },
+  {
+   "_id": "Zhao_Gao",
+   "name": "Shi Zi",
+   "year": 350,
+   "linkedBirth": -300,
+   "linkedDeath": -206,
+   "action": "delete"
+  },
+  {
+   "_id": "Zhou_Xuan",
+   "name": "Xuan",
+   "year": 578,
+   "linkedBirth": 1918,
+   "linkedDeath": 1957,
+   "action": "delete-duplicate",
+   "newId": "Emperor_Xuan_of_Chen",
+   "qid": "Q718227",
+   "birth": 530,
+   "death": 582
+  },
+  {
+   "_id": "Zhou_Yuan",
+   "name": "Yuan",
+   "year": -476,
+   "linkedBirth": 1982,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Zhu_Houren",
+   "name": "Hou Zhu",
+   "year": 565,
+   "linkedBirth": 1955,
+   "linkedDeath": null,
+   "action": "relink",
+   "newId": "Chen_Shubao",
+   "qid": "Q718206",
+   "birth": 553,
+   "death": 604
+  },
+  {
+   "_id": "Zoé_Laboy",
+   "name": "Laboy",
+   "year": 1000,
+   "linkedBirth": 1964,
+   "linkedDeath": null,
+   "action": "delete"
+  },
+  {
+   "_id": "Zuray_Marcano",
+   "name": "Zuray",
+   "year": 1084,
+   "linkedBirth": 1954,
+   "linkedDeath": 2020,
+   "action": "delete"
+  }
+ ]
+}
