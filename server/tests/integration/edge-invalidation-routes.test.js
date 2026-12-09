@@ -122,9 +122,18 @@ describe('## Edge invalidation: write routes mark what they change', function ()
       expect(await marked({ expect: ['areas'] })).to.deep.equal(['areas']);
     });
 
-    it('PUT /v1/areas/replace → areas', async () => {
+    it('PUT /v1/areas/replace → areas, and metadata for the war whose participant it renames', async () => {
       const res = await request(app).put('/v1/areas/replace').set('Authorization', `Bearer ${EDITOR}`)
         .send({ start: 1000, end: 1003, ruler: 'RUS', replaceWith: 'KIE' });
+      expect(res.status).to.equal(200);
+      expect(await marked({ expect: ['areas', 'metadata'] })).to.deep.equal(['areas', 'metadata']);
+      expect(rec.marks.filter(m => m.resource === 'areas')).to.have.length(4);
+      expect(rec.marks.filter(m => m.resource === 'metadata')).to.have.length(1);
+    });
+
+    it('PUT /v1/areas/replace of a culture → areas only', async () => {
+      const res = await request(app).put('/v1/areas/replace').set('Authorization', `Bearer ${EDITOR}`)
+        .send({ start: 1000, end: 1003, culture: 'slavic', replaceWith: 'rus' });
       expect(res.status).to.equal(200);
       expect(await marked({ expect: ['areas'] })).to.deep.equal(['areas']);
       expect(rec.marks.length).to.equal(4);

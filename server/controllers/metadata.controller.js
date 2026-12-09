@@ -222,11 +222,9 @@ function updateLink(addLink) {
   };
 }
 
-function updateLinkAtom(req, res, next, isAddLink, resolve = false) {
-  if (!resolve) {
-    const { username } = req.auth;
-    userCtrl.changePoints(username, 'linked', 1);
-  }
+function updateLinkAtom(req, res, next, isAddLink) {
+  const { username } = req.auth;
+  userCtrl.changePoints(username, 'linked', 1);
 
   const { linkedItemType1, linkedItemType2, linkedItemKey1, linkedItemKey2, type1, type2 } = req.body;
   const sourceRef = `${linkedTypeAccessor[linkedItemType1]}:${linkedItemKey1}`;
@@ -237,10 +235,8 @@ function updateLinkAtom(req, res, next, isAddLink, resolve = false) {
     : linksStore.removeLink(sourceRef, targetRef);
 
   linkOp.then(() => {
-    if (resolve) return resolve();
     revisionCtrl.addUpdateSingleRevision(req, res, next);
   }).catch((err) => {
-    if (resolve) return resolve();
     next(err);
   });
 }
@@ -269,47 +265,50 @@ function loadForLinked(req, res, next) {
   return next();
 }
 
-function getLinked(req, res, next, resolve = false) {
+function getLinked(req, res, next) {
   let sourceItem;
   try {
     sourceItem = linkedSourceParam(req.query);
   } catch (e) {
-    if (resolve) return resolve({ map: [], media: [] });
     return next(e);
   }
 
+  if (!sourceItem) return res.status(400).send('query parameter "source" is required in the form of 0:markerId or 1:metadataId.');
+
+  linkedItems(sourceItem).then((resObj) => {
+    res.set('Cache-Control', linkedCacheControl());
+    return res.json(resObj);
+  }).catch(e => passError(req, res, next, e));
+}
+
+/**
+ * The items linked to `sourceItem` ("0:<markerId>" or "1:<metadataId>"), as
+ * getLinked answers: `map` holds those linked as 'a' or 'b', `media` those
+ * linked as 'e' or 'b'. Also used by the area replace, which has no response
+ * to write to.
+ */
+function linkedItems(sourceItem) {
   const MAPIDS = ['a', 'b'];
   const MEDIAIDS = ['e', 'b'];
 
-  if (!sourceItem) return res.status(400).send('query parameter "source" is required in the form of 0:markerId or 1:metadataId.');
-
-  const linkedItemsPromise = linksStore.getLinked(sourceItem).then(result => {
-    if (result.markers.length === 0 && result.metadata.length === 0) return false;
-    return [result.markers, result.metadata];
-  });
-
-  linkedItemsPromise.then((linkedItems) => {
+  return linksStore.getLinked(sourceItem).then((result) => {
     const resObj = { map: [], media: [] };
-
-    if (!linkedItems) {
-      if (resolve) return resolve(resObj);
-      res.set('Cache-Control', linkedCacheControl());
-      return res.json(resObj);
-    }
+    if (result.markers.length === 0 && result.metadata.length === 0) return resObj;
+    const { markers: linkedMarkers, metadata: linkedMetadata } = result;
 
     const idTypeObj = {};
-    const markerIdList = [...new Set(linkedItems[0].map((el) => {
+    const markerIdList = [...new Set(linkedMarkers.map((el) => {
       idTypeObj[el[0]] = el[1];
       return el[0];
     }))];
 
-    const metadataAeList = linkedItems[1].filter(el => (el[0].indexOf('ae|') > -1)).map((el) => {
+    const metadataAeList = linkedMetadata.filter(el => (el[0].indexOf('ae|') > -1)).map((el) => {
       idTypeObj[el[0]] = el[1];
       const aeArr = el[0].split('|');
       return aeArr;
     }) || [];
 
-    const metadataIdList = [...new Set(linkedItems[1].map((el) => {
+    const metadataIdList = [...new Set(linkedMetadata.map((el) => {
       idTypeObj[el[0]] = el[1];
       return el[0];
     }))];
@@ -387,12 +386,10 @@ function getLinked(req, res, next, resolve = false) {
               }
             });
 
-            if (resolve) return resolve(resObj);
-            res.set('Cache-Control', linkedCacheControl());
-            return res.json(resObj);
+            return resObj;
           });
       });
-  }).catch(e => passError(req, res, next, e));
+  });
 }
 
 /**
@@ -455,4 +452,4 @@ function _isInvalidRgb(rgb) {
   }
 }
 
-export default { defineEntity, checkLinkedSource, loadForLinked, getLinked, load, get, updateLink, updateLinkAtom, create, update, updateSingle, list, remove };
+export default { defineEntity, checkLinkedSource, loadForLinked, getLinked, linkedItems, load, get, updateLink, updateLinkAtom, create, update, updateSingle, list, remove };

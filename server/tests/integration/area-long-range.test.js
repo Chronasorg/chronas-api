@@ -2,7 +2,7 @@ import { describe, it, before, beforeEach, afterEach } from 'mocha';
 import { expect } from 'chai';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
-import { GetCommand } from '@aws-sdk/lib-dynamodb';
+import { GetCommand, ScanCommand } from '@aws-sdk/lib-dynamodb';
 
 import { setupDynamoLocal, seedTable, clearTable, getTestDocClient } from '../helpers/dynamodb-local.js';
 import { areaCache } from '../../models/dynamo/area.dynamo.js';
@@ -15,6 +15,9 @@ import { metadataCache } from '../../models/dynamo/metadata.dynamo.js';
  * DynamoDB model doesn't have, which logged one errorAfterResponse line per
  * edit and rebuilt nothing. The rebuild is gone: the years are written, the
  * aggregate documents are left as they are, and nothing is logged.
+ *
+ * Until #248 such a PUT /v1/areas also ran the revision middleware before the
+ * years were read, which answered 500 and recorded no revision.
  */
 
 const SECRET = process.env.JWT_SECRET || 'test-secret-key';
@@ -102,15 +105,26 @@ describe('## Area edits over more than 10 years', function () {
   const lateErrors = () => errors.filter(e => e && e.msg === 'errorAfterResponse');
 
   it('PUT /v1/areas writes every year, leaves the aggregates alone and logs nothing', async () => {
-    // Answers before the years are written (its status is not what this tests).
-    await request(app).put('/v1/areas').set('Authorization', `Bearer ${ADMIN}`)
+    const res = await request(app).put('/v1/areas').set('Authorization', `Bearer ${ADMIN}`)
       .send({ start: FROM, end: TO, provinces: ['Kiev'], religion: 'catholic' });
+    // Answered before the years are written.
+    expect(res.status).to.equal(200);
+    expect(res.text).to.equal('OK');
 
     expect(await yearsWith(2, 'catholic')).to.have.length(TO - FROM + 1);
     expect((await getItem('chronas-areas', { _id: '1005' })).data.Thrace[2]).to.equal('orthodox');
     await aggregatesUntouched();
     expect(lateErrors()).to.deep.equal([]);
+    expect(errors.filter(e => e && e.msg === 'http5xx')).to.deep.equal([]);
     expect(rejections).to.have.length(0);
+
+    // One revision for the whole edit, written after the years.
+    const { Items } = await getTestDocClient().send(new ScanCommand({ TableName: 'chronas-revisions' }));
+    const revisions = Items.filter(r => r.entityId === 'MANY');
+    expect(revisions).to.have.length(1);
+    expect(JSON.parse(revisions[0].prevBody)).to.deep.equal({ '1000-1012': { Kiev: [null, null, 'orthodox'] } });
+    expect(JSON.parse(revisions[0].nextBody)).to.deep.equal({ '1000-1012': { Kiev: [null, null, 'catholic'] } });
+    expect(revisions[0]).to.include({ user: 'admin', type: 'UPDATE', resource: 'areas' });
   });
 
   it('PUT /v1/areas/replace writes every year, leaves the aggregates alone and logs nothing', async () => {
@@ -122,10 +136,7 @@ describe('## Area edits over more than 10 years', function () {
     expect(await yearsWith(0, 'KIE')).to.have.length(TO - FROM + 1);
     expect((await getItem('chronas-areas', { _id: '1005' })).data.Thrace[0]).to.equal('BYZ');
     await aggregatesUntouched();
-    // The link and war-participant update that follows a replace fails on its
-    // own (it reads a `links` metadata document that no longer exists) and logs
-    // one errorAfterResponse line; that is not what this tests.
-    expect(lateErrors().filter(e => e.name === 'TypeError')).to.deep.equal([]);
+    expect(lateErrors()).to.deep.equal([]);
     expect(rejections).to.have.length(0);
   });
 });
