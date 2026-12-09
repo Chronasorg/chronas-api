@@ -70,8 +70,10 @@ jobs:
           cat build-version.json
 
       - name: Bump patch version
+        # Counts on from master's version when a deploy that ran meanwhile
+        # already pushed its bump (.github/scripts/version-bump.sh).
         run: |
-          npm version patch --no-git-tag-version
+          bash .github/scripts/version-bump.sh next
           NEW_VERSION=$(node -p "require('./package.json').version")
           node -e "
             const fs = require('fs');
@@ -226,10 +228,10 @@ jobs:
         run: echo "Post-deploy Postman tests passed!"
 
       - name: Push version bump
+        # Onto master as it is now, with retries: a merge during the deploy
+        # moves master ahead of this checkout, and a plain push is rejected.
         if: steps.postman.outcome == 'success'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add package.json package-lock.json
-          git commit -m "chore: bump version to $(node -p "require('./package.json').version") [skip ci]"
-          git push
+          bash .github/scripts/version-bump.sh push
