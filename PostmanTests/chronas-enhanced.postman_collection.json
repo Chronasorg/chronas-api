@@ -54,30 +54,46 @@
                             "listen": "test",
                             "script": {
                                 "exec": [
-                                    "pm.test(\"Status code is 200\", function () {",
-                                    "    pm.response.to.have.status(200);",
-                                    "});",
-                                    "pm.test(\"Returns a JWT and the username, nothing else\", function () {",
-                                    "    var data = pm.response.json();",
-                                    "    pm.expect(data.token).to.match(/^[A-Za-z0-9\\-_]+\\.[A-Za-z0-9\\-_]+\\.[A-Za-z0-9\\-_]+$/);",
-                                    "    pm.expect(data.username).to.be.a('string').and.not.empty;",
-                                    "    pm.expect(Object.keys(data).sort()).to.deep.equal(['token', 'username']);",
-                                    "    pm.globals.set('token', data.token);",
-                                    "});",
-                                    "pm.test(\"Token is an admin token that expires within 12 hours\", function () {",
-                                    "    var payload = JSON.parse(require('atob')(pm.response.json().token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));",
-                                    "    pm.expect(payload.id).to.equal('postman@aui.de');",
-                                    "    pm.expect(payload.privilege).to.equal(5);",
-                                    "    pm.expect(payload.exp, 'exp claim').to.be.a('number');",
-                                    "    pm.expect(payload.exp - payload.iat).to.be.at.most(12 * 60 * 60);",
-                                    "    pm.expect(payload).to.not.have.property('password');",
-                                    "});",
+                                    "// The password of postman@aui.de is not in this file: it comes from the",
+                                    "// variable smokePassword (PostmanTests/README.md). Without it the login",
+                                    "// can't succeed, so the run says that once, here, and the requests that",
+                                    "// need the admin token are skipped instead of each failing.",
+                                    "var password = pm.variables.get('smokePassword');",
+                                    "if (password === undefined || password === null || String(password) === '') {",
+                                    "    pm.test(\"smokePassword is set (the password of postman@aui.de)\", function () {",
+                                    "        throw new Error('smokePassword is not set. The admin login was not checked and the requests that need its token are skipped; everything else runs. Set it for the run, never in a file: see \"In the Postman app\" in PostmanTests/README.md.');",
+                                    "    });",
+                                    "} else {",
+                                    "    pm.test(\"Status code is 200\", function () {",
+                                    "        pm.response.to.have.status(200);",
+                                    "    });",
+                                    "    pm.test(\"Returns a JWT and the username, nothing else\", function () {",
+                                    "        var data = pm.response.json();",
+                                    "        pm.expect(data.token).to.match(/^[A-Za-z0-9\\-_]+\\.[A-Za-z0-9\\-_]+\\.[A-Za-z0-9\\-_]+$/);",
+                                    "        pm.expect(data.username).to.be.a('string').and.not.empty;",
+                                    "        pm.expect(Object.keys(data).sort()).to.deep.equal(['token', 'username']);",
+                                    "        pm.globals.set('token', data.token);",
+                                    "    });",
+                                    "    pm.test(\"Token is an admin token that expires within 12 hours\", function () {",
+                                    "        var payload = JSON.parse(require('atob')(pm.response.json().token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));",
+                                    "        pm.expect(payload.id).to.equal('postman@aui.de');",
+                                    "        pm.expect(payload.privilege).to.equal(5);",
+                                    "        pm.expect(payload.exp, 'exp claim').to.be.a('number');",
+                                    "        pm.expect(payload.exp - payload.iat).to.be.at.most(12 * 60 * 60);",
+                                    "        pm.expect(payload).to.not.have.property('password');",
+                                    "    });",
+                                    "}",
                                     "pm.test(\"The login limiter is on (20 attempts per 15 minutes)\", function () {",
                                     "    pm.expect(pm.response.headers.get('RateLimit-Policy')).to.equal('20;w=900');",
                                     "});",
                                     "pm.test(\"Cache-Control is no-store (never cached at the edge)\", function () {",
                                     "    pm.expect(pm.response.headers.get('Cache-Control')).to.equal('no-store');",
-                                    "});"
+                                    "});",
+                                    "if (!pm.globals.get('token')) {",
+                                    "    // The run has failed above; the requests that need the token stay quiet.",
+                                    "    pm.variables.set('adminTokenProblem', 'reported');",
+                                    "    console.warn('No admin token: requests that need it are skipped');",
+                                    "}"
                                 ],
                                 "type": "text/javascript"
                             }
@@ -2006,6 +2022,26 @@
                     "name": "Get Revision (admin)",
                     "event": [
                         {
+                            "listen": "prerequest",
+                            "script": {
+                                "exec": [
+                                    "// Needs the admin token that \"Login - Valid Credentials\" stores. Without it",
+                                    "// the request is skipped: the login has then failed the run and said why.",
+                                    "// If the login was not part of the run, the first skipped request says so.",
+                                    "if (!pm.globals.get('token')) {",
+                                    "    if (!pm.variables.get('adminTokenProblem')) {",
+                                    "        pm.variables.set('adminTokenProblem', 'reported');",
+                                    "        pm.test(\"There is an admin token\", function () {",
+                                    "            throw new Error('No admin token: run \"Login - Valid Credentials\" first, with smokePassword set. The requests that need the token are skipped.');",
+                                    "        });",
+                                    "    }",
+                                    "    pm.execution.skipRequest();",
+                                    "}"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        },
+                        {
                             "listen": "test",
                             "script": {
                                 "exec": [
@@ -2041,6 +2077,26 @@
                 {
                     "name": "A revision that does not exist is 404",
                     "event": [
+                        {
+                            "listen": "prerequest",
+                            "script": {
+                                "exec": [
+                                    "// Needs the admin token that \"Login - Valid Credentials\" stores. Without it",
+                                    "// the request is skipped: the login has then failed the run and said why.",
+                                    "// If the login was not part of the run, the first skipped request says so.",
+                                    "if (!pm.globals.get('token')) {",
+                                    "    if (!pm.variables.get('adminTokenProblem')) {",
+                                    "        pm.variables.set('adminTokenProblem', 'reported');",
+                                    "        pm.test(\"There is an admin token\", function () {",
+                                    "            throw new Error('No admin token: run \"Login - Valid Credentials\" first, with smokePassword set. The requests that need the token are skipped.');",
+                                    "        });",
+                                    "    }",
+                                    "    pm.execution.skipRequest();",
+                                    "}"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        },
                         {
                             "listen": "test",
                             "script": {
@@ -3464,11 +3520,26 @@
                             "listen": "prerequest",
                             "script": {
                                 "exec": [
-                                    "var parts = pm.globals.get('token').split('.');",
-                                    "var payload = JSON.parse(require('atob')(parts[1].replace(/-/g, '+').replace(/_/g, '/')));",
-                                    "payload.id = 'someone-else@example.com';",
-                                    "parts[1] = require('btoa')(JSON.stringify(payload)).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');",
-                                    "pm.variables.set('tamperedToken', parts.join('.'));"
+                                    "// Changes the payload of the admin token that \"Login - Valid Credentials\"",
+                                    "// stores. Without that token the request is skipped: the login has then",
+                                    "// failed the run and said why. If the login was not part of the run, the",
+                                    "// first skipped request says so.",
+                                    "var token = pm.globals.get('token');",
+                                    "if (!token) {",
+                                    "    if (!pm.variables.get('adminTokenProblem')) {",
+                                    "        pm.variables.set('adminTokenProblem', 'reported');",
+                                    "        pm.test(\"There is an admin token\", function () {",
+                                    "            throw new Error('No admin token: run \"Login - Valid Credentials\" first, with smokePassword set. The requests that need the token are skipped.');",
+                                    "        });",
+                                    "    }",
+                                    "    pm.execution.skipRequest();",
+                                    "} else {",
+                                    "    var parts = token.split('.');",
+                                    "    var payload = JSON.parse(require('atob')(parts[1].replace(/-/g, '+').replace(/_/g, '/')));",
+                                    "    payload.id = 'someone-else@example.com';",
+                                    "    parts[1] = require('btoa')(JSON.stringify(payload)).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');",
+                                    "    pm.variables.set('tamperedToken', parts.join('.'));",
+                                    "}"
                                 ],
                                 "type": "text/javascript"
                             }
@@ -3512,6 +3583,28 @@
         {
             "name": "Admin writes: markers (sandbox marker)",
             "description": "Creates, updates, renames and deletes test_marker, and reads it back after every step. Single markers are never cached, so each read shows what DynamoDB has.",
+            "event": [
+                {
+                    "listen": "prerequest",
+                    "script": {
+                        "exec": [
+                            "// Needs the admin token that \"Login - Valid Credentials\" stores. Without it",
+                            "// the request is skipped: the login has then failed the run and said why.",
+                            "// If the login was not part of the run, the first skipped request says so.",
+                            "if (!pm.globals.get('token')) {",
+                            "    if (!pm.variables.get('adminTokenProblem')) {",
+                            "        pm.variables.set('adminTokenProblem', 'reported');",
+                            "        pm.test(\"There is an admin token\", function () {",
+                            "            throw new Error('No admin token: run \"Login - Valid Credentials\" first, with smokePassword set. The requests that need the token are skipped.');",
+                            "        });",
+                            "    }",
+                            "    pm.execution.skipRequest();",
+                            "}"
+                        ],
+                        "type": "text/javascript"
+                    }
+                }
+            ],
             "item": [
                 {
                     "name": "Cleanup: test_marker",
@@ -3847,6 +3940,28 @@
         {
             "name": "Admin writes: metadata (sandbox document, links, one culture entry)",
             "description": "test_metadata_item goes through create, update, single-field update and delete, read back after every step (single documents are not cached in the API; _cb keeps the edge out). The last four requests add an entry to the real culture document and remove it again: the write path of the data-validation pipeline, on a real document.",
+            "event": [
+                {
+                    "listen": "prerequest",
+                    "script": {
+                        "exec": [
+                            "// Needs the admin token that \"Login - Valid Credentials\" stores. Without it",
+                            "// the request is skipped: the login has then failed the run and said why.",
+                            "// If the login was not part of the run, the first skipped request says so.",
+                            "if (!pm.globals.get('token')) {",
+                            "    if (!pm.variables.get('adminTokenProblem')) {",
+                            "        pm.variables.set('adminTokenProblem', 'reported');",
+                            "        pm.test(\"There is an admin token\", function () {",
+                            "            throw new Error('No admin token: run \"Login - Valid Credentials\" first, with smokePassword set. The requests that need the token are skipped.');",
+                            "        });",
+                            "    }",
+                            "    pm.execution.skipRequest();",
+                            "}"
+                        ],
+                        "type": "text/javascript"
+                    }
+                }
+            ],
             "item": [
                 {
                     "name": "Cleanup: test_metadata_item",
@@ -4543,6 +4658,28 @@
         {
             "name": "Admin writes: areas (year 9999, a copy of year 1000)",
             "description": "No real year is written. Year 9999 is created as a copy of year 1000, so the writes handle a document of real size, and it is never read with GET: the API keeps years in a per-environment cache, so a GET could show an older copy. DELETE loads the year from DynamoDB and returns it, which is what the checks read.",
+            "event": [
+                {
+                    "listen": "prerequest",
+                    "script": {
+                        "exec": [
+                            "// Needs the admin token that \"Login - Valid Credentials\" stores. Without it",
+                            "// the request is skipped: the login has then failed the run and said why.",
+                            "// If the login was not part of the run, the first skipped request says so.",
+                            "if (!pm.globals.get('token')) {",
+                            "    if (!pm.variables.get('adminTokenProblem')) {",
+                            "        pm.variables.set('adminTokenProblem', 'reported');",
+                            "        pm.test(\"There is an admin token\", function () {",
+                            "            throw new Error('No admin token: run \"Login - Valid Credentials\" first, with smokePassword set. The requests that need the token are skipped.');",
+                            "        });",
+                            "    }",
+                            "    pm.execution.skipRequest();",
+                            "}"
+                        ],
+                        "type": "text/javascript"
+                    }
+                }
+            ],
             "item": [
                 {
                     "name": "Cleanup: year 9999",
