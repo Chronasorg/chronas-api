@@ -222,6 +222,18 @@ function updateLink(addLink) {
   };
 }
 
+// A link added without a type is listed on the map, as the editor of the
+// former frontend sent it for everything but media.
+const DEFAULT_LINK_TYPE = 'a';
+
+/**
+ * PUT /v1/metadata/links/addLink and /removeLink. `type1` says how item 2 is
+ * listed in getLinked of item 1 and `type2` how item 1 is listed for item 2:
+ * 'a' map, 'e' media, 'b' both (checked in param-validation.js). With one
+ * of them the other is the same; with none both are 'a'. Without a type a
+ * link is on neither list, which is what every link added through the API
+ * was while the validation refused `type1`/`type2` (until 2026-12-09).
+ */
 function updateLinkAtom(req, res, next, isAddLink) {
   const { username } = req.auth;
   userCtrl.changePoints(username, 'linked', 1);
@@ -231,7 +243,7 @@ function updateLinkAtom(req, res, next, isAddLink) {
   const targetRef = `${linkedTypeAccessor[linkedItemType2]}:${linkedItemKey2}`;
 
   const linkOp = isAddLink
-    ? linksStore.addLink(sourceRef, targetRef, type1, type2)
+    ? linksStore.addLink(sourceRef, targetRef, type1 || type2 || DEFAULT_LINK_TYPE, type2 || type1 || DEFAULT_LINK_TYPE)
     : linksStore.removeLink(sourceRef, targetRef);
 
   linkOp.then(() => {

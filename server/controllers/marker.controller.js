@@ -33,6 +33,21 @@ function get(req, res) {
   return res.json(req.entity);
 }
 
+const duplicateError = () => new APIError('A marker with this wiki already exists!', 400);
+
+/**
+ * POST /v1/markers with an id that is taken answers 400. This runs before the
+ * revision middleware, so a refused create writes no CREATE revision either.
+ */
+function refuseDuplicate(req, res, next) {
+  const markerId = decodeURIComponent(req.body._id || req.body.wiki);
+  Marker.findById(markerId)
+    .lean()
+    .exec()
+    .then(duplicatedMarker => next(duplicatedMarker ? duplicateError() : undefined))
+    .catch(e => next(e));
+}
+
 /**
  * Create new marker
  * @property {string} req.body.name - The markername of marker.
@@ -45,10 +60,8 @@ function create(req, res, next, fromRevision = false) {
     .lean()
     .exec()
     .then((duplicatedMarker) => {
-      if (duplicatedMarker) {
-        const err = new APIError('A marker with this wiki already exists!', 400);
-        next(err);
-      }
+      // Without the return the marker was overwritten after the 400 (until 2026-12-09).
+      if (duplicatedMarker) return next(duplicateError());
 
       const marker = new Marker({
         _id: markerId,
@@ -191,4 +204,4 @@ function defineEntity(req, res, next) {
   next();
 }
 
-export default { defineEntity, load, get, create, update, list, remove };
+export default { defineEntity, load, get, refuseDuplicate, create, update, list, remove };

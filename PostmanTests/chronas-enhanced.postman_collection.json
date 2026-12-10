@@ -3582,7 +3582,7 @@
         },
         {
             "name": "Admin writes: markers (sandbox marker)",
-            "description": "Creates, updates, renames and deletes test_marker, and reads it back after every step. Single markers are never cached, so each read shows what DynamoDB has.",
+            "description": "Creates, updates, renames and deletes test_marker, and reads it back after every step. Single markers are never cached, so each read shows what DynamoDB has. A second create of the same id is refused and leaves the first version.",
             "event": [
                 {
                     "listen": "prerequest",
@@ -3712,6 +3712,65 @@
                                     "});",
                                     "pm.test(\"Cache-Control is no-store (never cached at the edge)\", function () {",
                                     "    pm.expect(pm.response.headers.get('Cache-Control')).to.equal('no-store');",
+                                    "});"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": "{{baseUrl}}/v1/markers/test_marker"
+                    }
+                },
+                {
+                    "name": "Creating test_marker again is 400",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test(\"Status code is 400\", function () {",
+                                    "    pm.response.to.have.status(400);",
+                                    "});"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Authorization",
+                                "value": "Bearer {{token}}"
+                            }
+                        ],
+                        "url": "{{baseUrl}}/v1/markers",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"_id\": \"test_marker\",\n  \"name\": \"Second Test Marker\",\n  \"coo\": [\n    5,\n    5\n  ],\n  \"type\": \"c\",\n  \"year\": 9998\n}"
+                        },
+                        "description": "Until 2026-12-09 this answered 400 and overwrote the marker anyway."
+                    }
+                },
+                {
+                    "name": "The first version is still stored",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test(\"Status code is 200\", function () {",
+                                    "    pm.response.to.have.status(200);",
+                                    "});",
+                                    "pm.test(\"The refused create changed nothing\", function () {",
+                                    "    pm.expect(pm.response.json()).to.deep.equal({'_id':'test_marker','name':'Test Marker','coo':[0,0],'type':'c','year':9999});",
                                     "});"
                                 ],
                                 "type": "text/javascript"
@@ -3939,7 +3998,7 @@
         },
         {
             "name": "Admin writes: metadata (sandbox document, links, one culture entry)",
-            "description": "test_metadata_item goes through create, update, single-field update and delete, read back after every step (single documents are not cached in the API; _cb keeps the edge out). The last four requests add an entry to the real culture document and remove it again: the write path of the data-validation pipeline, on a real document.",
+            "description": "test_metadata_item goes through create, update, single-field update and delete, read back after every step (single documents are not cached in the API; _cb keeps the edge out). It is linked to test_marker without and with a link type, and getLinked shows the link and its removal. The last four requests add an entry to the real culture document and remove it again: the write path of the data-validation pipeline, on a real document.",
             "event": [
                 {
                     "listen": "prerequest",
@@ -4392,6 +4451,107 @@
                     }
                 },
                 {
+                    "name": "Add Metadata Link with a type (media)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test(\"Status code is 200\", function () {",
+                                    "    pm.response.to.have.status(200);",
+                                    "});",
+                                    "pm.test(\"Says the document was updated\", function () {",
+                                    "    pm.expect(pm.response.text()).to.equal('Metadata successfully updated.');",
+                                    "});"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "PUT",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Authorization",
+                                "value": "Bearer {{token}}"
+                            }
+                        ],
+                        "url": "{{baseUrl}}/v1/metadata/links/addLink",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"linkedItemType1\": \"markers\",\n  \"linkedItemKey1\": \"test_marker\",\n  \"linkedItemType2\": \"metadata\",\n  \"linkedItemKey2\": \"test_metadata_item\",\n  \"type1\": \"e\",\n  \"type2\": \"e\"\n}"
+                        },
+                        "description": "type1 and type2 say on which list of getLinked the other item appears: 'a' map, 'e' media, 'b' both. The request before this one sent none, which links as 'a'; this one changes the link to 'e'."
+                    }
+                },
+                {
+                    "name": "Typed link is listed by getLinked (media)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test(\"Status code is 200\", function () {",
+                                    "    pm.response.to.have.status(200);",
+                                    "});",
+                                    "pm.test(\"test_metadata_item is in the media of test_marker, not on its map\", function () {",
+                                    "    var linked = pm.response.json();",
+                                    "    pm.expect(linked.media.map(function (el) { return el.properties.id; })).to.deep.equal(['test_metadata_item']);",
+                                    "    pm.expect(linked.map).to.deep.equal([]);",
+                                    "});"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": "{{baseUrl}}/v1/metadata/links/getLinked?source=0:test_marker&_cb={{$guid}}"
+                    }
+                },
+                {
+                    "name": "Link with an unknown type is 400",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test(\"Status code is 400\", function () {",
+                                    "    pm.response.to.have.status(400);",
+                                    "});",
+                                    "pm.test(\"Says what is wrong\", function () {",
+                                    "    pm.expect(pm.response.json().message).to.equal(\"\\\"type1\\\" must be one of [a, e, b]\");",
+                                    "});"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "PUT",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Authorization",
+                                "value": "Bearer {{token}}"
+                            }
+                        ],
+                        "url": "{{baseUrl}}/v1/metadata/links/addLink",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"linkedItemType1\": \"markers\",\n  \"linkedItemKey1\": \"test_marker\",\n  \"linkedItemType2\": \"metadata\",\n  \"linkedItemKey2\": \"test_metadata_item\",\n  \"type1\": \"x\",\n  \"type2\": \"e\"\n}"
+                        }
+                    }
+                },
+                {
                     "name": "Link without a key is 400",
                     "event": [
                         {
@@ -4463,6 +4623,30 @@
                             "mode": "raw",
                             "raw": "{\n  \"linkedItemType1\": \"markers\",\n  \"linkedItemKey1\": \"test_marker\",\n  \"linkedItemType2\": \"metadata\",\n  \"linkedItemKey2\": \"test_metadata_item\"\n}"
                         }
+                    }
+                },
+                {
+                    "name": "Removed link is gone from getLinked",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test(\"Status code is 200\", function () {",
+                                    "    pm.response.to.have.status(200);",
+                                    "});",
+                                    "pm.test(\"Nothing is linked to test_marker\", function () {",
+                                    "    pm.expect(pm.response.json()).to.deep.equal({ map: [], media: [] });",
+                                    "});"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": "{{baseUrl}}/v1/metadata/links/getLinked?source=0:test_marker&_cb={{$guid}}"
                     }
                 },
                 {
@@ -4657,7 +4841,7 @@
         },
         {
             "name": "Admin writes: areas (year 9999, a copy of year 1000)",
-            "description": "No real year is written. Year 9999 is created as a copy of year 1000, so the writes handle a document of real size, and it is never read with GET: the API keeps years in a per-environment cache, so a GET could show an older copy. DELETE loads the year from DynamoDB and returns it, which is what the checks read.",
+            "description": "No real year is written. Year 9999 is created as a copy of year 1000, so the writes handle a document of real size, and it is never read with GET: the API keeps years in a per-environment cache, so a GET could show an older copy. DELETE loads the year from DynamoDB and returns it, which is what the checks read. The first create sends the year as a string, the second as a number; both are stored under the string key.",
             "event": [
                 {
                     "listen": "prerequest",
@@ -5010,7 +5194,7 @@
                     }
                 },
                 {
-                    "name": "Create Area again (two provinces)",
+                    "name": "Create Area again with a numeric year (two provinces)",
                     "event": [
                         {
                             "listen": "test",
@@ -5019,7 +5203,7 @@
                                     "pm.test(\"Status code is 200\", function () {",
                                     "    pm.response.to.have.status(200);",
                                     "});",
-                                    "pm.test(\"Stores the year\", function () {",
+                                    "pm.test(\"Stores the year under the string key\", function () {",
                                     "    pm.expect(pm.response.json()).to.deep.equal({'_id':'9999','year':9999,'data':{'PostmanA':['postman_ruler','postman_culture','postman_religion','Postman A',100],'PostmanB':['postman_ruler','postman_culture','postman_religion','Postman B',200]}});",
                                     "});"
                                 ],
@@ -5042,8 +5226,9 @@
                         "url": "{{baseUrl}}/v1/areas",
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n  \"year\": \"9999\",\n  \"data\": {\n    \"PostmanA\": [\n      \"postman_ruler\",\n      \"postman_culture\",\n      \"postman_religion\",\n      \"Postman A\",\n      100\n    ],\n    \"PostmanB\": [\n      \"postman_ruler\",\n      \"postman_culture\",\n      \"postman_religion\",\n      \"Postman B\",\n      200\n    ]\n  }\n}"
-                        }
+                            "raw": "{\n  \"year\": 9999,\n  \"data\": {\n    \"PostmanA\": [\n      \"postman_ruler\",\n      \"postman_culture\",\n      \"postman_religion\",\n      \"Postman A\",\n      100\n    ],\n    \"PostmanB\": [\n      \"postman_ruler\",\n      \"postman_culture\",\n      \"postman_religion\",\n      \"Postman B\",\n      200\n    ]\n  }\n}"
+                        },
+                        "description": "Until 2026-12-09 a year sent as a number answered 500."
                     }
                 },
                 {

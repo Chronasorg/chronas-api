@@ -6,7 +6,7 @@ deploy back, so the collection itself is tested before anything is deployed.
 
 ## What it covers
 
-155 requests, 854 assertions (2026-12-09):
+161 requests, 883 assertions (2026-12-09):
 
 - **55 of the 56 endpoints** the API registers (method × route), each with a
   request its own code answers. The one left out on purpose is
@@ -19,7 +19,10 @@ deploy back, so the collection itself is tested before anything is deployed.
   the init metadata, linked items), with lower bounds on the real sizes.
 - The parameter checks (400), missing items (404), retired APIs (410), CORS.
 - **Admin writes** on sandbox items: create, read, update, rename, link and
-  delete, for markers, metadata and areas.
+  delete, for markers, metadata and areas. A second create of `test_marker`
+  is refused and leaves the first version; a link with a type is read back
+  through `getLinked` and is gone after `removeLink`; the area year is sent
+  as a string and as a number.
 - On every response: no 5xx, `Cache-Control` is `no-store` or a public GET,
   the security headers are set, no stack trace is sent.
 
@@ -27,8 +30,8 @@ Run by the collection on this machine, the API's code is covered to 78% of
 statements, 72% of branches and 70% of functions
 (`npm run test:postman:coverage`). What it cannot reach: 5xx paths, the edge
 invalidation and the Parameter Store read (production only), the statistics
-refresh, and moving links in an area replace (the link endpoints can't set a
-link type).
+refresh, and moving links in an area replace (no request links a sandbox
+item to a replaced entity).
 
 ## Running
 
@@ -67,7 +70,7 @@ and skips the requests that need the admin token (see
    the entry empty.
 4. Run the collection (Run on the collection). The default settings work.
 
-With the password this is the run a deploy does: 155 requests, 854 tests, 3
+With the password this is the run a deploy does: 161 requests, 883 tests, 3
 logins, and the admin writes on the sandbox items in production.
 
 The password is in no file. The workflows read it from the repository secret
@@ -98,8 +101,8 @@ requests are skipped and the login's own tests fail instead. A folder that
 is run alone without a login says so in its first request.
 
 Until 2026-12-09 such a run failed 7 tests in three requests and then ended
-with an error after 616 of the 854 tests: the login got 401, the two
-revision reads got 401, and the pre-request script of
+with an error after 616 of the 854 tests it had then: the login got 401,
+the two revision reads got 401, and the pre-request script of
 `Admin token with a changed payload` read the token that was not there. The
 app ends a run at a script that throws ("Stop run if an error occurs" in the
 run's settings, on by default); newman goes on, and failed 85 tests.
