@@ -6,6 +6,7 @@ import * as linksStore from '../models/dynamo/links-store.js';
 import APIError from '../helpers/APIError.js';
 import passError, { logLateError } from '../helpers/pass-error.js';
 import { publicCacheControl } from '../helpers/edge-cache.js';
+import { MAX_YEAR } from '../helpers/read-params.js';
 import { config } from '../../config/config.js';
 
 /**
@@ -39,19 +40,36 @@ function get(req, res) {
 }
 
 /**
+ * The year of POST /v1/areas: an integer, sent as a number or as a string.
+ * Anything else is a 400 (it used to reach DynamoDB and come back as a 500).
+ */
+function yearOf(body) {
+  const raw = body ? body.year : undefined;
+  const year = typeof raw === 'number'
+    ? raw
+    : (typeof raw === 'string' && /^-?\d+$/.test(raw.trim())) ? Number(raw) : NaN;
+  if (!Number.isInteger(year) || Math.abs(year) > MAX_YEAR) {
+    throw new APIError(`year must be an integer between -${MAX_YEAR} and ${MAX_YEAR}`, httpStatus.BAD_REQUEST, true);
+  }
+  return year;
+}
+
+/**
  * Create new area
- * @property {string} req.body.name - The areaname of area.
- * @property {string} req.body.privilege - The privilege of area.
+ * @property {number|string} req.body.year - The year; the item's key is the year as a string.
+ * @property {Object} req.body.data - Province name → [ruler, culture, religion, capital, population].
  * @returns {Area}
  */
 async function create(req, res, next) {
-  const area = new Area({
-    _id: req.body.year,
-    year: +req.body.year,
-    data: req.body.data
-  });
-
   try {
+    const year = yearOf(req.body);
+    // The table key is a string: a number as `_id` is refused by DynamoDB.
+    const area = new Area({
+      _id: String(year),
+      year,
+      data: req.body.data
+    });
+
     const savedArea = await area.save();
     res.json(savedArea);
   } catch (e) {
