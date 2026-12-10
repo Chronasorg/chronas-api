@@ -247,12 +247,22 @@ export async function startLocalApi({ password = 'postman-local-password' } = {}
 /**
  * Runs `collection` against a started local API.
  * @param collection a parsed Postman collection (not modified)
+ * @param api what startLocalApi returned
+ * @param {object} [options]
+ * @param {string|null} [options.password] the `smokePassword` variable; the
+ *   seeded account's by default. `null` leaves the variable out, which is
+ *   what the Postman app does when no environment is selected
+ * @param {string} [options.folder] run only this folder
  * @returns {{ requests, assertions, failures }} requests: every request
- *   newman sent, [{ name, method, path, status, body, ms }], path without
- *   the query; assertions: how many ran; failures: [{ name, message }] of
- *   failed assertions and requests
+ *   newman sent (a skipped one is not in the list), [{ name, method, path,
+ *   status, body, ms, tests }], path without the query, tests: the names of
+ *   the assertions that ran; assertions: how many ran; failures: [{ name,
+ *   test, message, error }] of failed assertions, scripts and requests.
+ *   error: not a failed test, but a script that threw outside a test or a
+ *   request that could not be sent. The Postman app ends a run there ("Stop
+ *   run if an error occurs" is on by default); newman goes on
  */
-export async function runCollection(collection, api) {
+export async function runCollection(collection, api, { password = api.password, folder } = {}) {
   const { default: newman } = await import('newman');
   // The collection carries the production URL as a variable: replace it, so
   // no request of this run can leave the machine.
@@ -261,7 +271,8 @@ export async function runCollection(collection, api) {
   const summary = await new Promise((resolve, reject) => {
     newman.run({
       collection: local,
-      envVar: [{ key: 'baseUrl', value: api.base }, { key: 'smokePassword', value: api.password }],
+      envVar: [{ key: 'baseUrl', value: api.base }, ...(password === null ? [] : [{ key: 'smokePassword', value: password }])],
+      ...(folder ? { folder } : {}),
       reporters: [],
       timeoutRequest: 20000
     }, (err, result) => (err ? reject(err) : resolve(result)));
@@ -275,10 +286,16 @@ export async function runCollection(collection, api) {
       path: new URL(url).pathname,
       status: e.response ? e.response.code : null,
       body: (e.request.body && e.request.body.raw) || '',
-      ms: e.response ? e.response.responseTime : null
+      ms: e.response ? e.response.responseTime : null,
+      tests: (e.assertions || []).map(a => a.assertion)
     };
   });
-  const failures = summary.run.failures.map(f => ({ name: (f.source && f.source.name) || 'collection', message: f.error.message }));
+  const failures = summary.run.failures.map(f => ({
+    name: (f.source && f.source.name) || 'collection',
+    test: f.error.test || null,
+    message: f.error.message,
+    error: !/^assertion:/.test(f.at || '')
+  }));
   return { requests, assertions: summary.run.stats.assertions.total, failures };
 }
 

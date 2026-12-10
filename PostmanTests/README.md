@@ -50,8 +50,62 @@ own process with `NODE_ENV=production`.
 `test:postman:prod` and `test:postman:dev` wrap
 [`scripts/run-postman-tests.js`](../scripts/run-postman-tests.js) and write
 `postman-results-<env>-<collection>.json` (gitignored). The password of the
-smoke account `postman@aui.de` is not in the repo; without it the login and
-every request that needs the token fail.
+smoke account `postman@aui.de` is not in the repo: `test:postman:prod` reads
+it from `API_SMOKE_PASSWORD`. Without it the run fails once, at the login,
+and skips the requests that need the admin token (see
+[Without the password](#without-the-password)).
+
+## In the Postman app
+
+1. Import `chronas-enhanced.postman_collection.json` and
+   `chronas-api.postman_environment.json`.
+2. Select the environment `chronas-api` (the environment selector, upper
+   right). It has `baseUrl` and an empty `smokePassword`.
+3. Open the environment and type the password of `postman@aui.de` as the
+   value of `smokePassword`. That value stays in your Postman app: it is
+   used for your requests and is not synced unless you share it (older
+   versions call it the current value; the initial value is the one that is
+   synced and exported). So don't share it, and don't save an exported
+   environment or collection into this repo afterwards. The files here keep
+   the entry empty.
+4. Run the collection (Run on the collection). The default settings work.
+
+With the password this is the run a deploy does: 161 requests, 883 tests, 3
+logins, and the admin writes on the sandbox items in production.
+
+The password is in no file. The workflows read it from the repository secret
+`API_SMOKE_PASSWORD` and pass it to newman as
+`--env-var smokePassword=...`, which is why a run in the app has none until
+you enter it. Any scope works for `{{smokePassword}}` (a collection variable
+too), but an environment's entry wins over a collection variable, also when
+it is empty.
+
+### Without the password
+
+With no environment selected, or `smokePassword` left empty, the run fails
+exactly once, in `Login - Valid Credentials`:
+
+```
+smokePassword is set (the password of postman@aui.de)
+  smokePassword is not set. The admin login was not checked and the requests
+  that need its token are skipped; everything else runs. Set it for the run,
+  never in a file: see "In the Postman app" in PostmanTests/README.md.
+```
+
+The requests that need the admin token are then skipped (Postman's docs: the
+run results show no response and no tests for them): the two revision reads,
+the changed-token check and the three `Admin writes` folders. Everything
+else runs and passes (107 requests, 602 tests), so this is also a way to
+check the public API without the password. With a wrong password the same
+requests are skipped and the login's own tests fail instead. A folder that
+is run alone without a login says so in its first request.
+
+Until 2026-12-09 such a run failed 7 tests in three requests and then ended
+with an error after 616 of the 854 tests it had then: the login got 401,
+the two revision reads got 401, and the pre-request script of
+`Admin token with a changed payload` read the token that was not there. The
+app ends a run at a script that throws ("Stop run if an error occurs" in the
+run's settings, on by default); newman goes on, and failed 85 tests.
 
 ## In the pipeline
 
@@ -95,6 +149,13 @@ It writes to production on every deploy, so:
   client; one run uses 3.
 - Area range edits that answer before they write (over 11 years) must change
   nothing, so no later check depends on timing.
+- **A request that needs the admin token is skipped when there is none.** Put
+  it into one of the `Admin writes` folders, or give it their pre-request
+  script (as `Get Revision (admin)` has). Requests that only depend on such
+  a request, like a read after a write, belong in the same folder.
+- **No script may throw outside `pm.test`.** A failed test fails the run; a
+  script that throws ends it in the Postman app. Read variables that may be
+  missing inside a test, or check them first.
 
 The reads rely on these production items: metadata `religion`, `culture`,
 `ap_aachen`, `e_Falklands_War`, `e_World_War_II`; marker

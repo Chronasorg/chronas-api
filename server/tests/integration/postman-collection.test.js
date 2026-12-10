@@ -4,7 +4,7 @@ import { readFile, readdir } from 'fs/promises';
 import { fileURLToPath } from 'url';
 import path from 'path';
 
-import { runCollectionLocally } from '../helpers/postman-local.js';
+import { runCollectionLocally, startLocalApi, runCollection } from '../helpers/postman-local.js';
 import { endpointCoverage, wasReached } from '../helpers/route-inventory.js';
 
 /**
@@ -19,6 +19,9 @@ import { endpointCoverage, wasReached } from '../helpers/route-inventory.js';
  *   request in the collection,
  * - it calls every admin-only endpoint without a token as well,
  * - the writes the API accepts touch only the sandbox items,
+ * - with the password no request is skipped, and without it (the Postman app
+ *   with no environment) the run says so once instead of failing in many
+ *   places and ending at a script error,
  * - the workflows run it with the newman version used here,
  * - the deploy workflow runs this suite before it deploys, and the pull
  *   request workflow runs it too, as steps that stop the job when they fail.
@@ -29,6 +32,8 @@ import { endpointCoverage, wasReached } from '../helpers/route-inventory.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const COLLECTION = path.join(ROOT, 'PostmanTests/chronas-enhanced.postman_collection.json');
+
+const LOGIN = 'Login - Valid Credentials';
 
 // Endpoints the collection must not get past the token check of, and why.
 const NOT_REACHED_ON_PURPOSE = {
@@ -53,6 +58,11 @@ const SANDBOX_WRITES = [
   { request: /^(PUT|DELETE) \/v1\/areas\/9999$/ }
 ];
 
+/** The names of the collection's requests, in the order they run. */
+function requestNames(items) {
+  return items.flatMap(item => (item.item ? requestNames(item.item) : [item.name]));
+}
+
 async function mountPaths() {
   const dir = path.join(ROOT, 'server/routes');
   const sources = await Promise.all((await readdir(dir)).map(file => readFile(path.join(dir, file), 'utf8')));
@@ -60,12 +70,13 @@ async function mountPaths() {
 }
 
 describe('## Postman collection (the post-deploy check)', () => {
+  let collection;
   let run;
   let endpoints;
 
   before(async function () {
     this.timeout(120000);
-    const collection = JSON.parse(await readFile(COLLECTION, 'utf8'));
+    collection = JSON.parse(await readFile(COLLECTION, 'utf8'));
     run = await runCollectionLocally(collection);
     const { default: router } = await import('../../routes/index.route.js');
     const requests = run.requests
@@ -79,6 +90,20 @@ describe('## Postman collection (the post-deploy check)', () => {
     expect(run.failures.map(f => `${f.name}: ${f.message}`), 'failed Postman assertions').to.deep.equal([]);
     expect(run.requests.filter(request => request.status === null || request.status >= 500)).to.deep.equal([]);
     expect(run.serverOutput).to.not.match(/http5xx|unhandledRejection|uncaughtException|errorAfterResponse/);
+  });
+
+  // Requests that need the admin token are skipped when there is none (see
+  // the suite below). With the password nothing may be skipped: what the run
+  // does not send, the deploy does not check.
+  it('sends every request and checks the login', () => {
+    expect(run.requests.map(request => request.name)).to.deep.equal(requestNames(collection.item));
+    const login = run.requests.find(request => request.name === LOGIN);
+    expect(login.status).to.equal(200);
+    expect(login.tests).to.include.members([
+      'Status code is 200',
+      'Returns a JWT and the username, nothing else',
+      'Token is an admin token that expires within 12 hours'
+    ]);
   });
 
   it('reaches every endpoint the API registers', () => {
@@ -132,5 +157,71 @@ describe('## Postman collection (the post-deploy check)', () => {
     const outside = accepted.filter(r => !SANDBOX_WRITES.some(rule =>
       rule.request.test(`${r.method} ${r.path}`) && (!rule.body || rule.body.test(r.body))));
     expect(outside.map(r => `${r.name}: ${r.method} ${r.path} ${r.body.slice(0, 80)}`)).to.deep.equal([]);
+  });
+});
+
+/**
+ * The password of the smoke account is not in the collection: the workflows
+ * pass it as the variable smokePassword. Someone who runs the collection in
+ * the Postman app has no password until they enter one, and the app ends a
+ * run at the first script that throws ("Stop run if an error occurs" is on
+ * by default; newman goes on). Before, such a run failed the login, then
+ * every request that needs the admin token, and ended at the script that
+ * reads the token: 616 of 854 tests, 7 failed, 1 error. Now it fails once,
+ * with the reason, and skips the requests that need the token.
+ */
+describe('## Postman collection without the admin token', () => {
+  let runs;
+
+  // All runs happen here, not in the tests: in the whole integration suite a
+  // root-level beforeEach (data-validation-shape.test.js) reseeds the
+  // metadata table before every test.
+  before(async function () {
+    this.timeout(120000);
+    const collection = JSON.parse(await readFile(COLLECTION, 'utf8'));
+    const api = await startLocalApi();
+    try {
+      runs = {
+        noVariable: await runCollection(collection, api, { password: null }),
+        emptyVariable: await runCollection(collection, api, { password: '' }),
+        wrongPassword: await runCollection(collection, api, { password: 'not-the-password-of-this-account' }),
+        folderAlone: await runCollection(collection, api, { folder: 'Admin writes: markers (sandbox marker)' })
+      };
+    } finally {
+      await api.stop();
+    }
+  });
+
+  function failsOnceWithTheReason(run) {
+    expect(run.failures.map(f => `${f.name}: ${f.test}`)).to.deep.equal([`${LOGIN}: smokePassword is set (the password of postman@aui.de)`]);
+    expect(run.failures[0].error, 'a failed test, not an error that ends the run in the app').to.equal(false);
+    expect(run.failures[0].message).to.match(/^smokePassword is not set\./).and.to.include('PostmanTests/README.md');
+    // The checks that need no token still ran, and passed.
+    expect(run.requests.length).to.be.above(100);
+    expect(run.requests.filter(request => request.status === null || request.status >= 500)).to.deep.equal([]);
+  }
+
+  it('says once that smokePassword is not set (the app with no environment)', () => {
+    failsOnceWithTheReason(runs.noVariable);
+  });
+
+  it('says the same when smokePassword is empty (the environment entry not filled in)', () => {
+    failsOnceWithTheReason(runs.emptyVariable);
+  });
+
+  it('fails in the login when the password is wrong, and no script throws', () => {
+    const run = runs.wrongPassword;
+    expect(run.failures.map(f => f.test)).to.include('Status code is 200');
+    expect([...new Set(run.failures.map(f => f.name))]).to.deep.equal([LOGIN]);
+    expect(run.failures.filter(f => f.error)).to.deep.equal([]);
+    expect(run.requests.length).to.be.above(100);
+  });
+
+  it('says that the login has not run when an admin folder is run alone', () => {
+    const run = runs.folderAlone;
+    expect(run.requests).to.deep.equal([]);
+    expect(run.failures.map(f => `${f.name}: ${f.test}`)).to.deep.equal(['Cleanup: test_marker: There is an admin token']);
+    expect(run.failures[0].error).to.equal(false);
+    expect(run.failures[0].message).to.include('run "Login - Valid Credentials" first');
   });
 });
