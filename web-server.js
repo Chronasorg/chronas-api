@@ -17,12 +17,15 @@ const RETRY_AFTER_MS = 5000;
 const SHUTDOWN_GRACE_MS = 900; // Lambda allows about 1 s after SIGTERM
 
 // A request that hasn't arrived completely 15 s after it started gets 408,
-// and its connection closes. Node's default is 300 s, checked only every
-// 30 s, so a request announcing a body it never sends held its connection
-// until the platform gave up. This covers only receiving the request: a
-// handler may take longer once the body is in. headersTimeout follows as
-// min(60 s, requestTimeout) = 15 s; keepAliveTimeout (idle connections
-// between requests, which neither timeout covers) keeps Node's 5 s.
+// and its connection closes (Node's default: 300 s, checked every 30 s).
+// In production the Web Function front end passes a request on only once its
+// body is complete, so this limits only requests that reach Node incomplete
+// (locally, in tests, or should the platform ever stream bodies); how long
+// the platform waits for a body is not set here. It covers only receiving
+// the request: a handler may take longer once the body is in. headersTimeout
+// follows as min(60 s, requestTimeout) = 15 s; keepAliveTimeout (idle
+// connections between requests, which neither timeout covers) keeps Node's
+// 5 s.
 const REQUEST_TIMEOUT_MS = 15000;
 const CONNECTIONS_CHECKING_INTERVAL_MS = 1000;
 

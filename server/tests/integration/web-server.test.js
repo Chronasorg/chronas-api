@@ -504,6 +504,9 @@ describe('## web-server.js startup failures: the same for Parameter Store and Se
   }
 });
 
+// What Node itself does with a request that is incomplete or too large. In
+// production the Web Function front end passes a request to Node only once
+// its body is complete, so there only complete requests reach these limits.
 describe('## index.js request limits (as the Web Function runs it)', function () {
   this.timeout(60000);
   let server;

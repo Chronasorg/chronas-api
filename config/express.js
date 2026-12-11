@@ -61,8 +61,10 @@ const bodyLimit = req => (req.headers.authorization ? BODY_LIMIT : ANONYMOUS_BOD
 
 // A body announced larger than the limit is refused before any of it is
 // read. The parsers would refuse it too, but only after reading off the
-// whole announced length, which a client may never send. The connection
-// closes after this answer, so unread bytes can't become the next request.
+// whole announced length. In production the platform hands a request to
+// Node only once its body has arrived, so there this saves reading and
+// parsing a body that is too large. The connection closes after this
+// answer, so unread bytes can't become the next request.
 app.use((req, res, next) => {
   const length = Number(req.headers['content-length']);
   if (!(length > bodyLimit(req))) return next();
