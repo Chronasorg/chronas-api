@@ -35,9 +35,10 @@ export const metadataCache = new BoundedCache({
 });
 
 // The init dictionaries (`f` lists), one entry per item id, outside the LRU
-// above so that no flood of other requests evicts them. Only ids that
-// CACHEABLE_F_ID matches and that exist are stored: the table has 92 (2.7 MB
-// of JSON in total, the base seven about 1.0 MB), far below these bounds.
+// above so that no other request evicts them. Only ids that CACHEABLE_F_ID
+// matches and that exist are stored: the table has 91 (2026-12: 2.1 MB of
+// JSON in total, the six base dictionaries that exist 1.0 MB), far below
+// these bounds.
 export const initCache = new BoundedCache({
   maxEntries: 200,
   maxBytes: 6 * MB,
@@ -61,15 +62,14 @@ const MAX_ITEMS_IN_MEMORY = 25000;
 // Scan-backed lists (a type, year, wiki or search without a subtype, and the
 // plain list) filter, sort and page an index of the whole table that this
 // process reads once per CACHE_TTL_MS: one projected Scan of INDEX_FIELDS
-// (about 1,700 read units, 5.4 MB of JSON, 8.5 MB of heap for the 38,285
-// items of 2026-12). A request then loads full items for its page only, 100
-// per BatchGet. Before the index, every distinct list request scanned the
-// table itself, so a flood of distinct requests scanned it again and again,
-// and results stopped at 25,000 scanned items. A full item can take far more
-// heap than its JSON: the SDK builds year-keyed maps such as
-// {"1000": "Rome"} key by key, and V8 gives each a holey elements store of up
-// to 12 KB, so a scan returning the 2,416 `ap` items (2.5 MB of JSON) held
-// 268 MB, and three at once ended the process (2026-10-28).
+// (for the 38,285 items of 2026-12 about 1,700 read units, 5.4 MB of JSON and
+// 8 to 9 MB of heap). A request then loads full items for its page only, 100
+// per BatchGet. Before the index, every distinct list read the table itself,
+// and results stopped after the Scan page that reached 25,000 items. A full
+// item can take far more heap than its JSON: the SDK builds year-keyed maps
+// such as {"1000": "Rome"} key by key, and V8 gives each a holey elements
+// store of up to 12 KB, so a scan returning the 2,416 `ap` items (2.5 MB of
+// JSON) held 268 MB, and three at once ended the process (2026-10-28).
 const INDEX_FIELDS = ['_id', 'name', 'score', 'coo', 'type', 'subtype', 'year', 'wiki'];
 // Far above the table size; reaching it is logged, and the index keeps what it read.
 const MAX_INDEX_ITEMS = 100000;

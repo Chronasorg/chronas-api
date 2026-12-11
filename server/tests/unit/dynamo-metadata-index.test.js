@@ -10,7 +10,7 @@ import { trackDataAge, dataReadAt } from '../../helpers/edge-cache.js';
 // from an index of the whole table that each process reads with one Scan per
 // hour, and the init dictionaries (`f` lists) from one cache entry per id.
 // These tests compare the results with the implementation they replace, and
-// pin that floods of distinct requests neither scan the table again nor
+// pin that many distinct requests neither scan the table again nor
 // evict what chronas.org needs.
 
 const TABLE = 'chronas-metadata';
