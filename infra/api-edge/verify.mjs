@@ -27,13 +27,19 @@ if (!BASE) {
   process.exit(2);
 }
 
-function request(method, url, { headers = {}, body } = {}) {
+// body is sent as JSON; rawBody (a string) as it is, as application/json.
+function request(method, url, { headers = {}, body, rawBody } = {}) {
   return new Promise((resolve, reject) => {
     const target = new URL(url);
     const lib = target.protocol === 'http:' ? http : https;
     const req = lib.request(target, {
       method,
-      headers: { 'accept-encoding': 'gzip, br', 'user-agent': 'chronas-api-edge-verify', ...headers, ...(body ? { 'content-type': 'application/json' } : {}) },
+      headers: {
+        'accept-encoding': 'gzip, br',
+        'user-agent': 'chronas-api-edge-verify',
+        ...headers,
+        ...(body || rawBody !== undefined ? { 'content-type': 'application/json' } : {})
+      },
       timeout: 30000
     }, (res) => {
       const chunks = [];
@@ -49,6 +55,7 @@ function request(method, url, { headers = {}, body } = {}) {
     req.on('timeout', () => req.destroy(new Error(`timeout ${method} ${url}`)));
     req.on('error', reject);
     if (body) req.write(JSON.stringify(body));
+    else if (rawBody !== undefined) req.write(rawBody);
     req.end();
   });
 }
@@ -199,6 +206,22 @@ if (args['expect-cloudfront']) {
     const res = await request('GET', `${BASE}/v1/version`);
     expect(/cloudfront/i.test(res.headers.via || ''), `via ${res.headers.via}`);
     return { version: JSON.parse(res.text).commit };
+  });
+
+  // The response headers policy ChronasApiResponseHeadersV1 (edge-config.mjs)
+  // removes these at the edge; it fails until apply-cloudfront.sh attached it.
+  // A body that isn't JSON fails before helmet runs, so that answer is where
+  // Express's X-Powered-By would show.
+  await check('the edge removes lambda-web-logstream and X-Powered-By, and keeps lambda-web-request-id', async () => {
+    const health = await request('GET', `${BASE}/v1/health`);
+    const malformed = await request('POST', `${BASE}/v1/auth/login`, { rawBody: '{' });
+    expect(malformed.status === 400, `malformed body: status ${malformed.status}`);
+    for (const [label, res] of [['health', health], ['malformed body', malformed]]) {
+      const present = ['lambda-web-logstream', 'x-powered-by'].filter(name => res.headers[name] !== undefined);
+      expect(present.length === 0, `${label}: ${present.join(', ')} present`);
+    }
+    expect(Boolean(health.headers['lambda-web-request-id']), 'health: lambda-web-request-id missing');
+    return null;
   });
 }
 

@@ -17,6 +17,13 @@
  * policies.json ({ name: id } of the custom cache policies) and
  * distribution-config.json (get-distribution-config output). STUB_FAIL=<command>
  * makes that command fail with AccessDenied.
+ *
+ * For policies.sh, apply-cloudfront.sh and snapshot.sh
+ * (api-edge-policies.test.js): cache-policy-configs.json ({ id: config }),
+ * response-headers-policies.json ({ name: id }) and
+ * response-headers-policy-configs.json ({ id: config }). The create commands
+ * add to them (ids "created-<name>"); update-distribution checks --if-match
+ * against the stored ETag and stores the new config under ETag "E<n+1>".
  */
 import fs from 'fs';
 import path from 'path';
@@ -29,7 +36,7 @@ const option = (name) => {
   const i = args.indexOf(name);
   return i === -1 ? undefined : args[i + 1];
 };
-const FLAGS = new Set(['--with-decryption']);
+const FLAGS = new Set(['--with-decryption', '--generate-cli-skeleton']);
 const words = [];
 for (let i = 0; i < args.length; i += 1) {
   if (!args[i].startsWith('--')) words.push(args[i]);
@@ -121,4 +128,51 @@ if (service === 'cloudfront' && command === 'list-cache-policies') {
   print(policies[name] || 'None');
 }
 if (service === 'cloudfront' && command === 'get-distribution-config') print(readState('distribution-config.json').trim());
+
+const readJson = (name, fallback = {}) => JSON.parse(readState(name) || JSON.stringify(fallback));
+const writeJson = (name, value) => fs.writeFileSync(stateFile(name), JSON.stringify(value, null, 2));
+const fileArgument = name => JSON.parse(fs.readFileSync(option(name).replace(/^file:\/\//, ''), 'utf8'));
+// get-*-policy-config: the config alone with --query <key>, else with the ETag.
+function printPolicyConfig(configsFile, key) {
+  const config = readJson(configsFile)[option('--id')];
+  if (!config) fail('NoSuchPolicy', 'The policy does not exist.');
+  print(JSON.stringify(option('--query') === key ? config : { ETag: 'EP1', [key]: config }, null, 4));
+}
+function createPolicy(namesFile, configsFile, inputOption, resultKey) {
+  const config = fileArgument(inputOption);
+  const names = readJson(namesFile);
+  if (names[config.Name]) fail('PolicyAlreadyExists', 'A policy with this name already exists.');
+  const id = `created-${config.Name}`;
+  writeJson(namesFile, { ...names, [config.Name]: id });
+  writeJson(configsFile, { ...readJson(configsFile), [id]: config });
+  if (option('--query') !== `${resultKey}.Id`) fail('Stub', 'unexpected query');
+  print(id);
+}
+if (service === 'cloudfront') {
+  if (command === 'get-cache-policy-config') printPolicyConfig('cache-policy-configs.json', 'CachePolicyConfig');
+  if (command === 'list-response-headers-policies') {
+    if (option('--type') !== 'custom') fail('Stub', 'expected --type custom');
+    const name = /Name=='([^']+)'/.exec(option('--query') || '')?.[1];
+    print(readJson('response-headers-policies.json')[name] || 'None');
+  }
+  if (command === 'get-response-headers-policy-config') printPolicyConfig('response-headers-policy-configs.json', 'ResponseHeadersPolicyConfig');
+  if (command === 'create-cache-policy') createPolicy('policies.json', 'cache-policy-configs.json', '--cache-policy-config', 'CachePolicy');
+  if (command === 'create-response-headers-policy') {
+    createPolicy('response-headers-policies.json', 'response-headers-policy-configs.json', '--response-headers-policy-config', 'ResponseHeadersPolicy');
+  }
+  if (command === 'update-distribution' && args.includes('--generate-cli-skeleton')) {
+    print(JSON.stringify({ DistributionConfig: { Origins: { Items: [{ CustomOriginConfig: { OriginHttpVersion: 'http1.1' } }] } } }));
+  }
+  if (command === 'update-distribution') {
+    const current = readJson('distribution-config.json');
+    if (option('--if-match') !== current.ETag) fail('PreconditionFailed', 'The If-Match version is missing or not valid.');
+    const etag = `E${Number(current.ETag.slice(1)) + 1}`;
+    writeJson('distribution-config.json', { ETag: etag, DistributionConfig: fileArgument('--distribution-config') });
+    print('InProgress');
+  }
+  if (command === 'get-distribution') print(JSON.stringify({ Status: 'Deployed', LastModifiedTime: '2026-12-11T00:00:00Z', DomainName: 'd24mkpax7rmotx.cloudfront.net' }));
+  if (command === 'create-invalidation') print('I-STUB');
+  if (command === 'wait') process.exit(0);
+}
+if (service === 'route53' && command === 'list-resource-record-sets') print('[]');
 fail('Stub', `unhandled: ${args.join(' ')}`);
