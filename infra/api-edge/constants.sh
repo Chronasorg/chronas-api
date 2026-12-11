@@ -53,8 +53,12 @@ EDGE_LOG_FORMAT="json"
 # The fields of each record: who asked (c-ip, asn, c-country, user agent,
 # referer), what (method, path, query, status, bytes, time) and whether the
 # edge answered or the origin did (x-edge-detailed-result-type, origin-fbl).
-# CloudFront delivers up to 750 bytes of logs per request to CloudWatch Logs at
-# no charge; with these fields a JSON record is about 550-650 bytes
-# (server/tests/integration/api-edge-logs.test.js). No cookies.
+# CloudFront delivers 750 bytes of logs per request to CloudWatch Logs at no
+# charge and bills bytes beyond that as CloudWatch Logs ingestion ($0.50/GB in
+# 2026-12). With these fields a JSON record is about 550-650 bytes
+# (server/tests/integration/api-edge-logs.test.js), but the client sets the
+# path, query, user agent and referer, so long ones go over: check the sizes a
+# day after enable (README.md, Record size) and drop cs(Referer) if they come
+# near 750. No cookies.
 EDGE_LOG_FIELDS=("timestamp(ms)" c-ip asn c-country cs-method cs-uri-stem cs-uri-query sc-status sc-bytes time-taken
   x-edge-location x-edge-detailed-result-type "cs(User-Agent)" "cs(Referer)" origin-fbl)

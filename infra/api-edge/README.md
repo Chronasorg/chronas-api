@@ -56,8 +56,8 @@ Rollback: `./restore-cloudfront.sh <before-apply snapshot>/distribution-config.j
 
 `edge-logs.sh enable` sends the access logs of `E1KTIK2H0W8J2Q` (CloudFront standard logging v2) to the CloudWatch Logs group `chronas-api-edge-access` in us-east-1, where CloudFront delivers them: one JSON record per request, kept 30 days. It also keeps the Web Function's own log groups (`/aws/lambda/web/chronas-api` and `.local`, eu-west-1) 30 days instead of 3. Names, fields and retention are in `constants.sh` (`EDGE_LOG_*`, `WEB_LOG_RETENTION_DAYS`).
 
-- **Fields** (`EDGE_LOG_FIELDS`): `timestamp(ms)`, `c-ip`, `asn`, `c-country`, `cs-method`, `cs-uri-stem`, `cs-uri-query`, `sc-status`, `sc-bytes`, `time-taken`, `x-edge-location`, `x-edge-detailed-result-type`, `cs(User-Agent)`, `cs(Referer)`, `origin-fbl`. They say who asked and whether the edge answered (`Hit`) or the origin did (`Miss`, `RefreshHit`; `origin-fbl` is the origin's first-byte latency). No cookies: CloudFront's default field set has `cs(Cookie)`, so the fields are always named. `fixtures/cloudfront-access-log-fields-2026-12-11.json` holds the fields CloudFront allowed for CloudWatch Logs that day.
-- **Cost**: on pay-as-you-go pricing (the distribution has no flat-rate plan) CloudFront delivers up to 750 bytes of logs per request to CloudWatch Logs at no charge, and a record with these fields is about 550–650 bytes (720 with a 250-character user agent; tested). What remains is storage: about 1.9 million requests a month (2026-11-11 to 2026-12-11) make about 1.2 GB of records, so at most about $0.04 a month at $0.03 per GB-month, plus $0.005 per GB that a Logs Insights query scans. The Web Function groups held about 0.1 MB each for 3 days, so 30 days cost nothing measurable.
+- **Fields** (`EDGE_LOG_FIELDS`): `timestamp(ms)`, `c-ip`, `asn`, `c-country`, `cs-method`, `cs-uri-stem`, `cs-uri-query`, `sc-status`, `sc-bytes`, `time-taken`, `x-edge-location`, `x-edge-detailed-result-type`, `cs(User-Agent)`, `cs(Referer)`, `origin-fbl`. They say who asked and whether the edge answered (`Hit`) or the origin did (`Miss`, `RefreshHit`; 4xx and 5xx answers are `Error` or a more specific error type, whether the origin or CloudFront sent them). `origin-fbl` is the origin's first-byte latency and has a value only when the request reached the origin (`-` otherwise; see [Queries](#queries)). No cookies: CloudFront's default field set has `cs(Cookie)`, so the fields are always named. `fixtures/cloudfront-access-log-fields-2026-12-11.json` holds the fields CloudFront allowed for CloudWatch Logs that day.
+- **Cost**: on pay-as-you-go pricing (the distribution has no flat-rate plan) CloudFront delivers 750 bytes of logs per request to CloudWatch Logs at no charge; "any overages incur Amazon CloudWatch Logs charges" (CloudFront pricing page, 2026-12: $0.50 per GB delivered to the Standard log class). A record with these fields is about 550–650 bytes (720 with a 250-character user agent; tested), but the client sets four of them (`cs-uri-stem`, `cs-uri-query`, `cs(User-Agent)`, `cs(Referer)`), so a long URL or user agent goes over. That costs little: if 5% of the records were 300 bytes over, it would be about $0.015 a month at today's traffic. Check the real sizes a day after `enable` (step 4). What remains is storage: about 1.9 million requests a month (2026-11-11 to 2026-12-11) make about 1.2 GB of records, so at most about $0.04 a month at $0.03 per GB-month, plus $0.005 per GB that a Logs Insights query scans. The Web Function groups held about 0.1 MB each for 3 days, so 30 days cost nothing measurable.
 - **Clients**: nothing changes for them. Logging is not part of the distribution config, and no response changes.
 - **Data**: `c-ip` is the client's address. The group is private to the account and keeps records 30 days; nothing exports it.
 - **Permissions** for whoever runs `enable`: `logs:PutDeliverySource`, `PutDeliveryDestination`, `CreateDelivery`, `UpdateDeliveryConfiguration`, `DescribeDelivery*`, `CreateLogGroup`, `PutRetentionPolicy`, `TagResource`, `PutResourcePolicy` and `DescribeResourcePolicies` (CloudWatch Logs adds the resource policy that lets the delivery service write to the group), and `cloudfront:AllowVendedLogDeliveryForResource`; `disable` needs the `Delete*` ones.
@@ -67,6 +67,7 @@ Steps:
 1. `./edge-logs.sh` (status), then `./edge-logs.sh enable`: the dry run prints the plan and snapshots the delivery state. On 2026-12-11 the plan was all seven steps (nothing in place, both Web Function groups at 3 days).
 2. `./edge-logs.sh enable --apply --confirm "enable edge logs"`. A second run says `Nothing to change.`; a delivery with other fields gets `EDGE_LOG_FIELDS` in place.
 3. Records arrive within minutes (CloudFront allows up to 12 hours): `aws logs tail chronas-api-edge-access --region us-east-1 --profile chronas-prod --since 15m`.
+4. A day later, run the [Record size](#record-size) query and the hit check under [Queries](#queries).
 
 From the `API edge` workflow: action `edge-logs`, args `enable` (or `disable`), and the phrase as `confirm`.
 
@@ -84,12 +85,12 @@ stats count(*) as requests by bin(1h) as hour, `c-ip`, asn, `cs(User-Agent)`
 | limit 50
 ```
 
-Top clients by requests that reached the origin on `/v1/areas/*` and `/v1/metadata*`, per hour (`origin-fbl` != "-" counts every request that reached the origin, errors included):
+Top clients by requests that reached the origin on `/v1/areas/*` and `/v1/metadata*`, per hour. A value in `origin-fbl` counts every request that reached the origin, including the ones it answered with 4xx or 5xx (result type `Error`):
 
 ```text
-filter `cs-uri-stem` like /^\/v1\/(areas\/|metadata)/ and `x-edge-detailed-result-type` in ["Miss", "RefreshHit"]
-| stats count(*) as misses by bin(1h) as hour, `c-ip`, asn, `cs(User-Agent)`
-| sort misses desc
+filter `cs-uri-stem` like /^\/v1\/(areas\/|metadata)/ and ispresent(`origin-fbl`) and `origin-fbl` != "-"
+| stats count(*) as origin_requests by bin(1h) as hour, `c-ip`, asn, `cs(User-Agent)`
+| sort origin_requests desc
 | limit 50
 ```
 
@@ -99,6 +100,15 @@ Hits and misses per hour on those paths:
 filter `cs-uri-stem` like /^\/v1\/(areas\/|metadata)/
 | stats count(*) as requests by bin(1h) as hour, `x-edge-detailed-result-type`
 | sort hour desc
+```
+
+On a hit `origin-fbl` should only be `-`. The origin-request query relies on it, so check once after `enable`; if hits do have a value there, add ``and `x-edge-detailed-result-type` != "Hit"`` to that query's filter:
+
+```text
+filter `x-edge-detailed-result-type` = "Hit"
+| stats count(*) as hits by `origin-fbl`
+| sort hits desc
+| limit 5
 ```
 
 From the shell (the last 24 hours):
@@ -111,6 +121,16 @@ QID="$(aws logs start-query --profile chronas-prod --region us-east-1 --log-grou
 sleep 10
 aws logs get-query-results --profile chronas-prod --region us-east-1 --query-id "$QID"
 ```
+
+#### Record size
+
+CloudFront delivers 750 bytes per request at no charge; bytes beyond that are billed (see **Cost** above). Over a day of records (step 4 of the steps above):
+
+```text
+stats count(*) as records, avg(strlen(@message)) as avg_bytes, pct(strlen(@message), 99) as p99_bytes, max(strlen(@message)) as max_bytes
+```
+
+If `avg_bytes` comes near 750, or `p99_bytes` is far above it, drop `cs(Referer)` from `EDGE_LOG_FIELDS` and run `./edge-logs.sh enable --apply --confirm "enable edge logs"` again, which updates the fields of the delivery in place.
 
 ## HTTP/2 to the origin
 

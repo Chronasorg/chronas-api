@@ -208,6 +208,7 @@ if confirmed "$PHRASE"; then
   if [[ "$ACTION" == enable ]]; then
     log "Done. Records arrive within minutes (at most 12 hours):"
     log "  aws logs tail $EDGE_LOG_GROUP --region $EDGE_LOG_REGION --profile $PROFILE --since 15m"
+    log "A day later, check the record size (bytes beyond 750 per request are billed): infra/api-edge/README.md#record-size"
   else
     log "Done. CloudFront stops delivering within minutes (at most 12 hours)."
   fi

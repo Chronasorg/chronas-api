@@ -11,8 +11,9 @@ import { fileURLToPath } from 'url';
  * (helpers/aws-cli-stub.js) first on PATH, starting from the production state
  * of 2026-12-11: no delivery source, destination or delivery for the API
  * distribution, no edge log group, and the two Web Function log groups kept 3
- * days. Also the field selection: each JSON record must stay under the 750
- * bytes per request that CloudFront delivers to CloudWatch Logs at no charge.
+ * days. Also the field selection: a typical JSON record must stay under the
+ * 750 bytes per request that CloudFront delivers to CloudWatch Logs at no
+ * charge (bytes beyond them are billed as CloudWatch Logs ingestion).
  */
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -177,6 +178,8 @@ describe('## infra/api-edge/edge-logs.sh (CloudFront access logs, log retention)
       expect(logs.deliveries[0].recordFields).to.deep.equal(FIELDS);
       expect(logs.groups['eu-west-1'].map(g => [g.logGroupName, g.retentionInDays])).to.deep.equal(WEB_GROUPS.map(name => [name, 30]));
       expect(r.err).to.contain('aws logs tail chronas-api-edge-access --region us-east-1');
+      expect(r.err).to.contain('A day later, check the record size (bytes beyond 750 per request are billed): infra/api-edge/README.md#record-size');
+      expect(fs.readFileSync(path.join(EDGE, 'README.md'), 'utf8')).to.contain('\n#### Record size\n');
     });
 
     it('a second run changes nothing and takes no snapshot', () => {
@@ -314,7 +317,7 @@ describe('## infra/api-edge/edge-logs.sh (CloudFront access logs, log retention)
       expect(TEMPLATE.allowedOutputFormats).to.include(constant('EDGE_LOG_FORMAT')[0]);
     });
 
-    it('a JSON record stays under the 750 bytes per request that are delivered at no charge', () => {
+    it('a typical JSON record stays under the 750 bytes per request that are delivered at no charge', () => {
       const chrome = 'Mozilla/5.0%20(Windows%20NT%2010.0;%20Win64;%20x64)%20AppleWebKit/537.36%20(KHTML,%20like%20Gecko)%20Chrome/131.0.0.0%20Safari/537.36';
       const iphone = 'Mozilla/5.0%20(iPhone;%20CPU%20iPhone%20OS%2018_1%20like%20Mac%20OS%20X)%20AppleWebKit/605.1.15%20(KHTML,%20like%20Gecko)%20Version/18.1%20Mobile/15E148%20Safari/604.1';
       const values = {
@@ -342,6 +345,9 @@ describe('## infra/api-edge/edge-logs.sh (CloudFront access logs, log retention)
       expect(bytes({ 'cs-uri-stem': '/v1/areas/1250', 'cs-uri-query': '-' })).to.be.below(600);
       // A user agent of 250 characters still fits.
       expect(bytes({ 'cs(User-Agent)': 'x'.repeat(250) })).to.be.below(750);
+      // The client sets the path, query, user agent and referer, so long ones go
+      // over; those bytes are billed (infra/api-edge/README.md, Record size).
+      expect(bytes({ 'cs-uri-query': 'x'.repeat(400) })).to.be.above(750);
     });
 
     it('the Web Function log groups are kept 30 days, also by web-function.sh provision', () => {

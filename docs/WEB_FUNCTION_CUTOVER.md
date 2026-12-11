@@ -15,7 +15,7 @@ All commands run from the repo root with the `chronas-prod` profile. `AWS_WEB_CL
 | Resource policy | `lambda:InvokeWebFunctionEndpoint` for `cloudfront.amazonaws.com`, only from distribution `E1KTIK2H0W8J2Q` (plus the test distribution until it is deleted) |
 | Execution role | `chronas-api-web-function-role`: the `chronas-*` tables, the statistics object, `/chronas/jwt-secret` (SSM, since 2026-10-28; `/chronas/secrets` before), its own two log groups |
 | Artifacts | `s3://chronas-lambda-web-artifacts/web/chronas-api-<commit>.zip`: versioned, private, TLS only, readable only by this function's revisions, no expiry |
-| Logs | `/aws/lambda/web/chronas-api` and `.local`, 3 days, WARN and above |
+| Logs | `/aws/lambda/web/chronas-api` and `.local`, WARN and above: 3 days at the cutover, 30 days once `infra/api-edge/edge-logs.sh enable` has run (2026-12; `WEB_LOG_RETENTION_DAYS`) |
 | OAC | `chronas-api-web-oac` (`E7INWQN9BB4TP`): `lambda`, `sigv4`, `always-amz-auth` |
 | Cache policies | `ChronasApiDynamicV3` (`113a9e01-…`), `ChronasApiPublicV3` (`0862a230-…`) |
 | Test distribution | `E1P2H0V435VLMH` (`d2yc2w5g1vrary.cloudfront.net`): the target config with every path on the Web Function |

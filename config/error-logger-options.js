@@ -47,8 +47,12 @@ export function buildErrorLoggerOptions(winstonInstance) {
       requestId: req.headers['lambda-web-request-id'] || req.headers['x-request-id'],
       // Client IP is logged deliberately: the 5xx-burst investigation that
       // motivated #158 needs it for abuse/source correlation. It is personal
-      // data under GDPR, so it lives only in the error log (3-day retention),
-      // never in request-level logging.
+      // data under GDPR. The app logs it only on these error lines, never per
+      // request; the Web Function log groups keep them 30 days
+      // (WEB_LOG_RETENTION_DAYS in infra/api-edge/constants.sh; 3 days until
+      // 2026-12). Since 2026-12 the edge access logs also hold the client IP
+      // of every request for 30 days, for abuse analysis
+      // (infra/api-edge/edge-logs.sh, approved by the maintainer).
       ip: req.ip
     })
   };
