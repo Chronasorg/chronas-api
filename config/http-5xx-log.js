@@ -12,7 +12,9 @@
  *
  * The line is an object, which Lambda writes as queryable JSON. It holds the
  * route template, never the raw path (it can contain an email), and no IP,
- * headers or body.
+ * headers or body. It has no request id of its own: Lambda adds the trusted
+ * `requestId` to every record it writes, while a request header such as
+ * lambda-web-request-id or x-request-id is whatever the client sent.
  */
 
 /**
@@ -41,8 +43,7 @@ export function log5xxResponses() {
         method: req.method,
         route: routeTemplate(req),
         status: res.statusCode,
-        durationMs: Date.now() - startedAt,
-        requestId: req.headers['lambda-web-request-id']
+        durationMs: Date.now() - startedAt
       });
     });
     next();

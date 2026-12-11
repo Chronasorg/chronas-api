@@ -10,7 +10,11 @@ export default function passError(req, res, next, error) {
   return logLateError(req, error);
 }
 
-/** Log an error from work that runs after (or alongside) the response. */
+/**
+ * Log an error from work that runs after (or alongside) the response. No
+ * request id from the request headers (a client can send any value there):
+ * Lambda adds the trusted `requestId` to every record it writes.
+ */
 export function logLateError(req, error) {
   console.error({
     msg: 'errorAfterResponse',
@@ -18,8 +22,7 @@ export function logLateError(req, error) {
     path: req.baseUrl + (req.route?.path ?? ''),
     name: error?.name,
     message: error?.message ?? String(error),
-    code: error?.code,
-    requestId: req.headers?.['lambda-web-request-id']
+    code: error?.code
   });
   return undefined;
 }

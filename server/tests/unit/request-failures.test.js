@@ -6,6 +6,7 @@ import jwt from 'jsonwebtoken';
 import { S3Client } from '@aws-sdk/client-s3';
 
 import { log5xxResponses, routeTemplate } from '../../../config/http-5xx-log.js';
+import { logLateError } from '../../helpers/pass-error.js';
 import { areaCache } from '../../models/dynamo/area.dynamo.js';
 
 /**
@@ -80,13 +81,17 @@ describe('## Request failures', () => {
 
     it('logs a 500 the handler sent itself, with the route template', async () => {
       await request(createApp()).get('/v1/items/someone@example.com')
-        .set('lambda-web-request-id', 'REQ1').set('x-forwarded-for', '203.0.113.9, 198.51.100.1').expect(500);
+        .set('lambda-web-request-id', 'REQ1').set('x-request-id', 'REQ2')
+        .set('x-forwarded-for', '203.0.113.9, 198.51.100.1').expect(500);
       expect(captured.errors).to.have.length(1);
       const [line] = captured.errors;
-      expect(line).to.include({ msg: 'http5xx', method: 'GET', route: '/v1/items/:itemId', status: 500, requestId: 'REQ1' });
+      expect(line).to.include({ msg: 'http5xx', method: 'GET', route: '/v1/items/:itemId', status: 500 });
       expect(line.durationMs).to.be.a('number');
-      // Template, not the path; no IP.
-      expect(JSON.stringify(line)).to.not.contain('someone@example.com').and.not.contain('203.0.113.9');
+      // Template, not the path; no IP; no request id from request headers a
+      // client can set (Lambda adds the trusted requestId to every record).
+      expect(Object.keys(line).sort()).to.deep.equal(['durationMs', 'method', 'msg', 'route', 'status']);
+      expect(JSON.stringify(line)).to.not.contain('someone@example.com').and.not.contain('203.0.113.9')
+        .and.not.contain('REQ1').and.not.contain('REQ2');
     });
 
     it('logs errors passed to next() with the full template once', async () => {
@@ -107,6 +112,30 @@ describe('## Request failures', () => {
 
     it('routeTemplate is null when no route matched', () => {
       expect(routeTemplate({ originalUrl: '/x' })).to.equal(null);
+    });
+  });
+
+  describe('# errors after the response', () => {
+    let captured;
+    beforeEach(() => { captured = captureFailures(); });
+    afterEach(() => captured.restore());
+
+    it('log the route and the error, but no request id from request headers', () => {
+      const req = {
+        method: 'PUT',
+        baseUrl: '/v1/areas',
+        route: { path: '/' },
+        headers: { 'lambda-web-request-id': 'REQ1', 'x-request-id': 'REQ2' }
+      };
+      logLateError(req, Object.assign(new Error('write failed'), { name: 'ThrottlingException', code: 'ThrottlingException' }));
+      expect(captured.errors).to.deep.equal([{
+        msg: 'errorAfterResponse',
+        method: 'PUT',
+        path: '/v1/areas/',
+        name: 'ThrottlingException',
+        message: 'write failed',
+        code: 'ThrottlingException'
+      }]);
     });
   });
 
