@@ -8,6 +8,7 @@ import { S3Client } from '@aws-sdk/client-s3';
 import { log5xxResponses, routeTemplate } from '../../../config/http-5xx-log.js';
 import { logLateError } from '../../helpers/pass-error.js';
 import { areaCache } from '../../models/dynamo/area.dynamo.js';
+import { clearMetadataCaches } from '../../models/dynamo/metadata.dynamo.js';
 
 /**
  * How the app answers when a request fails: one `http5xx` log line per 5xx
@@ -195,6 +196,37 @@ describe('## Request failures', () => {
       await request(app).get(`/v1/metadata/${id}`).expect(404);
       expect(calls).to.equal(0);
       expect(captured.errors).to.have.length(0);
+    });
+
+    it('the init list: a dictionary DynamoDB leaves unprocessed is a 500 that no cache keeps', async function () {
+      this.timeout(10000);
+      const INIT = '/v1/metadata?type=g&f=provinces,ruler,culture,religion,capital,province,religionGeneral';
+      // Every dictionary but capital exists; `throttled` stays unprocessed.
+      const dictionaries = throttled => fakeDocClient((name, input) => {
+        if (name !== 'BatchGetCommand') throw new Error(`unexpected ${name}`);
+        const keys = input.RequestItems['chronas-metadata'].Keys.map(k => k._id);
+        const held = keys.filter(id => id === throttled);
+        return {
+          Responses: { 'chronas-metadata': keys.filter(id => id !== 'capital' && !held.includes(id)).map(id => ({ _id: id, type: 'g', data: { [`${id}_key`]: [id] } })) },
+          UnprocessedKeys: held.length ? { 'chronas-metadata': { Keys: held.map(id => ({ _id: id })) } } : {}
+        };
+      });
+      clearMetadataCaches();
+      try {
+        globalThis.__TEST_DYNAMO_DOC_CLIENT = dictionaries('ruler');
+        const failed = await request(app).get(INIT).set('Origin', 'https://chronas.org').expect(500);
+        expect(failed.headers['cache-control']).to.equal('no-store');
+        // The stack is in the body only in development and tests.
+        expect(failed.body.message).to.equal('Internal Server Error');
+        expect(lines(captured, 'http5xx')).to.have.length(1);
+
+        globalThis.__TEST_DYNAMO_DOC_CLIENT = dictionaries(null);
+        const ok = await request(app).get(INIT).set('Origin', 'https://chronas.org').expect(200);
+        expect(ok.body).to.have.keys(['provinces', 'ruler', 'culture', 'religion', 'province', 'religionGeneral']);
+        expect(ok.headers['cache-control']).to.match(/^public, /);
+      } finally {
+        clearMetadataCaches();
+      }
     });
 
     it('getLinked: a failing marker read answers 500 without an unhandled rejection', async () => {

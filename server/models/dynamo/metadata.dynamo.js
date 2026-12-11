@@ -51,9 +51,10 @@ export const initCache = new BoundedCache({
 const CACHEABLE_F_ID = /^(provinces|ruler|culture|religion|capital|province|religionGeneral)(_[a-z]{2,3})?$/;
 // Of the seven base dictionaries one may not exist (production has no
 // `capital`, which chronas.org asks for). That is remembered too, so the
-// init request needs no read while its entries live. Only these seven names
-// can be remembered as missing: no request can add an entry for any other id
-// that doesn't exist.
+// init request needs no read while its entries live, but only after a
+// BatchGet that read every key (a throttled one fails instead). Only these
+// seven names can be remembered as missing: no request can add an entry for
+// any other id that doesn't exist.
 const BASE_INIT_ID = /^(provinces|ruler|culture|religion|capital|province|religionGeneral)$/;
 const MISSING = Object.freeze({ missing: true });
 
@@ -81,16 +82,18 @@ const MAX_PAGE_ITEMS = 1000;
 const MAX_CONCURRENT_LOADS = 2;
 
 // The index of the whole table: { rows, dataAt, expiresAt }, rows sorted
-// like the lists (compareListOrder). A clear bumps the generation, so an
-// index or init dictionary whose read started before a write is not kept.
+// like the lists (compareListOrder). A clear bumps the generation, so
+// nothing whose read started before a write is kept: no index, no init
+// dictionary, no list result.
 let tableIndex = null;
+let indexReleaseTimer = null;
 let cacheGeneration = 0;
 
 /** Drop everything this process cached of the table (after a write). */
 export function clearMetadataCaches() {
   metadataCache.clear();
   initCache.clear();
-  tableIndex = null;
+  dropIndex();
   cacheGeneration += 1;
 }
 
@@ -231,16 +234,31 @@ export default class MetadataDynamo extends DynamoDocument {
   }
 }
 
-async function batchGetByIds(ids) {
+/**
+ * The items of `ids` that exist, in any order, 100 per BatchGet. With
+ * `complete`, keys that DynamoDB still leaves unprocessed after the retries
+ * (throttling) fail the read, so the request answers 5xx, which neither the
+ * caches here nor the edge keep, instead of a result that silently lacks
+ * items. find() by ids (linked items) keeps the partial result.
+ */
+async function batchGetByIds(ids, { complete = false } = {}) {
   const all = [];
   for (let i = 0; i < ids.length; i += 100) {
     const chunk = ids.slice(i, i + 100);
-    const { Responses } = await batchGetWithRetry({
+    const { Responses, UnprocessedKeys } = await batchGetWithRetry({
       RequestItems: { [TABLE]: { Keys: chunk.map(_id => ({ _id: String(_id) })) } }
     });
+    if (complete && UnprocessedKeys) throw incompleteRead(UnprocessedKeys);
     if (Responses?.[TABLE]) all.push(...Responses[TABLE]);
   }
   return all;
+}
+
+function incompleteRead(unprocessed) {
+  const keys = unprocessed[TABLE]?.Keys?.length ?? 0;
+  const error = new Error(`BatchGetItem left ${keys} keys of ${TABLE} unprocessed`);
+  error.name = 'IncompleteBatchGetError';
+  return error;
 }
 
 /**
@@ -278,7 +296,9 @@ async function fListBranch(fList, type, subtype, locale) {
 
 async function loadInitEntries(ids, generation) {
   const loaded = new Map();
-  const items = await batchGetByIds(ids);
+  // Complete or failed: a key left unprocessed must not pass for an id that
+  // doesn't exist.
+  const items = await batchGetByIds(ids, { complete: true });
   const keep = generation === cacheGeneration;
   for (const item of items) {
     const decoded = decodeFromRead(item);
@@ -307,6 +327,9 @@ async function queryBranch(options) {
     : [];
   const yearLo = year ? year - delta : null;
   const yearHi = year ? year + delta : null;
+  // A load shares its result with the requests of the same generation only,
+  // and is cached only if no write came while it ran.
+  const generation = cacheGeneration;
 
   // GSI selection is conservative: items missing a GSI key attribute do not
   // appear in that GSI (e.g. an item without `subtype` is invisible to
@@ -318,14 +341,14 @@ async function queryBranch(options) {
   if ((subtypes.length > 0 && year) || (type && subtypes.length > 0)) {
     const cached = metadataCache.get(cacheKey);
     if (cached) return cached;
-    return once(cacheKey, async () => {
+    return once(`${generation}:${cacheKey}`, async () => {
       const rawItems = (subtypes.length > 0 && year)
         ? await querySubtypeYearGSI(subtypes, yearLo, yearHi, { type, wiki })
         : await queryTypeSubtypeGSI(type, subtypes, { yearLo: null, yearHi: null, wiki });
       const items = filterAndSort(rawItems.map(i => decodeFromRead(i)), { search, mustGeo });
       const paged = items.slice(+start, (+start) + (+end));
       const result = search ? paged.map(item => item._id) : paged;
-      metadataCache.set(cacheKey, result);
+      if (generation === cacheGeneration) metadataCache.set(cacheKey, result);
       return result;
     });
   }
@@ -340,7 +363,7 @@ async function queryBranch(options) {
   if (search) return paged.map(item => item._id);
 
   const ids = paged.slice(0, MAX_PAGE_ITEMS).map(item => item._id);
-  return once(cacheKey, () => withLoadSlot(() => loadPage(ids, toPlainJson)));
+  return once(`${generation}:${cacheKey}`, () => withLoadSlot(() => loadPage(ids, toPlainJson)));
 }
 
 /**
@@ -443,22 +466,53 @@ async function metadataIndex() {
 }
 
 function liveIndex() {
-  return tableIndex && tableIndex.expiresAt > Date.now() ? tableIndex : null;
+  if (tableIndex && tableIndex.expiresAt <= Date.now()) dropIndex();
+  return tableIndex;
 }
 
 function buildIndex() {
-  const generation = cacheGeneration;
-  return once(`index:${generation}`, () => withLoadSlot(async () => {
-    // Built by another request while this one waited for a slot.
+  return once(`index:${cacheGeneration}`, () => withLoadSlot(async () => {
+    // Built by another request while this one waited for a slot. A kept
+    // index was always read after the last write (a write drops it).
     const built = liveIndex();
-    if (built && generation === cacheGeneration) return built;
+    if (built) return built;
+    const generation = cacheGeneration;
     const dataAt = dataReadAt();
     const rows = await scanIndexRows();
     rows.sort(compareListOrder);
     const index = { rows, dataAt, expiresAt: Date.now() + CACHE_TTL_MS };
-    if (generation === cacheGeneration) tableIndex = index;
+    // Not kept if a write came during the Scan; the requests waiting for
+    // this build still get it, as they started before that write.
+    if (generation === cacheGeneration) keepIndex(index);
     return index;
   }));
+}
+
+// Keeps the index until it expires. A timer drops it then, also when no
+// later list asks for it: an environment can live for hours after one
+// table-wide list, with its memory billed for all of that time.
+function keepIndex(index) {
+  dropIndex();
+  tableIndex = index;
+  scheduleIndexRelease();
+}
+
+function scheduleIndexRelease() {
+  indexReleaseTimer = setTimeout(releaseExpiredIndex, Math.max(0, tableIndex.expiresAt - Date.now()));
+  indexReleaseTimer.unref?.();
+}
+
+function releaseExpiredIndex() {
+  indexReleaseTimer = null;
+  if (!tableIndex) return;
+  if (tableIndex.expiresAt <= Date.now()) tableIndex = null;
+  else scheduleIndexRelease();
+}
+
+function dropIndex() {
+  tableIndex = null;
+  clearTimeout(indexReleaseTimer);
+  indexReleaseTimer = null;
 }
 
 // INDEX_FIELDS of every item, one Scan page after the other, as objects of
@@ -500,12 +554,13 @@ async function scanIndexRows() {
 }
 
 // Full items for `ids`, in that order, read 100 per BatchGet and mapped as
-// each batch arrives, so the large SDK objects of one batch at most are alive.
+// each batch arrives, so the large SDK objects of one batch at most are
+// alive. A batch that stays incomplete fails the page (batchGetByIds).
 async function loadPage(ids, mapItem) {
   const page = [];
   for (let i = 0; i < ids.length; i += 100) {
     const chunk = ids.slice(i, i + 100);
-    const found = new Map((await batchGetByIds(chunk)).map(item => [String(item._id), item]));
+    const found = new Map((await batchGetByIds(chunk, { complete: true })).map(item => [String(item._id), item]));
     for (const id of chunk) {
       const item = found.get(String(id));
       if (item) page.push(mapItem(decodeFromRead(item)));
@@ -667,10 +722,11 @@ async function defaultBranch(start, end) {
   const cached = metadataCache.get(cacheKey);
   if (cached) return cached;
 
+  const generation = cacheGeneration;
   const index = await metadataIndex();
   const skip = Number.isSafeInteger(+start) && +start > 0 ? +start : 0;
   const limit = Number.isSafeInteger(+end) && +end > 0 ? +end : DEFAULT_PAGE_SIZE;
-  return once(cacheKey, () => withLoadSlot(async () => {
+  return once(`${generation}:${cacheKey}`, () => withLoadSlot(async () => {
     const ids = index.rows.slice(skip, skip + Math.min(limit, MAX_PAGE_ITEMS)).map(row => row._id);
     const result = await loadPage(ids, (decoded) => {
       // A few items have no `data` at all.
@@ -678,8 +734,9 @@ async function defaultBranch(start, end) {
       decoded.data = dataString + ((dataString.length === 200) ? '...' : '');
       return decoded;
     });
-    // Built from the index: never kept longer than it.
-    metadataCache.set(cacheKey, result, { expiresAt: index.expiresAt });
+    // Built from the index: never kept longer than it, and not at all if a
+    // write came after this request began.
+    if (generation === cacheGeneration) metadataCache.set(cacheKey, result, { expiresAt: index.expiresAt });
     return result;
   }));
 }

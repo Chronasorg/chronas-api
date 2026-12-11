@@ -32,26 +32,49 @@ after(async () => {
 });
 
 // Wrapped per test, as other test files replace the shared doc client.
-function instrument({ delayMs = 0 } = {}) {
+// `holdIds`: BatchGet answers leave these keys unprocessed, as DynamoDB does
+// under throttling (batchGetWithRetry asks again, and gets the same answer).
+// `gates`: { id: promise }, the first BatchGet with that key waits for it.
+function instrument({ delayMs = 0, holdIds = [], gates = {} } = {}) {
   const docClient = globalThis.__TEST_DYNAMO_DOC_CLIENT;
   ops.counts = {};
   ops.scanInputs = [];
   ops.batchKeys = [];
   ops.delayMs = delayMs;
+  ops.holdIds = holdIds;
+  ops.gates = { ...gates };
   if (docClient.__indexWrapped) return;
   const realSend = docClient.send.bind(docClient);
   docClient.send = async (command, ...rest) => {
     const name = command?.constructor?.name || 'Unknown';
     ops.counts[name] = (ops.counts[name] || 0) + 1;
     if (name === 'ScanCommand') ops.scanInputs.push(command.input);
-    if (name === 'BatchGetCommand') ops.batchKeys.push(command.input.RequestItems[TABLE].Keys.map(k => k._id));
-    if (ops.delayMs && (name === 'ScanCommand' || name === 'BatchGetCommand')) {
+    if (name === 'BatchGetCommand') {
+      const keys = command.input.RequestItems[TABLE].Keys.map(k => k._id);
+      ops.batchKeys.push(keys);
+      for (const key of keys) {
+        const gate = ops.gates[key];
+        delete ops.gates[key];
+        if (gate) await gate;
+      }
+    }
+    if (ops.delayMs && ['ScanCommand', 'BatchGetCommand', 'QueryCommand'].includes(name)) {
       await new Promise(resolve => setTimeout(resolve, ops.delayMs));
     }
-    return realSend(command, ...rest);
+    const out = await realSend(command, ...rest);
+    if (name !== 'BatchGetCommand' || !ops.holdIds.length) return out;
+    const held = command.input.RequestItems[TABLE].Keys.filter(k => ops.holdIds.includes(k._id));
+    if (!held.length) return out;
+    return {
+      ...out,
+      Responses: { [TABLE]: (out.Responses?.[TABLE] || []).filter(item => !ops.holdIds.includes(item._id)) },
+      UnprocessedKeys: { [TABLE]: { Keys: held } }
+    };
   };
   docClient.__indexWrapped = true;
 }
+
+const settle = (ms = 20) => new Promise(resolve => setTimeout(resolve, ms));
 
 // Runs `fn` as the handler of one request (the data-age record of edge-cache.js).
 const inRequest = fn => new Promise((resolve, reject) => {
@@ -266,8 +289,13 @@ describe('MetadataDynamo table index (scan-backed lists)', () => {
     instrument();
   });
 
+  // Run after every test, also one that failed or timed out, so that no
+  // load stays blocked (holding a load slot) and no fake client stays.
+  let cleanups = [];
   afterEach(() => {
-    ops.delayMs = 0;
+    for (const cleanup of cleanups.reverse()) cleanup();
+    cleanups = [];
+    instrument();
   });
 
   it('returns what the previous Scan-backed implementation returned, for every filter and page', async function () {
@@ -420,10 +448,128 @@ describe('MetadataDynamo table index (scan-backed lists)', () => {
     expect(mod.currentMetadataIndex()).to.not.equal(null);
   });
 
+  it('a build that waited for a load slot while a write happened reads the table once, after the write', async () => {
+    const [topI] = await MetadataDynamo.list({ type: 'i', end: 1 });
+    const [topE] = await MetadataDynamo.list({ type: 'e', end: 1 });
+    const open = {};
+    const gate = id => new Promise((resolve) => { open[id] = resolve; });
+    instrument({ gates: { [topI._id]: gate(topI._id), [topE._id]: gate(topE._id) } });
+    cleanups.push(() => Object.values(open).forEach(release => release()));
+    // Both load slots busy until their gates open.
+    const pages = [MetadataDynamo.list({ type: 'i', end: 1 }), MetadataDynamo.list({ type: 'e', end: 1 })];
+    await settle();
+    mod.clearMetadataCaches();
+    const first = MetadataDynamo.list({ search: 'rom', end: 3 }); // waits for a slot
+    await settle();
+    await new MetadataDynamo({ _id: 'i_rome_written', type: 'i', score: 1e6, name: 'Written', data: {} }).save();
+    const second = MetadataDynamo.list({ search: 'rom', end: 3 }); // waits too, under the newer generation
+    await settle();
+    expect(ops.counts.ScanCommand || 0).to.equal(0);
+
+    // One slot frees: the first builds the index, then hands the slot to the second.
+    open[topI._id]();
+    const [a, b] = await Promise.all([first, second]);
+    expect(ops.counts.ScanCommand, 'one build, kept, and used by the second request').to.equal(1);
+    expect(a[0]).to.equal('i_rome_written');
+    expect(b).to.deep.equal(a);
+    expect(mod.currentMetadataIndex().rows[0]._id).to.equal('i_rome_written');
+    open[topE._id]();
+    await Promise.all(pages);
+  });
+
+  it('drops the index when it expires, also when no later list asks for it', async () => {
+    const realSetTimeout = globalThis.setTimeout;
+    const releases = [];
+    cleanups.push(() => { globalThis.setTimeout = realSetTimeout; });
+    globalThis.setTimeout = (fn, ms, ...args) => {
+      const timer = realSetTimeout(fn, ms, ...args);
+      if (ms > 30 * MINUTE) releases.push({ fn, ms, timer });
+      return timer;
+    };
+    try {
+      await MetadataDynamo.list({ type: 'i', end: 1 });
+    } finally {
+      globalThis.setTimeout = realSetTimeout;
+    }
+    const index = mod.currentMetadataIndex();
+    expect(releases).to.have.length(1);
+    expect(releases[0].ms).to.be.within(59 * MINUTE, 60 * MINUTE);
+    expect(releases[0].timer.hasRef(), 'keeps no process alive').to.equal(false);
+
+    // Early (the clock moved less than the timer): kept, and checked again later.
+    releases[0].fn();
+    expect(mod.currentMetadataIndex()).to.equal(index);
+    // At its expiry.
+    index.expiresAt = Date.now() - 1;
+    releases[0].fn();
+    expect(mod.currentMetadataIndex()).to.equal(null);
+  });
+
+  it('a plain-list page read during a write is not cached, and a request after the write reads its own', async () => {
+    const [top, next] = await MetadataDynamo.list({ start: 0, end: 2 });
+    mod.metadataCache.clear();
+    let open;
+    instrument({ gates: { [top._id]: new Promise((resolve) => { open = resolve; }) } });
+    cleanups.push(() => open());
+    const before = MetadataDynamo.list({ start: 0, end: 2 }); // its BatchGet waits at the gate
+    await settle();
+    await new MetadataDynamo({ _id: 'zz_written', type: 'zz', score: 1e7, data: { x: 1 } }).save();
+    const after = MetadataDynamo.list({ start: 0, end: 2 });
+    const done = await Promise.race([after.then(() => 'after'), before.then(() => 'before'), settle(2000).then(() => 'neither')]);
+    expect(done, 'the request after the write did not wait for the read from before it').to.equal('after');
+    expect((await after).map(item => item._id)).to.deep.equal(['zz_written', top._id]);
+
+    open();
+    expect((await before).map(item => item._id)).to.deep.equal([top._id, next._id]);
+    expect(mod.metadataCache.get('default:0:2')).to.deep.equal(await after);
+    expect(ops.counts.BatchGetCommand).to.equal(2);
+  });
+
+  it('a GSI result read during a write is not cached', async () => {
+    instrument({ delayMs: 50 });
+    const pending = MetadataDynamo.list({ type: 'e', subtype: 'ew', end: 5 });
+    await settle(15);
+    mod.clearMetadataCaches();
+    expect(await pending).to.have.length(5);
+    expect(mod.metadataCache.size).to.equal(0);
+
+    instrument();
+    expect(await MetadataDynamo.list({ type: 'e', subtype: 'ew', end: 5 })).to.deep.equal(await pending);
+    expect(mod.metadataCache.size).to.equal(1);
+  });
+
+  it('a page whose BatchGet stays incomplete fails instead of answering without the item', async function () {
+    this.timeout(10000);
+    const [top] = await MetadataDynamo.list({ type: 'i', end: 1 });
+    const [plainTop] = await MetadataDynamo.list({ start: 0, end: 1 });
+    mod.metadataCache.clear();
+    instrument({ holdIds: [top._id, plainTop._id] });
+    for (const query of [{ type: 'i', end: 3 }, { start: 0, end: 3 }]) {
+      let failure = null;
+      try {
+        await MetadataDynamo.list(query);
+      } catch (error) {
+        failure = error;
+      }
+      expect(failure, JSON.stringify(query)).to.include({ name: 'IncompleteBatchGetError' });
+    }
+    expect(mod.metadataCache.size).to.equal(0);
+    expect(ops.counts.BatchGetCommand, 'each page asked 4 times').to.equal(8);
+
+    instrument();
+    expect((await MetadataDynamo.list({ type: 'i', end: 3 }))[0]).to.deep.equal(top);
+    expect((await MetadataDynamo.list({ start: 0, end: 3 }))[0]._id).to.equal(plainTop._id);
+  });
+
   it('stops reading at 100,000 items and logs that it did', async function () {
     this.timeout(20000);
     const saved = globalThis.__TEST_DYNAMO_DOC_CLIENT;
     const realWarn = console.warn;
+    cleanups.push(() => {
+      console.warn = realWarn;
+      globalThis.__TEST_DYNAMO_DOC_CLIENT = saved;
+      mod.clearMetadataCaches();
+    });
     const warnings = [];
     let scans = 0;
     globalThis.__TEST_DYNAMO_DOC_CLIENT = {
@@ -437,17 +583,11 @@ describe('MetadataDynamo table index (scan-backed lists)', () => {
       }
     };
     console.warn = (line) => warnings.push(line);
-    try {
-      mod.clearMetadataCaches();
-      expect(await MetadataDynamo.list({ search: 'x', end: 3 })).to.deep.equal(['x0', 'x1', 'x10']);
-      expect(scans).to.equal(20);
-      expect(mod.currentMetadataIndex().rows).to.have.length(100000);
-      expect(warnings).to.deep.equal([{ msg: 'metadataIndexCapped', items: 100000, cap: 100000 }]);
-    } finally {
-      console.warn = realWarn;
-      globalThis.__TEST_DYNAMO_DOC_CLIENT = saved;
-      mod.clearMetadataCaches();
-    }
+    mod.clearMetadataCaches();
+    expect(await MetadataDynamo.list({ search: 'x', end: 3 })).to.deep.equal(['x0', 'x1', 'x10']);
+    expect(scans).to.equal(20);
+    expect(mod.currentMetadataIndex().rows).to.have.length(100000);
+    expect(warnings).to.deep.equal([{ msg: 'metadataIndexCapped', items: 100000, cap: 100000 }]);
   });
 });
 
@@ -472,6 +612,13 @@ describe('MetadataDynamo init dictionaries (f lists)', () => {
       { _id: 'e_Some_Event', type: 'e', data: { title: 'Some event' } }
     ]);
     mod.clearMetadataCaches();
+    instrument();
+  });
+
+  let cleanups = [];
+  afterEach(() => {
+    for (const cleanup of cleanups.reverse()) cleanup();
+    cleanups = [];
     instrument();
   });
 
@@ -550,5 +697,49 @@ describe('MetadataDynamo init dictionaries (f lists)', () => {
     mod.clearMetadataCaches();
     expect(await pending).to.have.keys(['ruler', 'religion']);
     expect(mod.initCache.size).to.equal(0);
+  });
+
+  it('a dictionary that a BatchGet leaves unprocessed fails the request: never answered without it, nor remembered as missing', async function () {
+    this.timeout(10000);
+    instrument({ holdIds: ['ruler'] });
+    let failure = null;
+    try {
+      await MetadataDynamo.list({ fList: INIT, type: 'g' });
+    } catch (error) {
+      failure = error;
+    }
+    expect(failure).to.include({ name: 'IncompleteBatchGetError' });
+    // The first BatchGet, then three more for the key left unprocessed.
+    expect(ops.batchKeys.slice(1)).to.deep.equal([['ruler'], ['ruler'], ['ruler']]);
+    expect(mod.initCache.size, 'nothing of the failed read, not even capital as missing').to.equal(0);
+
+    // Once DynamoDB answers again, the next request reads every dictionary.
+    instrument();
+    const init = await MetadataDynamo.list({ fList: INIT, type: 'g' });
+    expect(init).to.have.keys(['provinces', 'ruler', 'culture', 'religion', 'province', 'religionGeneral']);
+    expect(init).to.deep.equal(await previousInit(INIT));
+    expect(mod.initCache.entries.get('ruler').value.data).to.deep.equal(init.ruler);
+    expect(mod.initCache.entries.get('capital').value).to.deep.equal({ missing: true });
+  });
+
+  it('a key left unprocessed once is read by the retry, and the result is complete', async () => {
+    const expected = await previousInit(INIT);
+    instrument();
+    let held = false;
+    const realSend = globalThis.__TEST_DYNAMO_DOC_CLIENT.send;
+    cleanups.push(() => { globalThis.__TEST_DYNAMO_DOC_CLIENT.send = realSend; });
+    globalThis.__TEST_DYNAMO_DOC_CLIENT.send = async (command, ...rest) => {
+      const out = await realSend(command, ...rest);
+      if (held || command?.constructor?.name !== 'BatchGetCommand') return out;
+      held = true;
+      return {
+        ...out,
+        Responses: { [TABLE]: out.Responses[TABLE].filter(item => item._id !== 'ruler') },
+        UnprocessedKeys: { [TABLE]: { Keys: [{ _id: 'ruler' }] } }
+      };
+    };
+    expect(await MetadataDynamo.list({ fList: INIT, type: 'g' })).to.deep.equal(expected);
+    expect(ops.batchKeys).to.deep.equal([INIT.split(','), ['ruler']]);
+    expect(mod.initCache.entries.get('ruler').value.data).to.deep.equal(expected.ruler);
   });
 });

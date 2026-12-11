@@ -90,5 +90,49 @@ describe('Bug fix regressions', () => {
       const { batchGetWithRetry } = await import('../../models/dynamo/dynamo-client.js');
       expect(typeof batchGetWithRetry).to.equal('function');
     });
+
+    // A fake client that leaves `held` unprocessed in the first `times` answers.
+    function holding(held, times) {
+      const requests = [];
+      return {
+        requests,
+        send: async (command) => {
+          const keys = command.input.RequestItems.t.Keys.map(k => k.id);
+          requests.push(keys);
+          const hold = requests.length <= times ? keys.filter(k => k === held) : [];
+          return {
+            Responses: { t: keys.filter(k => !hold.includes(k)).map(id => ({ id })) },
+            UnprocessedKeys: hold.length ? { t: { Keys: hold.map(id => ({ id })) } } : {}
+          };
+        }
+      };
+    }
+
+    async function withClient(client, fn) {
+      const saved = globalThis.__TEST_DYNAMO_DOC_CLIENT;
+      globalThis.__TEST_DYNAMO_DOC_CLIENT = client;
+      try {
+        return await fn();
+      } finally {
+        globalThis.__TEST_DYNAMO_DOC_CLIENT = saved;
+      }
+    }
+
+    it('reads keys left unprocessed again and reports none once all are read', async () => {
+      const { batchGetWithRetry } = await import('../../models/dynamo/dynamo-client.js');
+      const client = holding('b', 2);
+      const out = await withClient(client, () => batchGetWithRetry({ RequestItems: { t: { Keys: [{ id: 'a' }, { id: 'b' }] } } }));
+      expect(out).to.deep.equal({ Responses: { t: [{ id: 'a' }, { id: 'b' }] } });
+      expect(client.requests).to.deep.equal([['a', 'b'], ['b'], ['b']]);
+    });
+
+    it('returns the keys still unprocessed after the last retry', async function () {
+      this.timeout(5000);
+      const { batchGetWithRetry } = await import('../../models/dynamo/dynamo-client.js');
+      const client = holding('b', Infinity);
+      const out = await withClient(client, () => batchGetWithRetry({ RequestItems: { t: { Keys: [{ id: 'a' }, { id: 'b' }] } } }));
+      expect(out).to.deep.equal({ Responses: { t: [{ id: 'a' }] }, UnprocessedKeys: { t: { Keys: [{ id: 'b' }] } } });
+      expect(client.requests).to.have.length(4);
+    });
   });
 });
