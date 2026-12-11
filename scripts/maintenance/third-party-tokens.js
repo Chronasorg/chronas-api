@@ -1,44 +1,47 @@
 #!/usr/bin/env node
 
 /**
- * Credentials of other services in public metadata.
+ * Media metadata cleanup: image-proxy posters, and media items whose ids
+ * carry third-party query parameters.
  *
- * GET /v1/metadata serves type i (media) items to anyone. Two groups of them
- * carry a credential of another service:
+ *  - 12 video items (type i, subtype v) whose data.poster is an Embedly
+ *    image-proxy URL (i.embed.ly) around a YouTube thumbnail. The poster
+ *    becomes that thumbnail, served by YouTube directly:
+ *    https://i.ytimg.com/vi/<videoId>/hqdefault.jpg. The video is the one of
+ *    the proxied thumbnail (the proxy URL's url parameter on i.ytimg.com or
+ *    i<n>.ytimg.com, path /vi/<videoId>/), so a playlist keeps its cover;
+ *    otherwise the one the item's _id names (watch?v=, an attribution_link to
+ *    watch?v=, youtu.be). With neither, the poster is removed.
+ *  - 14 unused media items (type i) whose _id is a Facebook CDN image URL
+ *    with oh/oe parameters or a VigLink redirect. They are deleted, each only
+ *    while chronas-links has no "1:<id>" and no other metadata item contains
+ *    the id.
  *
- *  - 12 video items (type i, subtype v) whose data.poster goes through
- *    Embedly's image proxy (i.embed.ly) with an Embedly API key. The poster
- *    becomes YouTube's own thumbnail, https://i.ytimg.com/vi/<videoId>/hqdefault.jpg,
- *    when the item's _id names one video (watch?v=, an attribution_link to
- *    watch?v=, youtu.be). A playlist names no video, so its poster is removed.
- *  - 14 media items (type i) whose _id is the credential itself: a Facebook
- *    CDN image URL with its signature (oh, oe; expired in 2018) or a VigLink
- *    redirect with an affiliate key. They are deleted, each only while
- *    chronas-links has no "1:<id>" and no other metadata item contains the id.
+ * The chronas.org frontend never reads data.poster and never lists type i
+ * items.
  *
- * The chronas.org frontend never reads data.poster.
- *
- * The reviewed sets are fixed below: the 12 video ids (they contain no key),
- * and the SHA-256 of the 14 ids (they do). One Scan of chronas-metadata (about
- * 1,800 read units) finds every item that matches either rule and every item
- * that mentions a Facebook CDN or VigLink host. A match outside the reviewed
- * sets, a link or a reference refuses the run before anything is written. The
- * items to change are read with GetItem (strongly consistent) for the backup,
- * and again right before each write, which stops if an item changed.
+ * The reviewed sets are fixed below: the 12 video ids, and the SHA-256 of
+ * the 14 ids to delete. One Scan of chronas-metadata (about 1,800 read units)
+ * finds every item that matches either rule and every item that mentions a
+ * Facebook CDN or VigLink host. A match outside the reviewed sets, a link or
+ * a reference refuses the run before anything is written. The items to
+ * change are read with GetItem (strongly consistent) for the backup, and
+ * again right before each write, which stops if an item changed.
  *
  * Writes go through MetadataDynamo (save, deleteOne), as the API's do: they
- * clear the model's cache and mark /v1/metadata* for invalidation. They create
- * no revisions, which would store the old values again. A script exits before
- * the API's invalidation timer, so the script invalidates /v1/metadata* itself
- * afterwards (scripts/data-validation/edge-invalidation-cli.js).
+ * clear the model's cache and mark /v1/metadata* for invalidation. They
+ * create no revisions, which would keep a second copy of the old values. A
+ * script exits before the API's invalidation timer, so the script
+ * invalidates /v1/metadata* itself afterwards
+ * (scripts/data-validation/edge-invalidation-cli.js).
  *
  *   AWS_PROFILE=chronas-prod node scripts/maintenance/third-party-tokens.js
- *        # dry run: the planned change per item, keys cut after 4 characters
+ *        # dry run: the planned change per item, query values masked after 4 characters
  *   AWS_PROFILE=chronas-prod node scripts/maintenance/third-party-tokens.js --apply
  *        # backs up the items to infra/backups/<timestamp>-third-party-tokens.json
- *        # (mode 0600, gitignored: it holds the keys), writes, invalidates
+ *        # (mode 0600, gitignored: it holds the original values), writes, invalidates
  *   AWS_PROFILE=chronas-prod node scripts/maintenance/third-party-tokens.js --restore <backup> [--apply]
- *        # puts the backed-up items back, which publishes the keys again
+ *        # puts the backed-up items back as they were
  *
  * EDGE_BACKUP_DIR replaces infra/backups; inside a git work tree it must be
  * gitignored. --distribution-id <id> as in the other scripts.
@@ -60,7 +63,7 @@ import { distributionIdFrom, invalidateAfterDirectWrites } from '../data-validat
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..');
 export const BACKUP_KIND = 'third-party-tokens';
 
-/** The video items whose poster carries an Embedly API key. Their ids contain none. */
+/** The video items whose poster is an Embedly image-proxy URL. */
 export const POSTER_IDS = [
   'http://m.youtube.com/watch?v=lFmVhJBzqkw&desktop_uri=%2Fwatch%3Fv%3DlFmVhJBzqkw',
   'http://www.youtube.com/attribution_link?a=jmy_YKy9zJA&u=%2Fwatch%3Fv%3D2Dm0sdVQGiE%26feature%3Dshare',
@@ -77,10 +80,10 @@ export const POSTER_IDS = [
 ];
 
 /**
- * SHA-256 (hex, of the UTF-8 _id) of the items whose _id carries a signature
- * or an affiliate key: the ids themselves are not committed.
+ * SHA-256 (hex, of the UTF-8 _id) of the media items to delete: Facebook CDN
+ * URLs with oh/oe parameters and a VigLink redirect.
  */
-export const TOKEN_ID_SHA256 = [
+export const DELETE_ID_SHA256 = [
   '0227fcc259f1d1708d3bfb5f93192d2c665956d019f4f3bf74cd2f32990b2875', // redirect.viglink.com
   'aeabd168751c28e5c6e0b649362c74c05df5bb8ad12e2e9f7cc9487a4bf32277', // the others: scontent-cai1-1.xx.fbcdn.net
   '74bf4b87b6ec19846d496cbab923c3bd117db9900cf922e0c4c07c6200d839fb',
@@ -97,9 +100,10 @@ export const TOKEN_ID_SHA256 = [
   'e1124c4ad7b28a0b050e5dfe763ec9a092acdc414c28517712d173acd393e24a'
 ];
 
-// Hosts any item that mentions a token id mentions too, also URL-encoded.
+// Hosts any item that mentions an id to delete mentions too, also URL-encoded.
 const REFERENCE_HOSTS = ['fbcdn.net', 'viglink.com'];
-const SECRET_PARAMS = new Set(['key', 'api_key', 'apikey', 'token', 'access_token', 'sig', 'signature', 'oh', 'oe', 'libid', 'secret']);
+// Query parameters whose values the output shows only in part.
+const MASKED_PARAMS = new Set(['key', 'api_key', 'apikey', 'token', 'access_token', 'sig', 'signature', 'oh', 'oe', 'libid', 'secret']);
 
 export const sha256 = value => createHash('sha256').update(String(value), 'utf8').digest('hex');
 
@@ -111,10 +115,10 @@ const hostOf = (value) => {
   }
 };
 
-/** A URL with every credential-like query value cut after 4 characters. */
+/** A URL with the values of MASKED_PARAMS cut after 4 characters. */
 export function mask(value) {
   return String(value).replace(/([?&](?:amp;)?)([^=&#]+)=([^&#]*)/g, (all, separator, name, v) => (
-    SECRET_PARAMS.has(name.toLowerCase()) && v.length > 4 ? `${separator}${name}=${v.slice(0, 4)}…` : all));
+    MASKED_PARAMS.has(name.toLowerCase()) && v.length > 4 ? `${separator}${name}=${v.slice(0, 4)}…` : all));
 }
 
 /** Rule 1: a media item whose poster goes through Embedly's image proxy. */
@@ -122,8 +126,8 @@ export function hasEmbedlyPoster(item) {
   return item?.type === 'i' && typeof item.data?.poster === 'string' && hostOf(item.data.poster) === 'i.embed.ly';
 }
 
-/** Rule 2: a media item whose _id is a signed Facebook CDN URL (oh, oe) or a VigLink redirect. */
-export function hasTokenId(item) {
+/** Rule 2: a media item whose _id is a Facebook CDN URL with oh/oe parameters, or a VigLink redirect. */
+export function hasCdnOrRedirectId(item) {
   if (item?.type !== 'i' || typeof item._id !== 'string') return false;
   const host = hostOf(item._id);
   if (host === 'redirect.viglink.com') return true;
@@ -163,6 +167,36 @@ export function youtubeVideoId(id) {
   return null;
 }
 
+const YTIMG_HOST = /^i\d?\.ytimg\.com$/;
+const THUMBNAIL_PATH = /^\/vi\/([A-Za-z0-9_-]{11})\//;
+
+/**
+ * The video of the YouTube thumbnail an image-proxy poster wraps: its url
+ * parameter on i.ytimg.com or i<n>.ytimg.com, path /vi/<videoId>/. Else null.
+ */
+export function proxiedVideoId(poster) {
+  let target;
+  try {
+    target = new URL(new URL(String(poster)).searchParams.get('url') ?? '');
+  } catch {
+    return null;
+  }
+  if (!['http:', 'https:'].includes(target.protocol) || !YTIMG_HOST.test(target.hostname.toLowerCase())) return null;
+  return THUMBNAIL_PATH.exec(target.pathname)?.[1] ?? null;
+}
+
+/**
+ * The video whose thumbnail replaces an item's image-proxy poster: the one of
+ * the proxied thumbnail (what readers see today), else the one the _id names.
+ * @returns {{ videoId: string|null, from: 'proxied thumbnail'|'_id'|null, named: string|null }}
+ */
+export function replacementVideo(item) {
+  const proxied = proxiedVideoId(item?.data?.poster);
+  const named = youtubeVideoId(item?._id);
+  if (proxied) return { videoId: proxied, from: 'proxied thumbnail', named };
+  return named ? { videoId: named, from: '_id', named } : { videoId: null, from: null, named };
+}
+
 export const thumbnailUrl = videoId => `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
 
 // Key order is not stable across reads, so compare with sorted keys.
@@ -190,7 +224,7 @@ async function currentItem(client, id) {
  */
 export async function scanMetadata(client = getDocClient()) {
   const posters = [];
-  const tokens = [];
+  const ids = [];
   const mentions = [];
   let scanned = 0;
   let next;
@@ -200,19 +234,23 @@ export async function scanMetadata(client = getDocClient()) {
       scanned += 1;
       const item = decodeFromRead(raw);
       if (hasEmbedlyPoster(item)) posters.push(item._id);
-      if (hasTokenId(item)) tokens.push(item._id);
+      if (hasCdnOrRedirectId(item)) ids.push(item._id);
       const json = JSON.stringify(item);
       const lower = json.toLowerCase();
       if (REFERENCE_HOSTS.some(host => lower.includes(host))) mentions.push({ _id: item._id, json });
     }
     next = out.LastEvaluatedKey;
   } while (next);
-  return { scanned, posters, tokens, mentions };
+  return { scanned, posters, ids, mentions };
 }
 
-/** Ids of the other items whose JSON contains `id`: as stored, with &amp; decoded, or URL-encoded. */
+/**
+ * Ids of the other items whose JSON contains `id`: as stored, with &amp;
+ * decoded, or either of them URL-encoded.
+ */
 export function referencesTo(id, mentions) {
-  const forms = [...new Set([id, id.replace(/&amp;/g, '&'), encodeURIComponent(id)])].map(form => JSON.stringify(form).slice(1, -1));
+  const decoded = id.replace(/&amp;/g, '&');
+  const forms = [...new Set([id, decoded, encodeURIComponent(id), encodeURIComponent(decoded)])].map(form => JSON.stringify(form).slice(1, -1));
   return mentions.filter(m => m._id !== id && forms.some(form => m.json.includes(form))).map(m => m._id);
 }
 
@@ -220,18 +258,18 @@ export function referencesTo(id, mentions) {
  * What a run would change, read and checked. Writes nothing.
  * @returns {{ scanned: number, posters: object[], deletes: object[], refusals: string[], notes: string[] }}
  */
-export async function plan({ posterIds = POSTER_IDS, tokenIdSha256 = TOKEN_ID_SHA256, client = getDocClient() } = {}) {
+export async function plan({ posterIds = POSTER_IDS, deleteIdSha256 = DELETE_ID_SHA256, client = getDocClient() } = {}) {
   const scan = await scanMetadata(client);
   const reviewedPosters = new Set(posterIds);
-  const reviewedTokens = new Set(tokenIdSha256);
+  const reviewedDeletes = new Set(deleteIdSha256);
   const refusals = [];
   const notes = [];
 
   for (const id of scan.posters) {
     if (!reviewedPosters.has(id)) refusals.push(`${mask(id)}: poster on i.embed.ly, not in POSTER_IDS`);
   }
-  for (const id of scan.tokens) {
-    if (!reviewedTokens.has(sha256(id))) refusals.push(`${mask(id)}: signed or affiliate _id, not in TOKEN_ID_SHA256 (${sha256(id)})`);
+  for (const id of scan.ids) {
+    if (!reviewedDeletes.has(sha256(id))) refusals.push(`${mask(id)}: CDN or redirect _id, not in DELETE_ID_SHA256 (${sha256(id)})`);
   }
 
   const posters = [];
@@ -242,14 +280,15 @@ export async function plan({ posterIds = POSTER_IDS, tokenIdSha256 = TOKEN_ID_SH
     } else if (!hasEmbedlyPoster(item)) {
       notes.push(`${mask(id)}: done, its poster is not on i.embed.ly`);
     } else {
-      const videoId = youtubeVideoId(id);
-      posters.push({ id, before: item, videoId, poster: videoId ? thumbnailUrl(videoId) : null });
+      const { videoId, from, named } = replacementVideo(item);
+      if (named && named !== videoId) notes.push(`${mask(id)}: the proxied thumbnail is of video ${videoId}, the _id names ${named}; the poster keeps ${videoId}`);
+      posters.push({ id, before: item, videoId, from, poster: videoId ? thumbnailUrl(videoId) : null });
     }
   }
 
   const deletes = [];
   const found = new Set();
-  for (const id of scan.tokens.filter(t => reviewedTokens.has(sha256(t)))) {
+  for (const id of scan.ids.filter(t => reviewedDeletes.has(sha256(t)))) {
     found.add(sha256(id));
     const item = await currentItem(client, id);
     if (!item) {
@@ -262,8 +301,8 @@ export async function plan({ posterIds = POSTER_IDS, tokenIdSha256 = TOKEN_ID_SH
     if (references.length) refusals.push(`${mask(id)}: referenced by ${references.map(mask).join(', ')}`);
     deletes.push({ id, before: item, linked, references });
   }
-  const gone = tokenIdSha256.filter(digest => !found.has(digest)).length;
-  if (gone) notes.push(`${gone} of the ${tokenIdSha256.length} token ids not found: deleted already`);
+  const gone = deleteIdSha256.filter(digest => !found.has(digest)).length;
+  if (gone) notes.push(`${gone} of the ${deleteIdSha256.length} ids to delete not found: deleted already`);
   return { scanned: scan.scanned, posters, deletes, refusals, notes };
 }
 
@@ -273,9 +312,9 @@ export function printPlan(p, log = console.log) {
   for (const c of p.posters) {
     log(`  ${c.videoId ? 'set   ' : 'remove'} ${mask(c.id)}`);
     log(`         poster ${mask(c.before.data.poster)}`);
-    log(`         -> ${c.poster ? `${c.poster} (video ${c.videoId})` : 'none (the _id names no video)'}`);
+    log(`         -> ${c.poster ? `${c.poster} (video ${c.videoId}, from the ${c.from})` : 'none (no YouTube thumbnail in the poster, no video in the _id)'}`);
   }
-  log(`\nSigned or affiliate ids: ${p.deletes.length} to delete`);
+  log(`\nMedia items with a CDN or redirect id: ${p.deletes.length} to delete`);
   for (const d of p.deletes) {
     log(`  delete ${mask(d.id)} (subtype ${d.before.subtype ?? '-'}; ${d.linked ? 'LINKED' : 'not linked'}; ${d.references.length ? `${d.references.length} references` : 'not referenced'})`);
   }
@@ -287,7 +326,7 @@ export function printPlan(p, log = console.log) {
 
 /**
  * Refuses anything inside a git work tree that isn't gitignored: the backup
- * holds the keys and must never be committed.
+ * holds the original values and must never be committed.
  */
 function checkIgnored(dir) {
   let inside;
@@ -300,7 +339,7 @@ function checkIgnored(dir) {
   try {
     execFileSync('git', ['-C', dir, 'check-ignore', '-q', path.join(dir, 'x')], { stdio: 'ignore' });
   } catch {
-    throw new Error(`${dir} is in a git work tree and not gitignored; the backup holds the keys`);
+    throw new Error(`${dir} is in a git work tree and not gitignored; the backup holds the original values`);
   }
 }
 
@@ -400,7 +439,7 @@ export async function main(argv = process.argv.slice(2), log = console.log) {
   if (options.restore) {
     const { written } = await restore(options.restore, { apply: options.apply, log });
     if (!options.apply) {
-      log('DRY RUN: nothing written. --apply puts these items back, keys included.');
+      log('DRY RUN: nothing written. --apply puts these items back as they were.');
       return true;
     }
     return written ? invalidateAfterDirectWrites(['metadata'], { distributionId }) : true;

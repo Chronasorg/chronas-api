@@ -12,54 +12,67 @@ import { getDocClient } from '../../models/dynamo/dynamo-client.js';
 import { metadataCache } from '../../models/dynamo/metadata.dynamo.js';
 import { useSchedulerForTests } from '../../helpers/edge-invalidation.js';
 import {
-  POSTER_IDS, TOKEN_ID_SHA256, BACKUP_KIND, apply, hasEmbedlyPoster, hasTokenId, mask, plan, printPlan, restore, sha256, youtubeVideoId
+  POSTER_IDS, DELETE_ID_SHA256, BACKUP_KIND, apply, hasEmbedlyPoster, hasCdnOrRedirectId, mask, plan, printPlan,
+  proxiedVideoId, replacementVideo, restore, sha256, youtubeVideoId
 } from '../../../scripts/maintenance/third-party-tokens.js';
 
 /**
  * scripts/maintenance/third-party-tokens.js against dynalite, with fake items
- * and fake keys: the dry run plans and writes nothing, --apply backs up and
- * writes through MetadataDynamo, and the run refuses linked, referenced and
- * unreviewed items before anything is written.
+ * and fake parameter values: the dry run plans and writes nothing, --apply
+ * backs up and writes through MetadataDynamo, and the run refuses linked,
+ * referenced and unreviewed items before anything is written.
  */
 
 const METADATA = 'chronas-metadata';
 const LINKS = 'chronas-links';
 const REVISIONS = 'chronas-revisions';
 
-const KEY_A = 'fakeembedlykey00000000000000aaaa';
-const KEY_B = 'fakeembedlykey00000000000000bbbb';
-const SIGNATURE = 'fakesignature000000000000000cccc';
-const AFFILIATE = 'fakeaffiliatekey000000000000dddd';
-const SECRETS = [KEY_A, KEY_B, SIGNATURE, AFFILIATE];
+const PROXY_VALUE_A = 'fakeproxyvalue00000000000000aaaa';
+const PROXY_VALUE_B = 'fakeproxyvalue00000000000000bbbb';
+const CDN_VALUE = 'fakecdnvalue0000000000000000cccc';
+const REDIRECT_VALUE = 'fakeredirectvalue00000000000dddd';
+const MASKED_VALUES = [PROXY_VALUE_A, PROXY_VALUE_B, CDN_VALUE, REDIRECT_VALUE];
 
-const embedly = (image, key) => `https://i.embed.ly/1/image?url=${encodeURIComponent(image)}&key=${key}`;
+const proxied = (image, value) => `https://i.embed.ly/1/image?url=${encodeURIComponent(image)}&key=${value}`;
+const thumb = videoId => `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
 const WATCH = 'https://www.youtube.com/watch?v=Abc_def-123';
 const ATTRIBUTION = 'http://www.youtube.com/attribution_link?a=xYz12345678&u=%2Fwatch%3Fv%3DQwe_rty-456%26feature%3Dshare';
 const SHORT = 'https://youtu.be/Zxc_vbn-789';
 const PLAYLIST = 'https://www.youtube.com/playlist?list=PLfake0000000000';
-const FACEBOOK = `https://scontent-xx1-1.xx.fbcdn.net/v/t1.0-9/1_2_3_n.jpg?oh=${SIGNATURE}&amp;oe=5A000001`;
-const VIGLINK = `http://redirect.viglink.com/?format=go&key=${AFFILIATE}&out=http%3A%2F%2Fexample.org%2Fa.jpg`;
-const OLD_FACEBOOK = 'http://sphotos-a.xx.fbcdn.net/hphotos-ash4/1_2_3_o.jpg'; // no signature: kept
+const PLAYLIST_NO_THUMBNAIL = 'https://www.youtube.com/playlist?list=PLfake1111111111';
+const OTHER_THUMBNAIL = 'https://www.youtube.com/watch?v=Mis_match01';
+const FACEBOOK = `https://scontent-xx1-1.xx.fbcdn.net/v/t1.0-9/1_2_3_n.jpg?oh=${CDN_VALUE}&amp;oe=5A000001`;
+const VIGLINK = `http://redirect.viglink.com/?format=go&key=${REDIRECT_VALUE}&out=http%3A%2F%2Fexample.org%2Fa.jpg`;
+const OLD_FACEBOOK = 'http://sphotos-a.xx.fbcdn.net/hphotos-ash4/1_2_3_o.jpg'; // no oh/oe: kept
 
-const video = (_id, key, extra = {}) => ({
+const video = (_id, image, value, extra = {}) => ({
   _id, type: 'i', subtype: 'v', year: 1900, score: 0,
-  data: { title: `video ${_id.length}`, start: 1900, poster: embedly('https://i.ytimg.com/vi/x/hqdefault.jpg', key), ...extra }
+  data: { title: `video ${_id.slice(-6)}`, start: 1900, poster: proxied(image, value), ...extra }
 });
 const media = (_id, subtype) => ({ _id, type: 'i', subtype, year: 1500, data: { title: 'a photo', source: 'https://example.org/source' } });
 
 const ITEMS = [
-  video(WATCH, KEY_A),
-  video(ATTRIBUTION, KEY_B),
-  video(SHORT, KEY_A, { start: null }),
-  video(PLAYLIST, KEY_B),
+  // The proxied thumbnail names the video: taken from there (also over http and on i1.ytimg.com).
+  video(WATCH, 'http://i1.ytimg.com/vi/Abc_def-123/hqdefault.jpg', PROXY_VALUE_A),
+  // No YouTube thumbnail behind the proxy, or none with a video id: taken from the _id.
+  video(ATTRIBUTION, 'https://example.org/thumb.jpg', PROXY_VALUE_B),
+  video(SHORT, 'https://i.ytimg.com/vi/x/hqdefault.jpg', PROXY_VALUE_A, { start: null }),
+  // A playlist keeps the cover it shows today; without one its poster is removed.
+  video(PLAYLIST, 'https://i.ytimg.com/vi/Plst_cover1/hqdefault.jpg?sqp=fakesqp&rs=fakers', PROXY_VALUE_B),
+  video(PLAYLIST_NO_THUMBNAIL, 'https://example.org/cover.jpg', PROXY_VALUE_A),
+  // The proxied thumbnail and the _id disagree: the poster keeps what readers see today.
+  video(OTHER_THUMBNAIL, 'https://i.ytimg.com/vi/Other_vid_1/hqdefault.jpg', PROXY_VALUE_B),
   media(FACEBOOK, 'artefacts'),
   media(VIGLINK, 'misc'),
   media(OLD_FACEBOOK, 'battles'),
-  { _id: 'https://www.youtube.com/watch?v=Kept_poster', type: 'i', subtype: 'v', data: { title: 'kept', poster: 'https://i.ytimg.com/vi/Kept_poster/hqdefault.jpg' } },
-  { _id: 'e_Some_War', type: 'e', subtype: 'ew', year: 1500, data: { title: 'Some War', poster: embedly('https://example.org/war.jpg', KEY_A) } },
+  { _id: 'https://www.youtube.com/watch?v=Kept_poster', type: 'i', subtype: 'v', data: { title: 'kept', poster: thumb('Kept_poster') } },
+  { _id: 'e_Some_War', type: 'e', subtype: 'ew', year: 1500, data: { title: 'Some War', poster: proxied('https://example.org/war.jpg', PROXY_VALUE_A) } },
   { _id: 'e_Other_War', type: 'e', subtype: 'ew', year: 1600, data: { title: 'Other War', content: ['https://example.org/x.jpg'] } }
 ];
-const REVIEWED = { posterIds: [WATCH, ATTRIBUTION, SHORT, PLAYLIST], tokenIdSha256: [FACEBOOK, VIGLINK].map(sha256) };
+const byId = id => ITEMS.find(i => i._id === id);
+const POSTERS = [WATCH, ATTRIBUTION, SHORT, PLAYLIST, PLAYLIST_NO_THUMBNAIL, OTHER_THUMBNAIL];
+const REVIEWED = { posterIds: POSTERS, deleteIdSha256: [FACEBOOK, VIGLINK].map(sha256) };
+const CHANGED = [...POSTERS, FACEBOOK, VIGLINK];
 
 const client = () => getDocClient();
 const item = async id => (await client().send(new GetCommand({ TableName: METADATA, Key: { _id: id } }))).Item ?? null;
@@ -100,8 +113,8 @@ describe('integration: scripts/maintenance/third-party-tokens.js', function () {
     const out = [];
     return { out, log: line => out.push(String(line)) };
   };
-  const expectNoSecret = (text) => {
-    for (const secret of SECRETS) expect(text.includes(secret), 'a key was printed').to.equal(false);
+  const expectMasked = (text) => {
+    for (const value of MASKED_VALUES) expect(text.includes(value), 'an unmasked value was printed').to.equal(false);
   };
 
   describe('# rules', () => {
@@ -117,26 +130,46 @@ describe('integration: scripts/maintenance/third-party-tokens.js', function () {
       expect(youtubeVideoId('not a url')).to.equal(null);
     });
 
-    it('matches Embedly posters and signed or affiliate ids on media items only', () => {
-      expect(ITEMS.filter(hasEmbedlyPoster).map(i => i._id)).to.deep.equal([WATCH, ATTRIBUTION, SHORT, PLAYLIST]);
-      expect(ITEMS.filter(hasTokenId).map(i => i._id)).to.deep.equal([FACEBOOK, VIGLINK]);
+    it('takes the video of a YouTube thumbnail behind the image proxy', () => {
+      expect(proxiedVideoId(proxied('http://i1.ytimg.com/vi/Abc_def-123/hqdefault.jpg', PROXY_VALUE_A))).to.equal('Abc_def-123');
+      expect(proxiedVideoId(proxied('https://i.ytimg.com/vi/Plst_cover1/hqdefault.jpg?sqp=x&rs=y', PROXY_VALUE_A))).to.equal('Plst_cover1');
+      expect(proxiedVideoId(proxied('https://i.ytimg.com/vi/x/hqdefault.jpg', PROXY_VALUE_A))).to.equal(null);
+      expect(proxiedVideoId(proxied('https://example.org/vi/Abc_def-123/hqdefault.jpg', PROXY_VALUE_A))).to.equal(null);
+      expect(proxiedVideoId(proxied('https://i.ytimg.com.example.org/vi/Abc_def-123/hqdefault.jpg', PROXY_VALUE_A))).to.equal(null);
+      expect(proxiedVideoId(proxied('ftp://i.ytimg.com/vi/Abc_def-123/hqdefault.jpg', PROXY_VALUE_A))).to.equal(null);
+      expect(proxiedVideoId(`https://i.embed.ly/1/image?key=${PROXY_VALUE_A}`)).to.equal(null);
+      expect(proxiedVideoId('not a url')).to.equal(null);
+      expect(proxiedVideoId(undefined)).to.equal(null);
     });
 
-    it('cuts credential values after 4 characters and leaves the rest', () => {
+    it('prefers the proxied thumbnail over the _id, and the _id over nothing', () => {
+      expect(replacementVideo(byId(WATCH))).to.deep.equal({ videoId: 'Abc_def-123', from: 'proxied thumbnail', named: 'Abc_def-123' });
+      expect(replacementVideo(byId(OTHER_THUMBNAIL))).to.deep.equal({ videoId: 'Other_vid_1', from: 'proxied thumbnail', named: 'Mis_match01' });
+      expect(replacementVideo(byId(PLAYLIST))).to.deep.equal({ videoId: 'Plst_cover1', from: 'proxied thumbnail', named: null });
+      expect(replacementVideo(byId(ATTRIBUTION))).to.deep.equal({ videoId: 'Qwe_rty-456', from: '_id', named: 'Qwe_rty-456' });
+      expect(replacementVideo(byId(PLAYLIST_NO_THUMBNAIL))).to.deep.equal({ videoId: null, from: null, named: null });
+    });
+
+    it('matches image-proxy posters, and CDN or redirect ids, on media items only', () => {
+      expect(ITEMS.filter(hasEmbedlyPoster).map(i => i._id)).to.deep.equal(POSTERS);
+      expect(ITEMS.filter(hasCdnOrRedirectId).map(i => i._id)).to.deep.equal([FACEBOOK, VIGLINK]);
+    });
+
+    it('masks the values of third-party query parameters after 4 characters and leaves the rest', () => {
       expect(mask(FACEBOOK)).to.equal('https://scontent-xx1-1.xx.fbcdn.net/v/t1.0-9/1_2_3_n.jpg?oh=fake…&amp;oe=5A00…');
       expect(mask(VIGLINK)).to.equal('http://redirect.viglink.com/?format=go&key=fake…&out=http%3A%2F%2Fexample.org%2Fa.jpg');
       expect(mask(WATCH)).to.equal(WATCH);
     });
 
-    it('the reviewed production lists: 12 video ids without a credential, 14 digests', () => {
+    it('the reviewed production lists: 12 video ids with nothing to mask, 14 digests', () => {
       expect(new Set(POSTER_IDS).size).to.equal(12);
       for (const id of POSTER_IDS) {
         expect(new URL(id).hostname, id).to.match(/(^|\.)youtube\.com$/);
         expect(mask(id), id).to.equal(id);
       }
       expect(POSTER_IDS.map(youtubeVideoId).filter(Boolean)).to.deep.equal(['lFmVhJBzqkw', '2Dm0sdVQGiE', 'WIo3vHmWjI8', 'wk-VLOIa5VQ', '0TNt4CA9YMw', 'QpxN2VXPMLc']);
-      expect(new Set(TOKEN_ID_SHA256).size).to.equal(14);
-      TOKEN_ID_SHA256.forEach(digest => expect(digest).to.match(/^[0-9a-f]{64}$/));
+      expect(new Set(DELETE_ID_SHA256).size).to.equal(14);
+      DELETE_ID_SHA256.forEach(digest => expect(digest).to.match(/^[0-9a-f]{64}$/));
     });
   });
 
@@ -146,12 +179,15 @@ describe('integration: scripts/maintenance/third-party-tokens.js', function () {
       const p = await plan({ ...REVIEWED, client: client() });
       expect(p.scanned).to.equal(ITEMS.length);
       expect(p.refusals).to.deep.equal([]);
-      expect(p.posters.map(c => [c.id, c.poster])).to.deep.equal([
-        [WATCH, 'https://i.ytimg.com/vi/Abc_def-123/hqdefault.jpg'],
-        [ATTRIBUTION, 'https://i.ytimg.com/vi/Qwe_rty-456/hqdefault.jpg'],
-        [SHORT, 'https://i.ytimg.com/vi/Zxc_vbn-789/hqdefault.jpg'],
-        [PLAYLIST, null]
+      expect(p.posters.map(c => [c.id, c.poster, c.from])).to.deep.equal([
+        [WATCH, thumb('Abc_def-123'), 'proxied thumbnail'],
+        [ATTRIBUTION, thumb('Qwe_rty-456'), '_id'],
+        [SHORT, thumb('Zxc_vbn-789'), '_id'],
+        [PLAYLIST, thumb('Plst_cover1'), 'proxied thumbnail'],
+        [PLAYLIST_NO_THUMBNAIL, null, null],
+        [OTHER_THUMBNAIL, thumb('Other_vid_1'), 'proxied thumbnail']
       ]);
+      expect(p.notes).to.deep.equal([`${OTHER_THUMBNAIL}: the proxied thumbnail is of video Other_vid_1, the _id names Mis_match01; the poster keeps Other_vid_1`]);
       expect(p.deletes.map(d => [d.id, d.linked, d.references]).sort()).to.deep.equal([[FACEBOOK, false, []], [VIGLINK, false, []]].sort());
       expect(await scan(METADATA)).to.deep.equal(before);
       expect(marks).to.deep.equal([]);
@@ -159,9 +195,11 @@ describe('integration: scripts/maintenance/third-party-tokens.js', function () {
       const { out, log } = lines();
       printPlan(p, log);
       const text = out.join('\n');
-      expectNoSecret(text);
+      expectMasked(text);
       expect(text).to.include('key=fake…').and.include('oh=fake…');
-      expect(text).to.include('3 posters set (videos: Abc_def-123, Qwe_rty-456, Zxc_vbn-789), 1 removed, 2 items deleted, 0 refusals.');
+      expect(text).to.include(`-> ${thumb('Plst_cover1')} (video Plst_cover1, from the proxied thumbnail)`);
+      expect(text).to.include(`-> ${thumb('Qwe_rty-456')} (video Qwe_rty-456, from the _id)`);
+      expect(text).to.include('5 posters set (videos: Abc_def-123, Qwe_rty-456, Zxc_vbn-789, Plst_cover1, Other_vid_1), 1 removed, 2 items deleted, 0 refusals.');
     });
   });
 
@@ -172,31 +210,36 @@ describe('integration: scripts/maintenance/third-party-tokens.js', function () {
       const { out, log } = lines();
       const result = await apply(p, { client: client(), log, backupRoot: backups });
       expect(result.error).to.equal(null);
-      expect(result.written).to.equal(6);
-      expectNoSecret(out.join('\n'));
+      expect(result.written).to.equal(CHANGED.length);
+      expectMasked(out.join('\n'));
 
-      expect((await item(WATCH)).data).to.deep.equal({ title: `video ${WATCH.length}`, start: 1900, poster: 'https://i.ytimg.com/vi/Abc_def-123/hqdefault.jpg' });
-      expect((await item(SHORT)).data).to.deep.equal({ title: `video ${SHORT.length}`, start: null, poster: 'https://i.ytimg.com/vi/Zxc_vbn-789/hqdefault.jpg' });
-      expect((await item(PLAYLIST)).data).to.deep.equal({ title: `video ${PLAYLIST.length}`, start: 1900 });
+      expect((await item(WATCH)).data).to.deep.equal({ ...byId(WATCH).data, poster: thumb('Abc_def-123') });
+      expect((await item(ATTRIBUTION)).data).to.deep.equal({ ...byId(ATTRIBUTION).data, poster: thumb('Qwe_rty-456') });
+      expect((await item(SHORT)).data).to.deep.equal({ ...byId(SHORT).data, start: null, poster: thumb('Zxc_vbn-789') });
+      expect((await item(PLAYLIST)).data).to.deep.equal({ ...byId(PLAYLIST).data, poster: thumb('Plst_cover1') });
+      expect((await item(OTHER_THUMBNAIL)).data).to.deep.equal({ ...byId(OTHER_THUMBNAIL).data, poster: thumb('Other_vid_1') });
+      const withoutPoster = { ...byId(PLAYLIST_NO_THUMBNAIL).data };
+      delete withoutPoster.poster;
+      expect((await item(PLAYLIST_NO_THUMBNAIL)).data).to.deep.equal(withoutPoster);
       expect(await item(PLAYLIST)).to.include({ type: 'i', subtype: 'v', year: 1900, score: 0 });
       expect(await item(FACEBOOK)).to.equal(null);
       expect(await item(VIGLINK)).to.equal(null);
-      // Not matched: an unsigned CDN URL, a poster elsewhere, and a non-media item.
+      // Not matched: a CDN URL without oh/oe, a poster elsewhere, and non-media items.
       for (const id of [OLD_FACEBOOK, 'https://www.youtube.com/watch?v=Kept_poster', 'e_Some_War', 'e_Other_War']) {
-        expect(await item(id), id).to.deep.equal(ITEMS.find(i => i._id === id));
+        expect(await item(id), id).to.deep.equal(byId(id));
       }
       expect(await scan(REVISIONS)).to.deep.equal([]);
       // As for the API's writes: the cache is cleared and /v1/metadata* marked per write.
       expect(metadataCache.get('init:ruler:')).to.equal(undefined);
-      expect(marks).to.deep.equal(Array(6).fill('metadata'));
+      expect(marks).to.deep.equal(Array(CHANGED.length).fill('metadata'));
 
       expect(path.dirname(result.backup)).to.equal(fs.realpathSync(backups));
       expect(path.basename(result.backup)).to.match(new RegExp(`^\\d{8}T\\d{6}Z-${BACKUP_KIND}\\.json$`));
       expect((fs.statSync(result.backup).mode & 0o777).toString(8)).to.equal('600');
       const backup = JSON.parse(fs.readFileSync(result.backup, 'utf8'));
       expect(backup.kind).to.equal(BACKUP_KIND);
-      expect(backup.items.map(i => i._id).sort()).to.deep.equal([WATCH, ATTRIBUTION, SHORT, PLAYLIST, FACEBOOK, VIGLINK].sort());
-      expect(backup.items.find(i => i._id === WATCH)).to.deep.equal(ITEMS[0]);
+      expect(backup.items.map(i => i._id).sort()).to.deep.equal([...CHANGED].sort());
+      expect(backup.items.find(i => i._id === WATCH)).to.deep.equal(byId(WATCH));
     });
 
     it('a second run finds nothing to change', async () => {
@@ -205,7 +248,7 @@ describe('integration: scripts/maintenance/third-party-tokens.js', function () {
       expect(p.posters).to.deep.equal([]);
       expect(p.deletes).to.deep.equal([]);
       expect(p.refusals).to.deep.equal([]);
-      expect(p.notes.join('\n')).to.include('2 of the 2 token ids not found: deleted already');
+      expect(p.notes.join('\n')).to.include('2 of the 2 ids to delete not found: deleted already');
       const { out, log } = lines();
       expect(await apply(p, { client: client(), log, backupRoot: backups })).to.deep.equal({ written: 0, backup: null, error: null });
       expect(out).to.deep.equal(['Nothing to change.']);
@@ -218,8 +261,8 @@ describe('integration: scripts/maintenance/third-party-tokens.js', function () {
       const dry = await restore(backup, { client: client(), log: () => {} });
       expect(dry.written).to.equal(0);
       const { out, log } = lines();
-      expect((await restore(backup, { apply: true, client: client(), log })).written).to.equal(6);
-      expectNoSecret(out.join('\n'));
+      expect((await restore(backup, { apply: true, client: client(), log })).written).to.equal(CHANGED.length);
+      expectMasked(out.join('\n'));
       expect(await scan(METADATA)).to.deep.equal(before);
     });
 
@@ -243,7 +286,7 @@ describe('integration: scripts/maintenance/third-party-tokens.js', function () {
       const before = await scan(METADATA);
       const p = await plan({ ...reviewed, client: client() });
       expect(p.refusals.join('\n')).to.include(message);
-      expectNoSecret(p.refusals.join('\n'));
+      expectMasked(p.refusals.join('\n'));
       const result = await apply(p, { client: client(), log: () => {}, backupRoot: backups });
       expect(result.written).to.equal(0);
       expect(result.error.message).to.include('Refusing to write anything');
@@ -252,30 +295,32 @@ describe('integration: scripts/maintenance/third-party-tokens.js', function () {
       expect(marks).to.deep.equal([]);
     }
 
-    it('a token item with a link', async () => {
+    it('an item to delete that has a link', async () => {
       await seedTable(LINKS, [{ entityRef: `1:${VIGLINK}`, markers: [['Some_Battle', 'e']], metadata: [] }]);
       await expectRefused(REVIEWED, 'linked, chronas-links has 1:<id>');
     });
 
-    it('a token item another item mentions, also URL-encoded', async () => {
-      await client().send(new PutCommand({ TableName: METADATA, Item: { ...ITEMS[9], data: { ...ITEMS[9].data, content: [FACEBOOK.replace(/&amp;/g, '&')] } } }));
-      await expectRefused(REVIEWED, 'referenced by e_Other_War');
-      await client().send(new PutCommand({ TableName: METADATA, Item: { ...ITEMS[9], data: { ...ITEMS[9].data, link: encodeURIComponent(VIGLINK) } } }));
-      await expectRefused(REVIEWED, 'referenced by e_Other_War');
+    it('an item to delete that another item mentions: as stored, with &amp; decoded, or URL-encoded', async () => {
+      const decoded = FACEBOOK.replace(/&amp;/g, '&');
+      const other = byId('e_Other_War');
+      for (const reference of [FACEBOOK, decoded, encodeURIComponent(FACEBOOK), encodeURIComponent(decoded), encodeURIComponent(VIGLINK)]) {
+        await client().send(new PutCommand({ TableName: METADATA, Item: { ...other, data: { ...other.data, link: reference } } }));
+        await expectRefused(REVIEWED, 'referenced by e_Other_War');
+      }
     });
 
     it('an item that matches a rule but was not reviewed', async () => {
-      await expectRefused({ ...REVIEWED, posterIds: [WATCH, ATTRIBUTION, SHORT] }, 'poster on i.embed.ly, not in POSTER_IDS');
-      await expectRefused({ ...REVIEWED, tokenIdSha256: [sha256(FACEBOOK)] }, `not in TOKEN_ID_SHA256 (${sha256(VIGLINK)})`);
+      await expectRefused({ ...REVIEWED, posterIds: POSTERS.slice(1) }, 'poster on i.embed.ly, not in POSTER_IDS');
+      await expectRefused({ ...REVIEWED, deleteIdSha256: [sha256(FACEBOOK)] }, `not in DELETE_ID_SHA256 (${sha256(VIGLINK)})`);
     });
 
     it('stops at an item that changed since the plan', async () => {
       const p = await plan({ ...REVIEWED, client: client() });
-      await client().send(new PutCommand({ TableName: METADATA, Item: { ...ITEMS[1], data: { ...ITEMS[1].data, title: 'edited' } } }));
+      await client().send(new PutCommand({ TableName: METADATA, Item: { ...byId(ATTRIBUTION), data: { ...byId(ATTRIBUTION).data, title: 'edited' } } }));
       const result = await apply(p, { client: client(), log: () => {}, backupRoot: backups });
       expect(result.error.message).to.include('changed since it was read; stopped');
       expect(result.written).to.equal(1);
-      expect((await item(WATCH)).data.poster).to.equal('https://i.ytimg.com/vi/Abc_def-123/hqdefault.jpg');
+      expect((await item(WATCH)).data.poster).to.equal(thumb('Abc_def-123'));
       expect((await item(ATTRIBUTION)).data.title).to.equal('edited');
       expect(await item(FACEBOOK)).to.not.equal(null);
     });
