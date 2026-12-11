@@ -9,7 +9,8 @@
  * Each entry records when its data was read (`dataAt`, the time it was
  * stored unless the option says otherwise), and `onHit` sees every entry a
  * get() returns, which server/helpers/edge-cache.js uses to limit how long
- * the edge keeps a response built from it.
+ * the edge keeps a response built from it. An entry built from other cached
+ * data can be given that data's `expiresAt`, so it never outlives it.
  */
 export default class BoundedCache {
   constructor({ maxEntries, maxBytes, maxEntryBytes = maxBytes, ttlMs, now = Date.now, dataAt = now, onHit = null }) {
@@ -42,12 +43,15 @@ export default class BoundedCache {
     return entry.value;
   }
 
-  set(key, value) {
+  /**
+   * @param options.expiresAt expire then if that is before the TTL ends
+   */
+  set(key, value, { expiresAt = Infinity } = {}) {
     const size = (JSON.stringify(value) || '').length;
     this.delete(key);
     if (size > this.maxEntryBytes) return false;
 
-    this.entries.set(key, { value, size, expiresAt: this.now() + this.ttlMs, dataAt: this.dataAt() });
+    this.entries.set(key, { value, size, expiresAt: Math.min(this.now() + this.ttlMs, expiresAt), dataAt: this.dataAt() });
     this.bytes += size;
     while (this.entries.size > this.maxEntries || this.bytes > this.maxBytes) {
       this.delete(this.entries.keys().next().value);

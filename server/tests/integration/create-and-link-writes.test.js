@@ -6,7 +6,7 @@ import { GetCommand, ScanCommand } from '@aws-sdk/lib-dynamodb';
 
 import { setupDynamoLocal, seedTable, clearTable, getTestDocClient } from '../helpers/dynamodb-local.js';
 import { areaCache } from '../../models/dynamo/area.dynamo.js';
-import { metadataCache } from '../../models/dynamo/metadata.dynamo.js';
+import { clearMetadataCaches } from '../../models/dynamo/metadata.dynamo.js';
 
 /**
  * Three admin writes that went wrong (found while the Postman collection was
@@ -42,7 +42,7 @@ describe('## Admin writes: duplicate marker, link types, numeric area year', fun
 
   beforeEach(async () => {
     areaCache.clear();
-    metadataCache.clear();
+    clearMetadataCaches();
     for (const table of ['chronas-areas', 'chronas-markers', 'chronas-metadata', 'chronas-links', 'chronas-revisions', 'chronas-users']) {
       await clearTable(table);
     }

@@ -5,7 +5,7 @@ import jwt from 'jsonwebtoken';
 
 import { setupDynamoLocal, clearTable, seedTable } from '../helpers/dynamodb-local.js';
 import { useSchedulerForTests } from '../../helpers/edge-invalidation.js';
-import MetadataDynamo, { metadataCache } from '../../models/dynamo/metadata.dynamo.js';
+import MetadataDynamo, { clearMetadataCaches } from '../../models/dynamo/metadata.dynamo.js';
 import RevisionDynamo from '../../models/dynamo/revision.dynamo.js';
 
 /**
@@ -48,7 +48,7 @@ describe('## PUT /v1/metadata/:id with a large document (#164)', function () {
   });
 
   beforeEach(async () => {
-    metadataCache.clear();
+    clearMetadataCaches();
     await clearTable('chronas-metadata');
     await clearTable('chronas-revisions');
     await clearTable('chronas-users');
@@ -65,7 +65,7 @@ describe('## PUT /v1/metadata/:id with a large document (#164)', function () {
       .send({ _id: 'provinces', data: next });
     expect(res.status).to.equal(200);
 
-    metadataCache.clear();
+    clearMetadataCaches();
     const stored = await MetadataDynamo.findById('provinces').exec();
     expect(stored.data).to.deep.equal(next);
 

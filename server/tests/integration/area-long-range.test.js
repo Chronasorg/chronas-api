@@ -6,7 +6,7 @@ import { GetCommand, ScanCommand } from '@aws-sdk/lib-dynamodb';
 
 import { setupDynamoLocal, seedTable, clearTable, getTestDocClient } from '../helpers/dynamodb-local.js';
 import { areaCache } from '../../models/dynamo/area.dynamo.js';
-import { metadataCache } from '../../models/dynamo/metadata.dynamo.js';
+import { clearMetadataCaches } from '../../models/dynamo/metadata.dynamo.js';
 
 /**
  * Area edits that span more than 10 years answer before the years are
@@ -52,7 +52,7 @@ describe('## Area edits over more than 10 years', function () {
 
   beforeEach(async () => {
     areaCache.clear();
-    metadataCache.clear();
+    clearMetadataCaches();
     await clearTable('chronas-areas');
     await seedTable('chronas-areas', areaYears());
     await clearTable('chronas-metadata');
