@@ -28,7 +28,7 @@ export function buildErrorLoggerOptions(winstonInstance) {
     metaField: null,
     requestField: null, // keep request headers/body out of logs (no PII/secrets)
     // 4xx are client errors (bad paths, bot scans, validation) — low signal and
-    // high volume. Only log server faults; the log groups keep 3 days.
+    // high volume. Only log server faults.
     skip: (req, res, err) => errorStatus(err) < 500,
     exceptionToMeta: err => ({
       msg: err.message,
