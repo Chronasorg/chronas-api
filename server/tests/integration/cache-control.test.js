@@ -9,7 +9,7 @@ import path from 'path';
 import { setupDynamoLocal, seedTable, clearTable } from '../helpers/dynamodb-local.js';
 import { createInvalidationScheduler, useSchedulerForTests } from '../../helpers/edge-invalidation.js';
 import { areaCache } from '../../models/dynamo/area.dynamo.js';
-import { metadataCache } from '../../models/dynamo/metadata.dynamo.js';
+import { metadataCache, initCache, clearMetadataCaches, currentMetadataIndex } from '../../models/dynamo/metadata.dynamo.js';
 
 /**
  * Cache-Control contract for CloudFront. Every response is `no-store` except
@@ -136,7 +136,7 @@ describe('## Cache-Control headers', () => {
 
     beforeEach(() => {
       areaCache.clear();
-      metadataCache.clear();
+      clearMetadataCaches();
     });
 
     it('every public read gets 7 days at the edge while writes invalidate it, and keeps its browser max-age', async () => {
@@ -177,15 +177,17 @@ describe('## Cache-Control headers', () => {
     // entry, sends exactly the Cache-Control it sent before.
     describe('while invalidation is inactive, reads from old in-process entries keep exactly the previous header', () => {
       const ageCaches = () => {
-        for (const cache of [areaCache, metadataCache]) {
+        for (const cache of [areaCache, metadataCache, initCache]) {
           for (const entry of cache.entries.values()) {
             entry.dataAt = Date.now() - (40 * MINUTE);
             entry.expiresAt = Date.now() + (20 * MINUTE);
           }
         }
+        const index = currentMetadataIndex();
+        if (index) Object.assign(index, { dataAt: Date.now() - (40 * MINUTE), expiresAt: Date.now() + (20 * MINUTE) });
       };
       const sMaxAge = res => Number(res.headers['cache-control'].match(/s-maxage=(\d+)$/)[1]);
-      const cachedReads = ['/v1/areas/1000', '/v1/metadata?type=g&f=ruler,religion', '/v1/metadata?type=e&end=10&subtype=ew'];
+      const cachedReads = ['/v1/areas/1000', '/v1/metadata', '/v1/metadata?type=g&f=ruler,religion', '/v1/metadata?type=e&end=10&subtype=ew'];
 
       const failedScheduler = async () => {
         const scheduler = createInvalidationScheduler({
@@ -237,12 +239,28 @@ describe('## Cache-Control headers', () => {
       await withInvalidation(true, async () => {
         const url = '/v1/metadata?type=g&f=ruler,religion';
         expect((await request(app).get(url)).headers['cache-control']).to.equal('public, max-age=3600, s-maxage=604800');
-        for (const entry of metadataCache.entries.values()) {
+        for (const entry of initCache.entries.values()) {
           entry.dataAt -= 10 * MINUTE;
           entry.expiresAt = Date.now() + (50 * MINUTE);
         }
         const sMaxAge = Number((await request(app).get(url)).headers['cache-control'].match(/s-maxage=(\d+)$/)[1]);
         expect(sMaxAge).to.be.within((50 * 60) - 5, 50 * 60);
+      });
+    });
+
+    it('a list built from an older index of the table gets the time the index has left', async () => {
+      await withInvalidation(true, async () => {
+        expect((await request(app).get('/v1/metadata?type=e&end=5')).headers['cache-control']).to.equal('public, max-age=1800, s-maxage=604800');
+        const index = currentMetadataIndex();
+        index.dataAt -= 10 * MINUTE;
+        index.expiresAt = Date.now() + (50 * MINUTE);
+        for (const url of ['/v1/metadata?type=e&end=4', '/v1/metadata?search=Some&end=5', '/v1/metadata?year=1066&end=3', '/v1/metadata?start=1&end=2']) {
+          const res = await request(app).get(url);
+          expect(res.status, url).to.equal(200);
+          expect(res.body, url).to.be.an('array').that.is.not.empty;
+          const sMaxAge = Number(res.headers['cache-control'].match(/s-maxage=(\d+)$/)[1]);
+          expect(sMaxAge, url).to.be.within((50 * 60) - 5, 50 * 60);
+        }
       });
     });
   });

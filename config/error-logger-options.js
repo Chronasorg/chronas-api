@@ -39,12 +39,11 @@ export function buildErrorLoggerOptions(winstonInstance) {
       awsRequestId: err.$metadata?.requestId,
       awsRetries: err.$metadata?.attempts
     }),
+    // No request id from the request headers: a client can send any value
+    // there. Lambda adds the trusted `requestId` to every record it writes.
     dynamicMeta: (req) => ({
       path: req.originalUrl,
       method: req.method,
-      // Lambda Web Functions add lambda-web-request-id to every request and
-      // return it as a response header (x-amzn-requestid was API Gateway's).
-      requestId: req.headers['lambda-web-request-id'] || req.headers['x-request-id'],
       // Client IP is logged deliberately: the 5xx-burst investigation that
       // motivated #158 needs it for abuse/source correlation. It is personal
       // data under GDPR, so it lives only in the error log (3-day retention),

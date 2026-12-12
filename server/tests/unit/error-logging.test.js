@@ -83,7 +83,9 @@ describe('Issue #158 — structured error logging', () => {
         method: 'GET',
         originalUrl: '/v1/markers?year=1000',
         url: '/v1/markers?year=1000',
-        headers: { 'lambda-web-request-id': 'req-abc-123' },
+        // Request headers a client can set: neither may become the logged
+        // request id (Lambda adds its own requestId to every record).
+        headers: { 'lambda-web-request-id': 'req-abc-123', 'x-request-id': 'client-chosen-id' },
         // fields express-winston reads off the request
         connection: {},
         query: {}
@@ -99,7 +101,9 @@ describe('Issue #158 — structured error logging', () => {
           expect(line).to.contain('"status":500');
           expect(line).to.contain('"path":"/v1/markers?year=1000"');
           expect(line).to.contain('"method":"GET"');
-          expect(line).to.contain('"requestId":"req-abc-123"');
+          expect(line).to.not.contain('requestId');
+          expect(line).to.not.contain('req-abc-123');
+          expect(line).to.not.contain('client-chosen-id');
           done();
         } catch (e) {
           done(e);

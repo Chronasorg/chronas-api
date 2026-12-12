@@ -4,49 +4,54 @@ import { setupDynamoLocal, teardownDynamoLocal, seedTable, clearTable } from '..
 import { prepareForWrite } from '../../models/dynamo/compression.js';
 import DynamoQuery from '../../models/dynamo/dynamo-query.js';
 
-// Scan-backed metadata lists read only the fields they filter, sort and page
-// by, then load full items for the requested page (2026-10-28: a scan that
-// returned full `ap` items held 268 MB of heap, and three at once ended the
-// process). These tests pin the results and the bounds.
+// Scan-backed metadata lists filter, sort and page an index of the fields
+// they need, read with one projected Scan per process and hour, then load
+// full items for the requested page (2026-10-28: a scan that returned full
+// `ap` items held 268 MB of heap, and three at once ended the process).
+// These tests pin the results and the bounds.
 
 const TABLE = 'chronas-metadata';
 
 let MetadataDynamo;
-let metadataCache;
-const ops = { counts: {}, scanInputs: [], scansInFlight: 0, maxScansInFlight: 0 };
+let clearMetadataCaches;
+const ops = { counts: {}, scanInputs: [], inFlight: {}, maxInFlight: {}, delayMs: 0 };
 
 before(async function () {
   this.timeout(15000);
   await setupDynamoLocal();
   const mod = await import('../../models/dynamo/metadata.dynamo.js');
   MetadataDynamo = mod.default;
-  ({ metadataCache } = mod);
+  ({ clearMetadataCaches } = mod);
 });
 
 after(async () => {
   await teardownDynamoLocal();
 });
 
-// Wrapped per test: other test files replace the shared doc client.
-function instrument() {
+// Wrapped per test: other test files replace the shared doc client. Counts
+// commands, and how many of a kind were in flight at once; `delayMs` holds
+// each Scan and BatchGet that long, so that loads overlap.
+function instrument({ delayMs = 0 } = {}) {
   const docClient = globalThis.__TEST_DYNAMO_DOC_CLIENT;
   ops.counts = {};
   ops.scanInputs = [];
-  ops.scansInFlight = 0;
-  ops.maxScansInFlight = 0;
+  ops.inFlight = {};
+  ops.maxInFlight = {};
+  ops.delayMs = delayMs;
   if (docClient.__listMemoryWrapped) return;
   const realSend = docClient.send.bind(docClient);
   docClient.send = async (command, ...rest) => {
     const name = command?.constructor?.name || 'Unknown';
     ops.counts[name] = (ops.counts[name] || 0) + 1;
-    if (name !== 'ScanCommand') return realSend(command, ...rest);
-    ops.scanInputs.push(command.input);
-    ops.scansInFlight++;
-    ops.maxScansInFlight = Math.max(ops.maxScansInFlight, ops.scansInFlight);
+    if (name !== 'ScanCommand' && name !== 'BatchGetCommand') return realSend(command, ...rest);
+    if (name === 'ScanCommand') ops.scanInputs.push(command.input);
+    ops.inFlight[name] = (ops.inFlight[name] || 0) + 1;
+    ops.maxInFlight[name] = Math.max(ops.maxInFlight[name] || 0, ops.inFlight[name]);
     try {
+      if (ops.delayMs) await new Promise(resolve => setTimeout(resolve, ops.delayMs));
       return await realSend(command, ...rest);
     } finally {
-      ops.scansInFlight--;
+      ops.inFlight[name]--;
     }
   };
   docClient.__listMemoryWrapped = true;
@@ -77,17 +82,17 @@ describe('MetadataDynamo scan-backed lists (bounded memory)', () => {
     this.timeout(10000);
     await clearTable(TABLE);
     await seedTable(TABLE, [...ITEMS, prepareForWrite(BIG)]);
-    metadataCache.clear();
+    clearMetadataCaches();
     instrument();
   });
 
-  it('scans only _id, name, score and coo', async () => {
+  it('reads the index with one Scan of the fields the lists filter, sort and page by', async () => {
     await MetadataDynamo.list({ type: 'tt' });
-    expect(ops.scanInputs).to.have.length.greaterThan(0);
-    for (const input of ops.scanInputs) {
-      const fields = input.ProjectionExpression.split(', ').map(n => input.ExpressionAttributeNames[n]);
-      expect(fields).to.have.members(['_id', 'name', 'score', 'coo']);
-    }
+    expect(ops.scanInputs).to.have.length(1);
+    const [input] = ops.scanInputs;
+    const fields = input.ProjectionExpression.split(', ').map(n => input.ExpressionAttributeNames[n]);
+    expect(fields).to.have.members(['_id', 'name', 'score', 'coo', 'type', 'subtype', 'year', 'wiki']);
+    expect(input).to.not.have.property('FilterExpression');
   });
 
   it('pages by score (highest first, then _id), with full and decoded items', async () => {
@@ -138,27 +143,47 @@ describe('MetadataDynamo scan-backed lists (bounded memory)', () => {
     for (const r of results) expect(r.map(i => i._id)).to.deep.equal(['tt_top', 'tt_big', 'tt_a']);
   });
 
-  it('runs at most two scan-backed loads at once', async () => {
-    const queries = [{ type: 'tt' }, { type: 'zz' }, { type: 'yy' }, { year: 1000 }, { type: 'tt', search: 'o' }, { wiki: 'x' }];
+  it('distinct scan-backed lists share one Scan, and load their pages at most two at once', async () => {
+    instrument({ delayMs: 20 });
+    const queries = [
+      { type: 'tt' }, { type: 'zz' }, { type: 'yy' }, { year: 1000 }, { type: 'tt', search: 'o' },
+      { wiki: 'x' }, { type: 'tt', end: 2 }, { discover: true }, { subtype: 'ew' }, { start: 0, end: 3 }
+    ];
     await Promise.all(queries.map(q => MetadataDynamo.list(q)));
-    expect(ops.counts.ScanCommand).to.be.at.least(queries.length);
-    expect(ops.maxScansInFlight).to.be.at.most(2);
+    expect(ops.counts.ScanCommand).to.equal(1);
+    expect(ops.counts.BatchGetCommand).to.be.at.least(5);
+    expect(ops.maxInFlight.BatchGetCommand).to.equal(2);
   });
 
-  it('plain list: same order as the full-item query, truncated data, no error without data', async () => {
-    // The previous implementation: full items, same scan, sort and paging.
-    const before = await new DynamoQuery(MetadataDynamo, {}).skip(1).limit(6).sort({ score: -1 }).lean().exec();
-    instrument();
-    const page = await MetadataDynamo.list({ start: 1, end: 6 });
-    expect(page.map(i => i._id)).to.deep.equal(before.map(i => i._id));
-
+  it('plain list: the whole table in list order, data cut to 200 characters, no error without data', async () => {
     const all = await MetadataDynamo.list({ start: 0, end: 20 });
-    expect(all).to.have.length(ITEMS.length + 1);
+    expect(all.map(i => i._id)).to.deep.equal(['other', 'nodata', 'tt_top', 'tt_big', 'tt_a', 'tt_b', 'tt_low', 'tt_none']);
     expect(all.find(i => i._id === 'nodata').data).to.equal('');
+    expect(all.find(i => i._id === 'other').data).to.equal('{"a":1}');
     const big = all.find(i => i._id === 'tt_big');
     expect(big.data).to.have.length(203);
     expect(big.data.endsWith('...')).to.equal(true);
-    for (const input of ops.scanInputs) expect(input.ProjectionExpression).to.be.a('string');
+    expect(big).to.not.have.property('dataCompressed');
+
+    expect((await MetadataDynamo.list({ start: 1, end: 6 })).map(i => i._id)).to.deep.equal(all.slice(1, 7).map(i => i._id));
+    // start and end as the Scan query took them: a start below 1 reads from
+    // the beginning, an end that isn't a positive integer is 50 items.
+    expect((await MetadataDynamo.list({ start: -3, end: 2 })).map(i => i._id)).to.deep.equal(['other', 'nodata']);
+    expect(await MetadataDynamo.list({ start: 0, end: 0 })).to.have.length(all.length);
+    expect(ops.counts.ScanCommand).to.equal(1);
+  });
+
+  it('plain list: at most 1000 full items for one page, from anywhere in the table', async function () {
+    this.timeout(20000);
+    const many = Array.from({ length: 1205 }, (_, i) => ({ _id: `cap_${String(i).padStart(4, '0')}`, type: 'cap', score: -i }));
+    await seedTable(TABLE, many);
+    instrument();
+    const page = await MetadataDynamo.list({ start: 0, end: 5000 });
+    expect(page).to.have.length(1000);
+    expect(ops.counts.BatchGetCommand).to.equal(10);
+    // 7 items with a higher score, the 1205 `cap` items, then the one without a score.
+    const tail = await MetadataDynamo.list({ start: 1210, end: 10 });
+    expect(tail.map(i => i._id)).to.deep.equal(['cap_1203', 'cap_1204', 'tt_none']);
   });
 });
 

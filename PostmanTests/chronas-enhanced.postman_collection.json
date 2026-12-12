@@ -190,6 +190,50 @@
                     }
                 },
                 {
+                    "name": "Login - malformed JSON is 400 with the security and CORS headers",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test(\"Status code is 400\", function () {",
+                                    "    pm.response.to.have.status(400);",
+                                    "});",
+                                    "pm.test(\"Security headers are set, X-Powered-By is not\", function () {",
+                                    "    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.equal('nosniff');",
+                                    "    pm.expect(pm.response.headers.has('X-Powered-By'), 'X-Powered-By').to.equal(false);",
+                                    "});",
+                                    "pm.test(\"Access-Control-Allow-Origin is exactly https://chronas.org\", function () {",
+                                    "    pm.expect(pm.response.headers.get('Access-Control-Allow-Origin')).to.equal('https://chronas.org');",
+                                    "});",
+                                    "pm.test(\"Cache-Control is no-store (never cached at the edge)\", function () {",
+                                    "    pm.expect(pm.response.headers.get('Cache-Control')).to.equal('no-store');",
+                                    "});"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Origin",
+                                "value": "https://chronas.org"
+                            }
+                        ],
+                        "url": "{{baseUrl}}/v1/auth/login",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\"email\": \"malformed"
+                        }
+                    }
+                },
+                {
                     "name": "Signup (retired)",
                     "event": [
                         {
@@ -1623,6 +1667,38 @@
                     }
                 },
                 {
+                    "name": "Search all metadata by text",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test(\"Status code is 200\", function () {",
+                                    "    pm.response.to.have.status(200);",
+                                    "});",
+                                    "pm.test(\"Returns up to 5 matching ids\", function () {",
+                                    "    var ids = pm.response.json();",
+                                    "    pm.expect(ids).to.be.an('array').that.is.not.empty;",
+                                    "    pm.expect(ids.length).to.be.at.most(5);",
+                                    "    ids.forEach(function (id) {",
+                                    "        pm.expect(id).to.be.a('string').and.not.empty;",
+                                    "    });",
+                                    "});",
+                                    "pm.test(\"Cache-Control is public with an edge TTL\", function () {",
+                                    "    pm.expect(pm.response.headers.get('Cache-Control')).to.match(/^public, max-age=\\d+, s-maxage=\\d+$/);",
+                                    "});"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": "{{baseUrl}}/v1/metadata?search=war&end=5"
+                    }
+                },
+                {
                     "name": "Get Specific Metadata by ID",
                     "event": [
                         {
@@ -2703,7 +2779,7 @@
         },
         {
             "name": "CORS",
-            "description": "Only https://*.chronas.org (and the configured extra origins) may read responses in a browser.",
+            "description": "Only https://*.chronas.org (and the configured extra origins) may read responses in a browser. A response read from any other origin carries no CORS headers and is never cached at the edge.",
             "item": [
                 {
                     "name": "Allowed origin: chronas.org returns exact origin (not wildcard)",
@@ -2878,6 +2954,75 @@
                             }
                         ],
                         "url": "{{baseUrl}}/v1/health"
+                    }
+                },
+                {
+                    "name": "A metadata list read from another origin: no CORS headers, never cached",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test(\"Status code is 200\", function () {",
+                                    "    pm.response.to.have.status(200);",
+                                    "});",
+                                    "pm.test(\"No Access-Control-Allow-Origin or -Credentials for https://evil.example\", function () {",
+                                    "    pm.expect(pm.response.headers.has('Access-Control-Allow-Origin'), 'Access-Control-Allow-Origin').to.equal(false);",
+                                    "    pm.expect(pm.response.headers.has('Access-Control-Allow-Credentials'), 'Access-Control-Allow-Credentials').to.equal(false);",
+                                    "});",
+                                    "pm.test(\"Cache-Control is no-store (the edge keeps no copy for this origin)\", function () {",
+                                    "    pm.expect(pm.response.headers.get('Cache-Control')).to.equal('no-store');",
+                                    "});"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Origin",
+                                "value": "https://evil.example"
+                            }
+                        ],
+                        "url": "{{baseUrl}}/v1/metadata?type=g&locale=de&f=ruler_de,culture_de,religion_de,religionGeneral_de"
+                    }
+                },
+                {
+                    "name": "The same metadata list read from chronas.org carries its origin",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test(\"Status code is 200\", function () {",
+                                    "    pm.response.to.have.status(200);",
+                                    "});",
+                                    "pm.test(\"Access-Control-Allow-Origin is exactly https://chronas.org\", function () {",
+                                    "    pm.expect(pm.response.headers.get('Access-Control-Allow-Origin')).to.equal('https://chronas.org');",
+                                    "    pm.expect(pm.response.headers.get('Access-Control-Allow-Credentials')).to.equal('true');",
+                                    "});",
+                                    "pm.test(\"Cache-Control is public with an edge TTL\", function () {",
+                                    "    pm.expect(pm.response.headers.get('Cache-Control')).to.match(/^public, max-age=\\d+, s-maxage=\\d+$/);",
+                                    "});",
+                                    "pm.test(\"Returns the four dimensions\", function () {",
+                                    "    pm.expect(Object.keys(pm.response.json()).sort()).to.deep.equal(['culture', 'religion', 'religionGeneral', 'ruler']);",
+                                    "});"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Origin",
+                                "value": "https://chronas.org"
+                            }
+                        ],
+                        "url": "{{baseUrl}}/v1/metadata?type=g&locale=de&f=ruler_de,culture_de,religion_de,religionGeneral_de"
                     }
                 }
             ]

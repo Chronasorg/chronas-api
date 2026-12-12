@@ -6,7 +6,7 @@ deploy back, so the collection itself is tested before anything is deployed.
 
 ## What it covers
 
-161 requests, 883 assertions (2026-12-09):
+165 requests, 909 assertions (2026-12-11):
 
 - **55 of the 56 endpoints** the API registers (method × route), each with a
   request its own code answers. The one left out on purpose is
@@ -17,7 +17,10 @@ deploy back, so the collection itself is tested before anything is deployed.
   after signing.
 - The requests chronas.org sends (areas by year, markers by year and type,
   the init metadata, linked items), with lower bounds on the real sizes.
-- The parameter checks (400), missing items (404), retired APIs (410), CORS.
+- The parameter checks (400), missing items (404), retired APIs (410), CORS
+  (also that a response read from another origin has no CORS headers and is
+  never cached), and a malformed JSON body (400 with the security and CORS
+  headers).
 - **Admin writes** on sandbox items: create, read, update, rename, link and
   delete, for markers, metadata and areas. A second create of `test_marker`
   is refused and leaves the first version; a link with a type is read back
@@ -70,7 +73,7 @@ and skips the requests that need the admin token (see
    the entry empty.
 4. Run the collection (Run on the collection). The default settings work.
 
-With the password this is the run a deploy does: 161 requests, 883 tests, 3
+With the password this is the run a deploy does: 165 requests, 909 tests, 3
 logins, and the admin writes on the sandbox items in production.
 
 The password is in no file. The workflows read it from the repository secret
@@ -95,7 +98,7 @@ smokePassword is set (the password of postman@aui.de)
 The requests that need the admin token are then skipped (Postman's docs: the
 run results show no response and no tests for them): the two revision reads,
 the changed-token check and the three `Admin writes` folders. Everything
-else runs and passes (107 requests, 602 tests), so this is also a way to
+else runs and passes (111 requests, 628 tests), so this is also a way to
 check the public API without the password. With a wrong password the same
 requests are skipped and the login's own tests fail instead. A folder that
 is run alone without a login says so in its first request.
@@ -143,8 +146,12 @@ It writes to production on every deploy, so:
   that handled it. The area checks read the answer of `DELETE`, which loads
   the year from DynamoDB. Public reads after a write add `?_cb={{$guid}}` to
   pass the edge cache.
-- **No Scan-backed reads** (a metadata `type` or `search` without a
-  `subtype`): they would scan the table on every deploy.
+- **Few reads from the table index.** Metadata lists with a `type`, `year`,
+  `wiki` or `search` but no `subtype`, and the plain list, are filtered from
+  an index of the whole table that each environment builds with one Scan
+  (about 1,700 read units) and keeps for an hour. The collection has two
+  (`Get Metadata List`, `Search all metadata by text`), so a deploy check
+  costs at most one Scan in each environment it reaches.
 - **At most a few logins**: the login limiter allows 20 per 15 minutes per
   client; one run uses 3.
 - Area range edits that answer before they write (over 11 years) must change

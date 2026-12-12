@@ -2,7 +2,7 @@ import { describe, it, before, afterEach } from 'mocha';
 import { expect } from 'chai';
 import { spawn } from 'child_process';
 import http from 'http';
-import { createServer } from 'net';
+import net, { createServer } from 'net';
 import { fileURLToPath, pathToFileURL } from 'url';
 import path from 'path';
 import jwt from 'jsonwebtoken';
@@ -502,4 +502,82 @@ describe('## web-server.js startup failures: the same for Parameter Store and Se
       }
     });
   }
+});
+
+// What Node itself does with a request that is incomplete or too large. In
+// production the Web Function front end passes a request to Node only once
+// its body is complete, so there only complete requests reach these limits.
+describe('## index.js request limits (as the Web Function runs it)', function () {
+  this.timeout(60000);
+  let server;
+
+  before(async () => {
+    await setupDynamoLocal();
+    // The admin that asAdminProbe signs for; requireAdmin reads the account.
+    await seedTable('chronas-users', [{ _id: 'probe@example.org', email: 'probe@example.org', username: 'probe', privilege: 5 }]);
+    server = await startServer({
+      JWT_SECRET: 'test-secret',
+      DYNAMODB_ENDPOINT: process.env.DYNAMODB_ENDPOINT,
+      AWS_REGION: 'eu-west-1',
+      AWS_ACCESS_KEY_ID: 'fake',
+      AWS_SECRET_ACCESS_KEY: 'fake'
+    }, { entry: 'index.js' });
+  });
+
+  after(() => {
+    if (server && server.child.exitCode === null) server.child.kill('SIGKILL');
+  });
+
+  // Sends `text` on a new connection and keeps the socket open: what came
+  // back, and when (after the send) the first byte arrived and the socket
+  // closed.
+  const exchange = text => new Promise((resolve, reject) => {
+    const { hostname, port } = new URL(server.base);
+    const socket = net.connect(Number(port), hostname);
+    let response = '';
+    let sentAt;
+    let firstByteMs = null;
+    socket.on('connect', () => {
+      sentAt = Date.now();
+      socket.write(text);
+    });
+    socket.on('data', (chunk) => {
+      if (firstByteMs === null) firstByteMs = Date.now() - sentAt;
+      response += chunk;
+    });
+    socket.on('error', reject);
+    socket.on('close', () => resolve({ response, firstByteMs, closedMs: Date.now() - sentAt }));
+    socket.setTimeout(40000, () => socket.destroy());
+  });
+
+  it('answers 408 and closes the connection when the announced body does not arrive within 15 s', async () => {
+    const { response, closedMs } = await exchange('POST /v1/auth/login HTTP/1.1\r\nHost: probe\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{"email":"a"');
+    expect(response).to.match(/^HTTP\/1\.1 408 Request Timeout\r\n/);
+    expect(closedMs).to.be.within(14000, 20000);
+    expect((await fetch(`${server.base}/v1/health`)).status).to.equal(200);
+  });
+
+  it('answers 413 at once to an anonymous body announced as 4 MB, and closes the connection', async () => {
+    const { response, firstByteMs, closedMs } = await exchange(
+      'POST /v1/auth/login HTTP/1.1\r\nHost: probe\r\nOrigin: https://chronas.org\r\nContent-Type: application/json\r\nContent-Length: 4000000\r\n\r\n{"email":"a"}'
+    );
+    expect(response).to.match(/^HTTP\/1\.1 413 Payload Too Large\r\n/);
+    expect(response.toLowerCase()).to.include('connection: close')
+      .and.include('access-control-allow-origin: https://chronas.org')
+      .and.include('cache-control: no-store')
+      .and.include('x-content-type-options: nosniff')
+      .and.not.include('x-powered-by');
+    expect(response).to.include('{"message":"Request Entity Too Large"');
+    expect(firstByteMs).to.be.below(2000);
+    expect(closedMs).to.be.below(2000);
+  });
+
+  it('parses a 4 MB body sent with an admin token', async () => {
+    const res = await fetch(`${server.base}/v1/areas`, {
+      ...asAdminProbe('test-secret'),
+      body: JSON.stringify({ padding: 'x'.repeat(4 * 1024 * 1024) })
+    });
+    expect(res.status).to.equal(400);
+    expect((await res.json()).message).to.equal('provinces must be an array of province names');
+  });
 });

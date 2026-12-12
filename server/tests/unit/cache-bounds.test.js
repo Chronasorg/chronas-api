@@ -3,7 +3,7 @@ import { expect } from 'chai';
 
 import BoundedCache from '../../helpers/bounded-cache.js';
 import AreaDynamo, { areaCache } from '../../models/dynamo/area.dynamo.js';
-import MetadataDynamo, { metadataCache } from '../../models/dynamo/metadata.dynamo.js';
+import MetadataDynamo, { metadataCache, initCache, clearMetadataCaches } from '../../models/dynamo/metadata.dynamo.js';
 
 /**
  * In-process caches must stay bounded however many distinct URLs a client
@@ -29,12 +29,12 @@ describe('## Bounded in-process caches', () => {
 
   beforeEach(() => {
     savedClient = globalThis.__TEST_DYNAMO_DOC_CLIENT;
-    metadataCache.clear();
+    clearMetadataCaches();
   });
 
   afterEach(() => {
     globalThis.__TEST_DYNAMO_DOC_CLIENT = savedClient;
-    metadataCache.clear();
+    clearMetadataCaches();
   });
 
   describe('# BoundedCache', () => {
@@ -75,6 +75,18 @@ describe('## Bounded in-process caches', () => {
       now = 100;
       expect(c.get('a')).to.equal(undefined);
       expect(c.size).to.equal(0);
+    });
+
+    it('an entry given an earlier expiresAt expires then, a later one at the TTL', () => {
+      let now = 0;
+      const c = new BoundedCache({ maxEntries: 10, maxBytes: 1000, ttlMs: 100, now: () => now });
+      c.set('early', 1, { expiresAt: 40 });
+      c.set('late', 2, { expiresAt: 500 });
+      expect(c.entries.get('early').expiresAt).to.equal(40);
+      expect(c.entries.get('late').expiresAt).to.equal(100);
+      now = 40;
+      expect(c.get('early')).to.equal(undefined);
+      expect(c.get('late')).to.equal(2);
     });
 
     it('replacing a key keeps the byte count exact', () => {
@@ -161,28 +173,44 @@ describe('## Bounded in-process caches', () => {
       expect(metadataCache.bytes).to.be.at.most(metadataCache.maxBytes);
     });
 
-    it('caches f lists of init dictionaries, but not arbitrary ids', async () => {
-      const fake = fakeDocClient((name, input) => ({
-        Responses: { [Object.keys(input.RequestItems)[0]]: input.RequestItems[Object.keys(input.RequestItems)[0]].Keys.map(k => ({ _id: k._id, type: 'g', data: {} })) }
-      }));
+    it('caches init dictionaries per id, outside the list cache, but not arbitrary ids', async () => {
+      const requested = [];
+      const fake = fakeDocClient((name, input) => {
+        const [table] = Object.keys(input.RequestItems);
+        const keys = input.RequestItems[table].Keys.map(k => k._id);
+        requested.push(keys);
+        return { Responses: { [table]: keys.map(_id => ({ _id, type: 'g', data: { of: _id } })) } };
+      });
       globalThis.__TEST_DYNAMO_DOC_CLIENT = fake;
 
-      await MetadataDynamo.list({ fList: 'ruler,culture_de' });
+      expect(await MetadataDynamo.list({ fList: 'ruler,culture_de' })).to.deep.equal({ ruler: { of: 'ruler' }, culture_de: { of: 'culture_de' } });
       await MetadataDynamo.list({ fList: 'ruler,culture_de' });
       expect(fake.calls.BatchGetCommand).to.equal(1);
 
+      // Only the ids that aren't cached are read; other ids are not cached.
       for (let i = 0; i < 100; i += 1) await MetadataDynamo.list({ fList: `ruler,e_Random_${i}` });
       expect(fake.calls.BatchGetCommand).to.equal(101);
-      expect(metadataCache.size).to.equal(1);
+      expect(requested.slice(1).every(keys => keys.length === 1 && keys[0].startsWith('e_Random_'))).to.equal(true);
+      expect([...initCache.entries.keys()].sort()).to.deep.equal(['culture_de', 'ruler']);
+      expect(metadataCache.size).to.equal(0);
     });
 
-    it('a delete clears cached lists', async () => {
-      globalThis.__TEST_DYNAMO_DOC_CLIENT = fakeDocClient(() => ({ Items: [item(1)] }));
+    it('a delete clears cached lists, init dictionaries and the table index', async () => {
+      globalThis.__TEST_DYNAMO_DOC_CLIENT = fakeDocClient((name, input) => {
+        if (name === 'BatchGetCommand') return { Responses: { 'chronas-metadata': input.RequestItems['chronas-metadata'].Keys.map(k => item(k._id.slice(2))) } };
+        return { Items: [item(1)] };
+      });
       await MetadataDynamo.list({ type: 'e', subtype: 'ew', year: 1000, end: 50 });
+      await MetadataDynamo.list({ fList: 'ruler' });
+      await MetadataDynamo.list({ type: 'e', end: 5 });
       expect(metadataCache.size).to.equal(1);
+      expect(initCache.size).to.equal(1);
 
       await new MetadataDynamo({ _id: 'e_1' }).deleteOne();
       expect(metadataCache.size).to.equal(0);
+      expect(initCache.size).to.equal(0);
+      const { currentMetadataIndex } = await import('../../models/dynamo/metadata.dynamo.js');
+      expect(currentMetadataIndex()).to.equal(null);
     });
   });
 });

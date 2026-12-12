@@ -61,13 +61,17 @@ export function isPossibleKey(id) {
 
 /**
  * BatchGetItem with automatic retry for UnprocessedKeys.
- * DynamoDB may return partial results under throttling.
+ * DynamoDB may return partial results under throttling. Keys still
+ * unprocessed after the last retry come back as `UnprocessedKeys` (absent
+ * when every key was read), so a caller that must not use a partial result
+ * can fail instead.
  */
 export async function batchGetWithRetry(params, maxRetries = 3) {
   const { BatchGetCommand } = await import('@aws-sdk/lib-dynamodb');
   const client = getDocClient();
   const allItems = {};
   let request = params.RequestItems;
+  let unprocessed = null;
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     const result = await client.send(new BatchGetCommand({ RequestItems: request }));
@@ -75,11 +79,14 @@ export async function batchGetWithRetry(params, maxRetries = 3) {
       if (!allItems[table]) allItems[table] = [];
       allItems[table].push(...items);
     }
-    if (!result.UnprocessedKeys || Object.keys(result.UnprocessedKeys).length === 0) break;
+    unprocessed = result.UnprocessedKeys && Object.keys(result.UnprocessedKeys).length > 0
+      ? result.UnprocessedKeys
+      : null;
+    if (!unprocessed) break;
     if (attempt < maxRetries) {
       await new Promise(r => setTimeout(r, 100 * (attempt + 1)));
-      request = result.UnprocessedKeys;
+      request = unprocessed;
     }
   }
-  return { Responses: allItems };
+  return unprocessed ? { Responses: allItems, UnprocessedKeys: unprocessed } : { Responses: allItems };
 }

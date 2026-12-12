@@ -96,10 +96,21 @@ async function createAllTables() {
   }
 }
 
+// Seeding and clearing write to DynamoDB directly, past the models, as a
+// console edit would. A test that does so wants the API to read what it
+// wrote, as a fresh environment would; a write through the model clears its
+// caches itself.
+async function forgetCachedReads(tableName) {
+  if (tableName !== `${process.env.DYNAMODB_TABLE_PREFIX || 'chronas'}-metadata`) return;
+  const { clearMetadataCaches } = await import('../../models/dynamo/metadata.dynamo.js');
+  clearMetadataCaches();
+}
+
 export async function clearTable(tableName) {
   const docClient = globalThis.__TEST_DYNAMO_DOC_CLIENT;
   const def = TABLE_DEFS.find(d => d.TableName === tableName);
   if (!def) return;
+  await forgetCachedReads(tableName);
   const keyAttrs = def.KeySchema.map(k => k.AttributeName);
   let next;
   do {
@@ -124,6 +135,7 @@ export async function clearTable(tableName) {
 
 export async function seedTable(tableName, items) {
   if (!items || items.length === 0) return;
+  await forgetCachedReads(tableName);
   const docClient = globalThis.__TEST_DYNAMO_DOC_CLIENT;
   const chunks = [];
   for (let i = 0; i < items.length; i += 25) {

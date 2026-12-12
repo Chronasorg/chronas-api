@@ -6,7 +6,7 @@ import { GetCommand, ScanCommand } from '@aws-sdk/lib-dynamodb';
 
 import { setupDynamoLocal, seedTable, clearTable, getTestDocClient } from '../helpers/dynamodb-local.js';
 import { areaCache } from '../../models/dynamo/area.dynamo.js';
-import { metadataCache } from '../../models/dynamo/metadata.dynamo.js';
+import { clearMetadataCaches } from '../../models/dynamo/metadata.dynamo.js';
 
 /**
  * PUT /v1/areas/replace renames a ruler, culture or religion in every province
@@ -47,7 +47,7 @@ describe('## PUT /v1/areas/replace moves links and war participants', function (
 
   beforeEach(async () => {
     areaCache.clear();
-    metadataCache.clear();
+    clearMetadataCaches();
     await clearTable('chronas-areas');
     await seedTable('chronas-areas', areaYears(1000, 1015));
     await clearTable('chronas-markers');

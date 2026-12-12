@@ -1,4 +1,4 @@
-import { describe, it, before, beforeEach } from 'mocha';
+import { describe, it, before, beforeEach, afterEach } from 'mocha';
 import { expect } from 'chai';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
@@ -130,6 +130,104 @@ describe('## User and auth route security', () => {
         expect(res.status).to.equal(wrongPassword.status);
         expect(res.body.message).to.equal(wrongPassword.body.message);
       }
+    });
+  });
+
+  // A failed login must cost one bcrypt comparison whether or not the email
+  // has an account, so its timing doesn't tell which emails do.
+  describe('login does the same bcrypt work on every path', () => {
+    let realCompare;
+    let compared;
+    let DUMMY_PASSWORD_HASH;
+    let BCRYPT_ROUNDS;
+
+    before(async () => {
+      ({ DUMMY_PASSWORD_HASH, BCRYPT_ROUNDS } = await import('../../models/dynamo/user.dynamo.js'));
+    });
+
+    beforeEach(async () => {
+      // The login limiter allows 20 attempts per 15 minutes per client.
+      await clearTable('chronas-rate-limits');
+      realCompare = bcrypt.compare;
+      compared = [];
+      bcrypt.compare = (password, hash, ...rest) => {
+        compared.push({ password, hash });
+        return realCompare(password, hash, ...rest);
+      };
+    });
+
+    afterEach(() => {
+      bcrypt.compare = realCompare;
+    });
+
+    const login = body => request(app).post('/v1/auth/login').send(body);
+    const storedHash = async id => (await getUser(id)).password;
+
+    it('the dummy hash is a constant bcrypt hash with the cost of stored passwords', () => {
+      expect(isPasswordHash(DUMMY_PASSWORD_HASH)).to.equal(true);
+      expect(bcrypt.getRounds(DUMMY_PASSWORD_HASH)).to.equal(BCRYPT_ROUNDS);
+      expect(BCRYPT_ROUNDS).to.equal(10);
+    });
+
+    it('an unknown email, an account without a password and an email in another case compare with the dummy hash', async () => {
+      await seedTable('chronas-users', [
+        { _id: 'nopass@example.com', email: 'nopass@example.com', username: 'nopass', privilege: 1 },
+        { _id: 'plain@example.com', email: 'plain@example.com', username: 'plain', privilege: 1, password: 'not-a-hash' }
+      ]);
+      const cases = [
+        { email: 'nobody@example.com', password: 'guess-123' },
+        { email: 'nopass@example.com', password: 'guess-123' },
+        { email: 'plain@example.com', password: 'not-a-hash' },
+        // The right password, but the email in another case than stored.
+        { email: 'Alice@Example.com', password: PASSWORDS.alice }
+      ];
+      for (const body of cases) {
+        compared = [];
+        const res = await login(body);
+        expect(res.status, body.email).to.equal(401);
+        expect(res.body.message, body.email).to.equal('Authentication error');
+        expect(compared, body.email).to.deep.equal([{ password: body.password, hash: DUMMY_PASSWORD_HASH }]);
+      }
+    });
+
+    it('a wrong and a right password compare with the stored hash, once', async () => {
+      const wrong = await login({ email: 'alice@example.com', password: 'guess-123' });
+      expect(wrong.status).to.equal(401);
+      expect(wrong.body.message).to.equal('Authentication error');
+      expect(compared).to.deep.equal([{ password: 'guess-123', hash: await storedHash('alice@example.com') }]);
+
+      compared = [];
+      const right = await login({ email: 'alice@example.com', password: PASSWORDS.alice });
+      expect(right.status).to.equal(200);
+      expect(Object.keys(right.body).sort()).to.deep.equal(['token', 'username']);
+      expect(compared).to.deep.equal([{ password: PASSWORDS.alice, hash: await storedHash('alice@example.com') }]);
+    });
+
+    it('never logs in without a stored hash, even if the comparison said yes', async () => {
+      bcrypt.compare = async () => true;
+      for (const email of ['nobody@example.com', 'Alice@Example.com']) {
+        const res = await login({ email, password: 'anything' });
+        expect(res.status, email).to.equal(401);
+      }
+    });
+
+    it('a request whose body was not parsed is still a 401 and costs one comparison, without a lookup', async () => {
+      const docClient = globalThis.__TEST_DYNAMO_DOC_CLIENT;
+      const realSend = docClient.send;
+      const tables = [];
+      docClient.send = (command, ...rest) => {
+        tables.push(command.input?.TableName);
+        return realSend.call(docClient, command, ...rest);
+      };
+      try {
+        const res = await request(app).post('/v1/auth/login').set('Content-Type', 'text/plain').send('email=alice@example.com');
+        expect(res.status).to.equal(401);
+        expect(res.body.message).to.equal('Authentication error');
+      } finally {
+        docClient.send = realSend;
+      }
+      expect(compared.map(c => c.hash)).to.deep.equal([DUMMY_PASSWORD_HASH]);
+      expect(tables).to.not.include('chronas-users');
     });
   });
 

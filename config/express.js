@@ -2,7 +2,6 @@ import express from 'express';
 import logger from 'morgan';
 // body-parser is now built into Express 4.16+
 import compress from 'compression';
-import cors from 'cors';
 import httpStatus from 'http-status';
 import expressWinston from 'express-winston';
 import expressValidation from 'express-validation';
@@ -14,13 +13,23 @@ import { trackDataAge } from '../server/helpers/edge-cache.js';
 
 import winstonInstance from './winston.js';
 import { config } from './config.js';
-import { corsOptions } from './cors.js';
+import { corsForRequest, refuseCachingUnlessOriginAllowed } from './cors.js';
 import { buildErrorLoggerOptions } from './error-logger-options.js';
 import { log5xxResponses } from './http-5xx-log.js';
 import { createPerformanceMiddleware } from './performance.js';
 
+const KB = 1024;
+// Bodies of requests without an Authorization header: the only anonymous
+// route that takes one is POST /v1/auth/login. With one, 5 MB: admin area
+// range edits need it.
+export const ANONYMOUS_BODY_LIMIT = 16 * KB;
+export const BODY_LIMIT = 5 * KB * KB;
+
 const app = express();
 
+// Express would add X-Powered-By to every response, and helmet only removes
+// it from the responses it sees.
+app.disable('x-powered-by');
 app.set('trust proxy', 2);
 
 // Nothing is cacheable unless a handler opts in with `Cache-Control: public`
@@ -31,6 +40,11 @@ app.use((req, res, next) => {
   next();
 });
 
+// A request whose Origin is anything but exactly one allowed origin stays
+// no-store whatever a handler sets: the edge keys public responses on Origin
+// (config/cors.js).
+app.use(refuseCachingUnlessOriginAllowed);
+
 // One console.error line per 5xx response (config/http-5xx-log.js).
 app.use(log5xxResponses());
 
@@ -38,18 +52,41 @@ if (config.env === 'development') {
   app.use(logger('dev'));
 }
 
-// parse body params and attach them to req.body (built into Express 4.16+)
-app.use(express.json({ limit: '5mb' }));
-app.use(express.urlencoded({ extended: true, limit: '5mb' }));
+// Security headers and CORS come before the body parsers, so the errors
+// those answer (malformed JSON, a body that is too large) carry them too.
+app.use(helmet());
+app.use(corsForRequest());
+
+const bodyLimit = req => (req.headers.authorization ? BODY_LIMIT : ANONYMOUS_BODY_LIMIT);
+
+// A body announced larger than the limit is refused before any of it is
+// read. The parsers would refuse it too, but only after reading off the
+// whole announced length. In production the platform hands a request to
+// Node only once its body has arrived, so there this saves reading and
+// parsing a body that is too large. The connection closes after this
+// answer, so unread bytes can't become the next request.
+app.use((req, res, next) => {
+  const length = Number(req.headers['content-length']);
+  if (!(length > bodyLimit(req))) return next();
+  res.set('Connection', 'close');
+  return next(new APIError('request entity too large', httpStatus.REQUEST_ENTITY_TOO_LARGE));
+});
+
+// parse body params and attach them to req.body (built into Express 4.16+),
+// with the limit above for bodies sent without a Content-Length.
+const byAuthorization = (anonymous, authorized) => (req, res, next) =>
+  (req.headers.authorization ? authorized : anonymous)(req, res, next);
+app.use(byAuthorization(
+  express.json({ limit: ANONYMOUS_BODY_LIMIT }),
+  express.json({ limit: BODY_LIMIT })
+));
+app.use(byAuthorization(
+  express.urlencoded({ extended: true, limit: ANONYMOUS_BODY_LIMIT }),
+  express.urlencoded({ extended: true, limit: BODY_LIMIT })
+));
 
 app.use(compress());
 // No method-override: Lambda strips X-HTTP-Method-Override and its variants.
-
-// secure apps by setting various HTTP headers
-app.use(helmet());
-
-// enable CORS - Cross Origin Resource Sharing
-app.use(cors(corsOptions));
 
 // Warn about requests slower than 5 s (Web Functions have no latency metric).
 app.use(createPerformanceMiddleware());

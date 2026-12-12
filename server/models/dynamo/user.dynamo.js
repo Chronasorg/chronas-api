@@ -12,8 +12,19 @@ import { getDocClient, getDynamoClient, tableName, isPossibleKey } from './dynam
 const TABLE = tableName('users');
 
 // Matches the work factor of the hashes written before the DynamoDB migration.
-const BCRYPT_ROUNDS = 10;
+export const BCRYPT_ROUNDS = 10;
 const BCRYPT_HASH = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/;
+
+/**
+ * A bcrypt hash with the cost of BCRYPT_ROUNDS, of random bytes that were
+ * thrown away; written here once, not computed at startup. Login compares
+ * the password with it when there is no usable stored hash (no account, an
+ * account without a password, the email in another case), so every failed
+ * login does the same bcrypt work and its timing doesn't tell which emails
+ * have an account. It never logs anyone in: without a usable stored hash
+ * login fails whatever the comparison says.
+ */
+export const DUMMY_PASSWORD_HASH = '$2b$10$HKmTX4C0LMivjo/O6.NoTulqav0Ie9T5omPIPctqzLWbrOc6hnJsa';
 
 export function isPasswordHash(value) {
   return typeof value === 'string' && BCRYPT_HASH.test(value);

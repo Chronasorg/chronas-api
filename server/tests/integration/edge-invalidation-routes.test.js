@@ -6,7 +6,7 @@ import jwt from 'jsonwebtoken';
 import { setupDynamoLocal, seedTable, clearTable } from '../helpers/dynamodb-local.js';
 import { useSchedulerForTests } from '../../helpers/edge-invalidation.js';
 import { areaCache } from '../../models/dynamo/area.dynamo.js';
-import { metadataCache } from '../../models/dynamo/metadata.dynamo.js';
+import { clearMetadataCaches } from '../../models/dynamo/metadata.dynamo.js';
 
 /**
  * Every write route that changes public map data marks the resources whose
@@ -60,7 +60,7 @@ describe('## Edge invalidation: write routes mark what they change', function ()
 
   beforeEach(async () => {
     areaCache.clear();
-    metadataCache.clear();
+    clearMetadataCaches();
     await clearTable('chronas-areas');
     await seedTable('chronas-areas', areaYears(1000, 1012));
     await clearTable('chronas-markers');
