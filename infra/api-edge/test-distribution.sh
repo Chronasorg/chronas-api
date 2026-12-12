@@ -23,11 +23,12 @@ case "${ARGS[0]:-}" in
     [[ -z "$FOUND" ]] || die "a test distribution already exists: $FOUND"
     # A failure inside $(…) only ends the subshell, so stop here explicitly.
     POLICY_IDS="$(policy_ids)" || exit 1
-    read -r DYNAMIC_ID PUBLIC_ID <<< "$POLICY_IDS"
+    read -r DYNAMIC_ID PUBLIC_ID HEADERS_ID <<< "$POLICY_IDS"
+    [[ "$HEADERS_ID" != missing ]] || die "$(response_headers_policy_name) is missing; run policies.sh first"
     DIR="$(backup_dir test-distribution)"
     aws_cli cloudfront get-distribution-config --id "$DISTRIBUTION_ID" --output json > "$DIR/live.json"
-    edge_config render --live "$DIR/live.json" --dynamic-id "$DYNAMIC_ID" --public-id "$PUBLIC_ID" --test-distribution \
-      "${ARGS[@]:1}" > "$DIR/test-config.json"
+    edge_config render --live "$DIR/live.json" --dynamic-id "$DYNAMIC_ID" --public-id "$PUBLIC_ID" --response-headers-id "$HEADERS_ID" \
+      --test-distribution "${ARGS[@]:1}" > "$DIR/test-config.json"
     log "Test distribution config: $DIR/test-config.json"
     if confirmed "create test distribution"; then
       CREATED="$(aws_cli cloudfront create-distribution --distribution-config "file://$DIR/test-config.json" \

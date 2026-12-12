@@ -1,14 +1,14 @@
 import { describe, it } from 'mocha';
 import { expect } from 'chai';
-import { execFileSync } from 'child_process';
-import { mkdtempSync, readFileSync, rmSync, symlinkSync } from 'fs';
+import { execFileSync, spawnSync } from 'child_process';
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'fs';
 import os from 'os';
 import { fileURLToPath, pathToFileURL } from 'url';
 import path from 'path';
 
 import {
-  renderDistributionConfig, validateDistributionConfig, checkPolicy, isMainModule, POLICY_SPECS, PREVIOUS_POLICY_SPECS, ORIGIN_HTTP_VERSION,
-  ALL_VIEWER_EXCEPT_HOST_ID, PUBLIC_PATHS, TEMPORARY_PATHS, WEB_FUNCTION_ORIGIN_ID
+  renderDistributionConfig, validateDistributionConfig, checkPolicy, checkResponseHeadersPolicy, isMainModule, POLICY_SPECS, PREVIOUS_POLICY_SPECS,
+  ORIGIN_HTTP_VERSION, RESPONSE_HEADERS_POLICY_SPEC, RESPONSE_HEADERS_NONE, ALL_VIEWER_EXCEPT_HOST_ID, PUBLIC_PATHS, TEMPORARY_PATHS, WEB_FUNCTION_ORIGIN_ID
 } from '../../../infra/api-edge/edge-config.mjs';
 
 /**
@@ -23,8 +23,21 @@ const LIVE = fixture('live-distribution-config-2026-10-13.json');
 // The live distribution after the cutover: everything on the Web Function,
 // public behaviors on ChronasApiPublicV3.
 const LIVE_2026_10_28 = fixture('live-distribution-config-2026-10-28.json');
-const LIVE_IDS = { dynamic: '113a9e01-bbbd-46f8-bbd5-760b70b2ab47', publicV3: '0862a230-d0d7-40d0-a421-fcfcf7381ea2' };
-const policyIds = { dynamic: 'dyn-0000', public: 'pub-0000' };
+// The live distribution on 2026-12-11: public behaviors on ChronasApiPublicV4,
+// HTTP/2 to the origin, no response headers policy yet.
+const LIVE_2026_12_11 = fixture('live-distribution-config-2026-12-11.json');
+const LIVE_IDS = {
+  dynamic: '113a9e01-bbbd-46f8-bbd5-760b70b2ab47', publicV3: '0862a230-d0d7-40d0-a421-fcfcf7381ea2', publicV4: '0cdec506-5eec-4b4e-9b91-9b1a1746456b'
+};
+const HEADERS_ID = 'rh-0000';
+const policyIds = { dynamic: 'dyn-0000', public: 'pub-0000', responseHeaders: HEADERS_ID };
+const allBehaviors = config => [config.DefaultCacheBehavior, ...config.CacheBehaviors.Items];
+// What a render adds to a live config from before the response headers policy.
+function withHeadersPolicy(live, id = HEADERS_ID) {
+  const expected = JSON.parse(JSON.stringify(live));
+  allBehaviors(expected).forEach((b) => { b.ResponseHeadersPolicyId = id; });
+  return expected;
+}
 
 describe('## api-edge CloudFront config', () => {
   describe('# render (P4 behaviors on the live distribution)', () => {
@@ -121,12 +134,13 @@ describe('## api-edge CloudFront config', () => {
   });
 
   describe('# render (ChronasApiPublicV4 on the live distribution of 2026-10-28)', () => {
-    const v4Ids = { dynamic: LIVE_IDS.dynamic, public: 'v4-0000' };
+    const v4Ids = { dynamic: LIVE_IDS.dynamic, public: 'v4-0000', responseHeaders: HEADERS_ID };
     const assign = { default: WEB_FUNCTION_ORIGIN_ID, areas: WEB_FUNCTION_ORIGIN_ID, metadata: WEB_FUNCTION_ORIGIN_ID, markers: WEB_FUNCTION_ORIGIN_ID };
 
     it('the live config is valid with the previous public policy, which the drift check accepts', () => {
-      expect(validateDistributionConfig(LIVE_2026_10_28, { policyIds: { dynamic: LIVE_IDS.dynamic, public: LIVE_IDS.publicV3 } })).to.deep.equal([]);
-      expect(validateDistributionConfig(LIVE_2026_10_28, { policyIds: v4Ids })).to.deep.equal(
+      const before = { dynamic: LIVE_IDS.dynamic, public: LIVE_IDS.publicV3, responseHeaders: RESPONSE_HEADERS_NONE };
+      expect(validateDistributionConfig(LIVE_2026_10_28, { policyIds: before })).to.deep.equal([]);
+      expect(validateDistributionConfig(LIVE_2026_10_28, { policyIds: { ...v4Ids, responseHeaders: RESPONSE_HEADERS_NONE } })).to.deep.equal(
         PUBLIC_PATHS.map(p => `behavior ${p}: cache policy ${LIVE_IDS.publicV3}, expected v4-0000`)
       );
     });
@@ -134,7 +148,8 @@ describe('## api-edge CloudFront config', () => {
     it('moving to V4 changes only the cache policy of the three public behaviors', () => {
       const config = renderDistributionConfig(LIVE_2026_10_28, { policyIds: v4Ids, assign, dropApiGateway: true });
       expect(validateDistributionConfig(config, { policyIds: v4Ids })).to.deep.equal([]);
-      const expected = JSON.parse(JSON.stringify(LIVE_2026_10_28));
+      // (and adds the response headers policy, which every render attaches; below)
+      const expected = withHeadersPolicy(LIVE_2026_10_28);
       expected.CacheBehaviors.Items.forEach((b) => { b.CachePolicyId = 'v4-0000'; });
       // and HTTP/2 to the origin, which every render sets (below)
       expected.Origins.Items[0].CustomOriginConfig.OriginHttpVersion = ORIGIN_HTTP_VERSION;
@@ -148,19 +163,20 @@ describe('## api-edge CloudFront config', () => {
   });
 
   describe('# HTTP/2 to the Web Function origin (#241)', () => {
-    const ids = { dynamic: LIVE_IDS.dynamic, public: LIVE_IDS.publicV3 };
+    const ids = { dynamic: LIVE_IDS.dynamic, public: LIVE_IDS.publicV3, responseHeaders: HEADERS_ID };
+    const before = { ...ids, responseHeaders: RESPONSE_HEADERS_NONE };
     const assign = { default: WEB_FUNCTION_ORIGIN_ID, areas: WEB_FUNCTION_ORIGIN_ID, metadata: WEB_FUNCTION_ORIGIN_ID, markers: WEB_FUNCTION_ORIGIN_ID };
     const originOf = config => config.Origins.Items.find(o => o.Id === WEB_FUNCTION_ORIGIN_ID).CustomOriginConfig;
 
     it('a live config from before the setting has no OriginHttpVersion and still passes the drift check', () => {
       expect(originOf(LIVE_2026_10_28)).to.not.have.property('OriginHttpVersion');
-      expect(validateDistributionConfig(LIVE_2026_10_28, { policyIds: ids })).to.deep.equal([]);
+      expect(validateDistributionConfig(LIVE_2026_10_28, { policyIds: before })).to.deep.equal([]);
     });
 
     it('a render adds it to the origin copied from the live config, and changes nothing else', () => {
       const config = renderDistributionConfig(LIVE_2026_10_28, { policyIds: ids, assign, dropApiGateway: true });
       expect(originOf(config).OriginHttpVersion).to.equal('http2');
-      const expected = JSON.parse(JSON.stringify(LIVE_2026_10_28));
+      const expected = withHeadersPolicy(LIVE_2026_10_28);
       expected.Origins.Items[0].CustomOriginConfig.OriginHttpVersion = 'http2';
       expect(config).to.deep.equal(expected);
       expect(validateDistributionConfig(config, { policyIds: ids, requireOriginHttp2: true })).to.deep.equal([]);
@@ -179,7 +195,7 @@ describe('## api-edge CloudFront config', () => {
     });
 
     it('the strict check names a config where an older CLI dropped the field or set HTTP/1.1', () => {
-      expect(validateDistributionConfig(LIVE_2026_10_28, { policyIds: ids, requireOriginHttp2: true }))
+      expect(validateDistributionConfig(LIVE_2026_10_28, { policyIds: before, requireOriginHttp2: true }))
         .to.deep.equal(['WebFunctionOrigin must offer HTTP/2 to the origin (OriginHttpVersion http2), has nothing']);
       const downgraded = renderDistributionConfig(LIVE_2026_10_28, { policyIds: ids, assign, dropApiGateway: true });
       originOf(downgraded).OriginHttpVersion = 'http1.1';
@@ -220,6 +236,81 @@ describe('## api-edge CloudFront config', () => {
     });
   });
 
+  describe('# response headers policy (ChronasApiResponseHeadersV1)', () => {
+    const ids = { dynamic: LIVE_IDS.dynamic, public: LIVE_IDS.publicV4, responseHeaders: HEADERS_ID };
+    const before = { ...ids, responseHeaders: RESPONSE_HEADERS_NONE };
+    const assign = { default: WEB_FUNCTION_ORIGIN_ID, areas: WEB_FUNCTION_ORIGIN_ID, metadata: WEB_FUNCTION_ORIGIN_ID, markers: WEB_FUNCTION_ORIGIN_ID };
+
+    it('every behavior of a render gets it, the temporary ones too', () => {
+      const config = renderDistributionConfig(LIVE, { policyIds, temporary: true });
+      expect(allBehaviors(config)).to.have.length(1 + TEMPORARY_PATHS.length + PUBLIC_PATHS.length);
+      allBehaviors(config).forEach(b => expect(b.ResponseHeadersPolicyId, b.PathPattern || 'default').to.equal(HEADERS_ID));
+    });
+
+    it('the live config of 2026-12-11 has none, which the drift check accepts as the state before', () => {
+      allBehaviors(LIVE_2026_12_11).forEach(b => expect(b).to.not.have.property('ResponseHeadersPolicyId'));
+      expect(validateDistributionConfig(LIVE_2026_12_11, { policyIds: before, requireOriginHttp2: true })).to.deep.equal([]);
+      expect(validateDistributionConfig(LIVE_2026_12_11, { policyIds: ids })).to.deep.equal(
+        ['default behavior', ...PUBLIC_PATHS.map(p => `behavior ${p}`)].map(label => `${label}: response headers policy none, expected ${HEADERS_ID}`)
+      );
+    });
+
+    it('attaching it to the live config of 2026-12-11 changes only ResponseHeadersPolicyId on the four behaviors', () => {
+      const config = renderDistributionConfig(LIVE_2026_12_11, { policyIds: ids, assign, dropApiGateway: true });
+      expect(validateDistributionConfig(config, { policyIds: ids, requireOriginHttp2: true })).to.deep.equal([]);
+      expect(config).to.deep.equal(withHeadersPolicy(LIVE_2026_12_11));
+      expect(renderDistributionConfig(config, { policyIds: ids, assign, dropApiGateway: true })).to.deep.equal(config);
+    });
+
+    it('a config with it is not the state before, and an empty id counts as none', () => {
+      const config = renderDistributionConfig(LIVE_2026_12_11, { policyIds: ids, assign, dropApiGateway: true });
+      expect(validateDistributionConfig(config, { policyIds: before })).to.have.length(4);
+      expect(validateDistributionConfig(renderDistributionConfig(LIVE_2026_12_11, { policyIds: { ...ids, responseHeaders: 'other' }, assign }), { policyIds: ids }))
+        .to.include(`behavior /v1/metadata*: response headers policy other, expected ${HEADERS_ID}`);
+      const empty = withHeadersPolicy(LIVE_2026_12_11, '');
+      expect(validateDistributionConfig(empty, { policyIds: before })).to.deep.equal([]);
+    });
+
+    it('a render needs the id and never renders the state before; validate needs to be told which state', () => {
+      expect(() => renderDistributionConfig(LIVE_2026_12_11, { policyIds: { dynamic: 'd', public: 'p' }, assign })).to.throw('policyIds.responseHeaders are required');
+      expect(() => renderDistributionConfig(LIVE_2026_12_11, { policyIds: before, assign })).to.throw('always attaches the response headers policy');
+      expect(() => validateDistributionConfig(LIVE_2026_12_11, { policyIds: { dynamic: ids.dynamic, public: ids.public } })).to.throw('policyIds.responseHeaders is required');
+    });
+
+    it('removes exactly lambda-web-logstream and X-Powered-By, keeps lambda-web-request-id and sets nothing', () => {
+      const spec = RESPONSE_HEADERS_POLICY_SPEC;
+      expect(spec.Name).to.equal('ChronasApiResponseHeadersV1');
+      expect(spec.RemoveHeadersConfig.Items.map(i => i.Header.toLowerCase()).sort()).to.deep.equal(['lambda-web-logstream', 'x-powered-by']);
+      expect(spec.RemoveHeadersConfig.Quantity).to.equal(spec.RemoveHeadersConfig.Items.length);
+      expect(Object.keys(spec).sort()).to.deep.equal(['Comment', 'Name', 'RemoveHeadersConfig']);
+      expect(spec.Comment.length).to.be.at.most(128);
+      // Headers CloudFront refuses to remove (CloudFront Developer Guide,
+      // "Remove headers"): none of them is in the list.
+      const fixed = /^(connection|content-encoding|content-length|expect|host|keep-alive|proxy-.*|trailer|transfer-encoding|upgrade|via|warning|x-accel-.*|x-amz-cf-.*|x-amzn-.*|x-edge-.*|x-forwarded-proto|x-real-ip)$/;
+      spec.RemoveHeadersConfig.Items.forEach(i => expect(i.Header.toLowerCase()).to.not.match(fixed));
+    });
+
+    it('checkResponseHeadersPolicy accepts the spec in any header case and catches every other setting', () => {
+      const spec = RESPONSE_HEADERS_POLICY_SPEC;
+      expect(checkResponseHeadersPolicy(spec)).to.deep.equal([]);
+      const upper = { ...spec, RemoveHeadersConfig: { Quantity: 2, Items: [{ Header: 'X-POWERED-BY' }, { Header: 'Lambda-Web-Logstream' }] } };
+      expect(checkResponseHeadersPolicy(upper)).to.deep.equal([]);
+      const removing = headers => ({ ...spec, RemoveHeadersConfig: { Quantity: headers.length, Items: headers.map(Header => ({ Header })) } });
+      expect(checkResponseHeadersPolicy(removing(['lambda-web-logstream', 'x-powered-by', 'lambda-web-request-id'])))
+        .to.deep.equal(['removes lambda-web-logstream,lambda-web-request-id,x-powered-by, expected lambda-web-logstream,x-powered-by']);
+      expect(checkResponseHeadersPolicy(removing(['x-powered-by']))).to.have.length(1);
+      expect(checkResponseHeadersPolicy({ ...spec, RemoveHeadersConfig: undefined })).to.deep.equal(['removes nothing, expected lambda-web-logstream,x-powered-by']);
+      expect(checkResponseHeadersPolicy({ ...spec, RemoveHeadersConfig: { ...spec.RemoveHeadersConfig, Quantity: 3 } })).to.have.length(1);
+      expect(checkResponseHeadersPolicy({ ...spec, Name: 'ChronasApiResponseHeadersV0' })).to.deep.equal(['Name is ChronasApiResponseHeadersV0, expected ChronasApiResponseHeadersV1']);
+      expect(checkResponseHeadersPolicy({ ...spec, SecurityHeadersConfig: { FrameOptions: { FrameOption: 'DENY', Override: true } } })).to.deep.equal(['must not set security headers (the app does)']);
+      expect(checkResponseHeadersPolicy({ ...spec, CorsConfig: { AccessControlAllowCredentials: false } })).to.deep.equal(['must not set CORS headers (the app does)']);
+      expect(checkResponseHeadersPolicy({ ...spec, CustomHeadersConfig: { Quantity: 1, Items: [{ Header: 'X-A', Value: 'b', Override: true }] } })).to.deep.equal(['must not add custom headers']);
+      expect(checkResponseHeadersPolicy({ ...spec, ServerTimingHeadersConfig: { Enabled: true, SamplingRate: 1 } })).to.deep.equal(['must not add Server-Timing']);
+      // What the API returns for settings that are off.
+      expect(checkResponseHeadersPolicy({ ...spec, CustomHeadersConfig: { Quantity: 0 }, ServerTimingHeadersConfig: { Enabled: false }, SecurityHeadersConfig: {} })).to.deep.equal([]);
+    });
+  });
+
   // lib.sh runs `node "$EDGE_DIR/edge-config.mjs"` with the directory as
   // given. Through a symlink (macOS /tmp is /private/tmp) the old check
   // compared the real module URL with the symlinked argv[1]: the command
@@ -236,6 +327,39 @@ describe('## api-edge CloudFront config', () => {
           expect(JSON.parse(run(script, 'policy-spec', 'public')), script).to.deep.equal(POLICY_SPECS.public);
           expect(run(script, 'previous-policy-name', 'public'), script).to.equal('ChronasApiPublicV3\n');
         }
+      } finally {
+        rmSync(tmp, { recursive: true, force: true });
+      }
+    });
+
+    it('prints and checks the response headers policy, and validate needs --response-headers-id', () => {
+      const script = path.join(EDGE_DIR, 'edge-config.mjs');
+      const tmp = mkdtempSync(path.join(os.tmpdir(), 'edge-config-'));
+      const call = (...args) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
+      try {
+        expect(JSON.parse(run(script, 'response-headers-policy-spec'))).to.deep.equal(RESPONSE_HEADERS_POLICY_SPEC);
+        const policy = path.join(tmp, 'policy.json');
+        // As `get-response-headers-policy-config --query ResponseHeadersPolicyConfig` prints it, and with the ETag wrapper.
+        writeFileSync(policy, JSON.stringify(RESPONSE_HEADERS_POLICY_SPEC));
+        expect(call('check-response-headers-policy', '--config', policy)).to.include({ status: 0, stdout: 'response headers policy matches\n' });
+        writeFileSync(policy, JSON.stringify({ ETag: 'E1', ResponseHeadersPolicyConfig: { ...RESPONSE_HEADERS_POLICY_SPEC, CorsConfig: {} } }));
+        const differs = call('check-response-headers-policy', '--config', policy);
+        expect(differs.status).to.equal(1);
+        expect(differs.stderr).to.include('must not set CORS headers');
+
+        const live = path.join(tmp, 'live.json');
+        writeFileSync(live, JSON.stringify({ ETag: 'E1', DistributionConfig: LIVE_2026_12_11 }));
+        const common = ['validate', '--config', live, '--dynamic-id', LIVE_IDS.dynamic, '--public-id', LIVE_IDS.publicV4];
+        expect(call(...common, '--response-headers-id', 'none', '--require-origin-http2')).to.include({ status: 0, stdout: 'valid\n' });
+        expect(call(...common, '--response-headers-id', HEADERS_ID).status).to.equal(1);
+        const without = call(...common);
+        expect(without.status).to.equal(1);
+        expect(without.stderr).to.include('policyIds.responseHeaders is required');
+
+        const target = call('render', '--live', live, '--dynamic-id', LIVE_IDS.dynamic, '--public-id', LIVE_IDS.publicV4, '--response-headers-id', HEADERS_ID,
+          '--assign', 'default=WebFunctionOrigin,areas=WebFunctionOrigin,metadata=WebFunctionOrigin,markers=WebFunctionOrigin', '--drop-api-gateway');
+        expect(target.status, target.stderr).to.equal(0);
+        expect(JSON.parse(target.stdout)).to.deep.equal(withHeadersPolicy(LIVE_2026_12_11));
       } finally {
         rmSync(tmp, { recursive: true, force: true });
       }

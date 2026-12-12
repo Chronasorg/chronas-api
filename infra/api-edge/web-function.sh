@@ -39,7 +39,7 @@ upload_artifact() {
 # one, so everything is passed every time. No secrets: JWT_SECRET comes from
 # the SSM SecureString /chronas/jwt-secret at startup (config/bootstrap.js),
 # a copy of the Secrets Manager value made with jwt-secret-ssm.sh.
-# Logging: warnings and errors only; the log groups keep 3 days.
+# Logging: warnings and errors only; the log groups keep WEB_LOG_RETENTION_DAYS (30) days.
 revision_json() {
   local key="$1" version="$2" commit="$3"
   jq -n --arg bucket "$WEB_ARTIFACT_BUCKET" --arg key "$key" --arg version "$version" --arg role "$ROLE_ARN" --arg commit "$commit" --arg dist "$DISTRIBUTION_ID" '{

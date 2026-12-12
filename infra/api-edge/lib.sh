@@ -75,17 +75,22 @@ edge_config() { node "$EDGE_DIR/edge-config.mjs" "$@"; }
 # Name of a cache policy spec (dynamic, public, publicV3) in edge-config.mjs.
 policy_name() { edge_config policy-spec "$1" | jq -r .Name; }
 
-# Prints "<dynamic-id> <public-id>"; fails if either policy is missing or differs.
+# Prints "<dynamic-id> <public-id> <response-headers-id>"; fails if a cache
+# policy is missing or a policy differs from its spec. A missing response
+# headers policy prints "missing" instead of its id (the caller decides).
 # Call it as POLICY_IDS="$(policy_ids)" || exit 1: a failure inside $(…) only
-# ends the subshell.
+# ends the subshell, and set -e doesn't apply inside it (bash clears errexit
+# in command substitutions), so every check here ends with die.
 policy_ids() {
-  local dynamic public
-  dynamic="$(policy_id_by_name "$(policy_name dynamic)")"
-  public="$(policy_id_by_name "$(policy_name public)")"
+  local dynamic public headers
+  dynamic="$(policy_id_by_name "$(policy_name dynamic)")" || die "can't list the cache policies"
+  public="$(policy_id_by_name "$(policy_name public)")" || die "can't list the cache policies"
   [[ -n "$dynamic" && -n "$public" ]] || die "cache policies missing; run policies.sh first"
   check_policy "$dynamic" dynamic
   check_policy "$public" public
-  echo "$dynamic $public"
+  headers="$(response_headers_policy_id_by_name "$(response_headers_policy_name)")" || die "can't list the response headers policies"
+  if [[ -n "$headers" ]]; then check_response_headers_policy "$headers"; else headers="missing"; fi
+  echo "$dynamic $public $headers"
 }
 
 policy_id_by_name() {
@@ -97,8 +102,27 @@ policy_id_by_name() {
 check_policy() {
   local tmp
   tmp="$(mktemp)"
-  aws_cli cloudfront get-cache-policy-config --id "$1" --query CachePolicyConfig --output json > "$tmp"
-  edge_config check-policy --spec "$2" --config "$tmp" >&2
+  aws_cli cloudfront get-cache-policy-config --id "$1" --query CachePolicyConfig --output json > "$tmp" \
+    || { rm -f "$tmp"; die "can't read cache policy $1"; }
+  edge_config check-policy --spec "$2" --config "$tmp" >&2 || { rm -f "$tmp"; die "cache policy $1 differs from the $2 spec"; }
+  rm -f "$tmp"
+}
+
+# Name of the response headers policy in edge-config.mjs (ChronasApiResponseHeadersV1).
+response_headers_policy_name() { edge_config response-headers-policy-spec | jq -r .Name; }
+
+response_headers_policy_id_by_name() {
+  aws_cli cloudfront list-response-headers-policies --type custom \
+    --query "ResponseHeadersPolicyList.Items[?ResponseHeadersPolicy.ResponseHeadersPolicyConfig.Name=='$1'].ResponseHeadersPolicy.Id | [0]" --output text \
+    | sed 's/^None$//'
+}
+
+check_response_headers_policy() {
+  local tmp
+  tmp="$(mktemp)"
+  aws_cli cloudfront get-response-headers-policy-config --id "$1" --query ResponseHeadersPolicyConfig --output json > "$tmp" \
+    || { rm -f "$tmp"; die "can't read response headers policy $1"; }
+  edge_config check-response-headers-policy --config "$tmp" >&2 || { rm -f "$tmp"; die "response headers policy $1 differs from its spec"; }
   rm -f "$tmp"
 }
 

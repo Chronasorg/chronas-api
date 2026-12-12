@@ -18,7 +18,7 @@ on:
           - snapshot
           - verify
           - policies
-          - logging
+          - edge-logs
           - test-dist-create
           - test-dist-verify
           - test-dist-delete
@@ -27,7 +27,7 @@ on:
           - restore
           - dns-status
       args:
-        description: "Extra arguments: e.g. '--assign markers=WebFunctionOrigin' for origin, '<run-id>/api-edge/<snapshot-dir>' for restore"
+        description: "Extra arguments: e.g. '--assign markers=WebFunctionOrigin' for origin, '<run-id>/api-edge/<snapshot-dir>' for restore, 'enable' or 'disable' for edge-logs"
         required: false
         default: ''
       confirm:
@@ -103,7 +103,7 @@ jobs:
             snapshot)         ./snapshot.sh manual ;;
             verify)           node verify.mjs --base https://api.chronas.org --out ../backups/verify.json "${EXTRA[@]}" ;;
             policies)         ./policies.sh "${APPLY[@]}" ;;
-            logging)          ./logging.sh "${APPLY[@]}" ;;
+            edge-logs)        ./edge-logs.sh "${EXTRA[@]}" "${APPLY[@]}" ;;
             test-dist-create) ./test-distribution.sh create "${APPLY[@]}" ;;
             test-dist-delete) ./test-distribution.sh delete "${APPLY[@]}" ;;
             test-dist-verify)
@@ -121,7 +121,7 @@ jobs:
             dns-status)       ./route53.sh status ;;
           esac
 
-      # Snapshots hold distribution, policy, DNS and API Gateway configuration
+      # Snapshots hold distribution, policy, DNS and log delivery configuration
       # only: no Lambda environment and no secrets.
       - name: Keep snapshots
         if: always()

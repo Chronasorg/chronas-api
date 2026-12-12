@@ -4,13 +4,16 @@
  * (docs/API_CLOUDFRONT_WEB_FUNCTIONS_PLAN.md §6), as pure functions so PR CI
  * can test them against a fixture of the live config.
  *
- *   node edge-config.mjs render   --live live.json --dynamic-id ID --public-id ID [--assign default=WebFunctionOrigin,...]
- *                                 [--web-origin DOMAIN --oac ID] [--drop-api-gateway] [--temporary] [--test-distribution]
- *   node edge-config.mjs validate --config target.json --dynamic-id ID --public-id ID [--test-distribution]
- *                                 [--require-origin-http2]
+ *   node edge-config.mjs render   --live live.json --dynamic-id ID --public-id ID --response-headers-id ID
+ *                                 [--assign default=WebFunctionOrigin,...] [--web-origin DOMAIN --oac ID]
+ *                                 [--drop-api-gateway] [--temporary] [--test-distribution]
+ *   node edge-config.mjs validate --config target.json --dynamic-id ID --public-id ID --response-headers-id ID|none
+ *                                 [--test-distribution] [--require-origin-http2]
  *   node edge-config.mjs policy-spec dynamic|public|publicV3
  *   node edge-config.mjs previous-policy-name public
  *   node edge-config.mjs check-policy --spec dynamic|public|publicV3 --config policy.json
+ *   node edge-config.mjs response-headers-policy-spec
+ *   node edge-config.mjs check-response-headers-policy --config policy.json
  *
  * `live.json` is the output of `aws cloudfront get-distribution-config`
  * (with or without the ETag wrapper). Output is a DistributionConfig.
@@ -86,10 +89,35 @@ export const POLICY_SPECS = {
 // a known state for apply-cloudfront.sh's drift check, not drift.
 export const PREVIOUS_POLICY_SPECS = { public: 'publicV3' };
 
+/**
+ * Response headers policy on every behavior. It only removes two headers that
+ * clients have no use for: lambda-web-logstream (added by the Web Function
+ * runtime) and X-Powered-By (added by Express; helmet removes it, but not
+ * from responses that fail before helmet runs, such as a body that isn't
+ * JSON). CloudFront removes them from cached and uncached responses alike. It
+ * sets no header, so the app's own headers (helmet, CORS, Cache-Control) and
+ * lambda-web-request-id, which support requests quote, stay as they are.
+ * Never edited in place, like the cache policies: a change gets a new name.
+ * Response headers policies cost nothing.
+ */
+export const RESPONSE_HEADERS_POLICY_SPEC = {
+  Name: 'ChronasApiResponseHeadersV1',
+  Comment: 'api.chronas.org: removes lambda-web-logstream and X-Powered-By, sets nothing',
+  RemoveHeadersConfig: {
+    Quantity: 2,
+    Items: [{ Header: 'lambda-web-logstream' }, { Header: 'X-Powered-By' }]
+  }
+};
+
+// For validateDistributionConfig: no response headers policy on any
+// behavior, the state before ChronasApiResponseHeadersV1. A known state for
+// apply-cloudfront.sh's drift check, not drift; never a render target.
+export const RESPONSE_HEADERS_NONE = 'none';
+
 const clone = value => JSON.parse(JSON.stringify(value));
 const unwrap = live => (live.DistributionConfig ? live.DistributionConfig : live);
 
-function behaviorFrom(template, { pathPattern, cachePolicyId, targetOriginId }) {
+function behaviorFrom(template, { pathPattern, cachePolicyId, targetOriginId, responseHeadersPolicyId }) {
   const behavior = {
     ...(pathPattern ? { PathPattern: pathPattern } : {}),
     TargetOriginId: targetOriginId,
@@ -108,7 +136,8 @@ function behaviorFrom(template, { pathPattern, cachePolicyId, targetOriginId }) 
     FunctionAssociations: { Quantity: 0 },
     FieldLevelEncryptionId: '',
     CachePolicyId: cachePolicyId,
-    OriginRequestPolicyId: ALL_VIEWER_EXCEPT_HOST_ID
+    OriginRequestPolicyId: ALL_VIEWER_EXCEPT_HOST_ID,
+    ResponseHeadersPolicyId: responseHeadersPolicyId
   };
   if (template.GrpcConfig) behavior.GrpcConfig = { Enabled: false };
   return behavior;
@@ -152,7 +181,8 @@ export function webFunctionOrigin({ domainName, originAccessControlId }) {
 
 /**
  * @param live DistributionConfig (or get-distribution-config output)
- * @param options.policyIds { dynamic, public } cache policy ids
+ * @param options.policyIds { dynamic, public } cache policy ids and { responseHeaders }, the
+ *   id of ChronasApiResponseHeadersV1, which every behavior gets
  * @param options.assign origin id per behavior key: default, areas, metadata, markers, health, version
  * @param options.temporary add the /v1/health and /v1/version behaviors (P8a)
  * @param options.webFunction { domainName, originAccessControlId } adds WebFunctionOrigin
@@ -162,10 +192,14 @@ export function webFunctionOrigin({ domainName, originAccessControlId }) {
 export function renderDistributionConfig(live, {
   policyIds, assign = {}, temporary = false, webFunction = null, testDistribution = false, dropApiGateway = false, callerReference
 } = {}) {
-  if (!policyIds?.dynamic || !policyIds?.public) throw new Error('policyIds.dynamic and policyIds.public are required');
+  if (!policyIds?.dynamic || !policyIds?.public || !policyIds?.responseHeaders) {
+    throw new Error('policyIds.dynamic, policyIds.public and policyIds.responseHeaders are required');
+  }
+  if (policyIds.responseHeaders === RESPONSE_HEADERS_NONE) throw new Error('a render always attaches the response headers policy');
   const config = clone(unwrap(live));
   const template = config.DefaultCacheBehavior;
   const originFor = key => assign[key] || assign.default || API_GATEWAY_ORIGIN_ID;
+  const responseHeadersPolicyId = policyIds.responseHeaders;
 
   if (webFunction) {
     const others = config.Origins.Items.filter(o => o.Id !== WEB_FUNCTION_ORIGIN_ID);
@@ -176,10 +210,11 @@ export function renderDistributionConfig(live, {
   const behaviors = paths.map(pathPattern => behaviorFrom(template, {
     pathPattern,
     cachePolicyId: TEMPORARY_PATHS.includes(pathPattern) ? policyIds.dynamic : policyIds.public,
-    targetOriginId: originFor(BEHAVIOR_KEYS[pathPattern])
+    targetOriginId: originFor(BEHAVIOR_KEYS[pathPattern]),
+    responseHeadersPolicyId
   }));
   config.CacheBehaviors = { Quantity: behaviors.length, Items: behaviors };
-  config.DefaultCacheBehavior = behaviorFrom(template, { cachePolicyId: policyIds.dynamic, targetOriginId: originFor('default') });
+  config.DefaultCacheBehavior = behaviorFrom(template, { cachePolicyId: policyIds.dynamic, targetOriginId: originFor('default'), responseHeadersPolicyId });
 
   if (dropApiGateway) {
     const used = new Set([config.DefaultCacheBehavior.TargetOriginId, ...behaviors.map(b => b.TargetOriginId)]);
@@ -210,18 +245,24 @@ export function renderDistributionConfig(live, {
 }
 
 /**
+ * @param options.policyIds { dynamic, public, responseHeaders }: the response
+ *   headers policy every behavior must have, or RESPONSE_HEADERS_NONE for
+ *   none on any (the state before the policy). Required.
  * @param options.requireOriginHttp2 also require OriginHttpVersion http2 on
  *   WebFunctionOrigin. Off by default: a live config from before the setting
  *   existed is still a valid §6 config for the drift check.
  * @returns {string[]} violated §6 invariants; empty when the config is valid
  */
 export function validateDistributionConfig(input, { policyIds, testDistribution = false, requireOriginHttp2 = false } = {}) {
+  if (!policyIds?.responseHeaders) throw new Error(`policyIds.responseHeaders is required: a response headers policy id, or ${RESPONSE_HEADERS_NONE}`);
   const config = unwrap(input);
   const errors = [];
   const originIds = new Set((config.Origins?.Items || []).map(o => o.Id));
 
   const checkBehavior = (behavior, label, cachePolicyId) => {
     if (behavior.CachePolicyId !== cachePolicyId) errors.push(`${label}: cache policy ${behavior.CachePolicyId}, expected ${cachePolicyId}`);
+    const headersPolicy = behavior.ResponseHeadersPolicyId || RESPONSE_HEADERS_NONE;
+    if (headersPolicy !== policyIds.responseHeaders) errors.push(`${label}: response headers policy ${headersPolicy}, expected ${policyIds.responseHeaders}`);
     if (behavior.OriginRequestPolicyId !== ALL_VIEWER_EXCEPT_HOST_ID) errors.push(`${label}: origin request policy must be AllViewerExceptHostHeader`);
     if (!originIds.has(behavior.TargetOriginId)) errors.push(`${label}: unknown origin ${behavior.TargetOriginId}`);
     if (behavior.ViewerProtocolPolicy !== 'redirect-to-https') errors.push(`${label}: must redirect to https`);
@@ -288,6 +329,28 @@ export function checkPolicy(config, specName) {
   return errors;
 }
 
+/**
+ * @returns {string[]} differences between a live response headers policy
+ *   config and RESPONSE_HEADERS_POLICY_SPEC: the same name, exactly the same
+ *   headers removed (names compared case-insensitively, as HTTP does), and
+ *   nothing set or added.
+ */
+export function checkResponseHeadersPolicy(config) {
+  const spec = RESPONSE_HEADERS_POLICY_SPEC;
+  const errors = [];
+  if (config.Name !== spec.Name) errors.push(`Name is ${config.Name}, expected ${spec.Name}`);
+  const removed = items => [...(items || [])].map(item => String(item.Header).toLowerCase()).sort().join(',');
+  const live = config.RemoveHeadersConfig;
+  if (removed(live?.Items) !== removed(spec.RemoveHeadersConfig.Items) || live?.Quantity !== (live?.Items || []).length) {
+    errors.push(`removes ${removed(live?.Items) || 'nothing'}, expected ${removed(spec.RemoveHeadersConfig.Items)}`);
+  }
+  if (config.CorsConfig) errors.push('must not set CORS headers (the app does)');
+  if (config.SecurityHeadersConfig && Object.keys(config.SecurityHeadersConfig).length) errors.push('must not set security headers (the app does)');
+  if ((config.CustomHeadersConfig?.Quantity || 0) !== 0) errors.push('must not add custom headers');
+  if (config.ServerTimingHeadersConfig?.Enabled) errors.push('must not add Server-Timing');
+  return errors;
+}
+
 function parseArgs(argv) {
   const args = { _: [] };
   for (let i = 0; i < argv.length; i += 1) {
@@ -304,7 +367,7 @@ function parseArgs(argv) {
 function main(argv) {
   const args = parseArgs(argv);
   const [command] = args._;
-  const policyIds = { dynamic: args['dynamic-id'], public: args['public-id'] };
+  const policyIds = { dynamic: args['dynamic-id'], public: args['public-id'], responseHeaders: args['response-headers-id'] };
   const readJson = file => JSON.parse(readFileSync(file, 'utf8'));
   const assign = Object.fromEntries(String(args.assign || '').split(',').filter(Boolean).map(pair => pair.split('=')));
 
@@ -348,14 +411,30 @@ function main(argv) {
       console.log(`${args.spec} policy matches`);
       break;
     }
+    case 'response-headers-policy-spec':
+      process.stdout.write(`${JSON.stringify(RESPONSE_HEADERS_POLICY_SPEC, null, 2)}\n`);
+      break;
+    case 'check-response-headers-policy': {
+      const errors = checkResponseHeadersPolicy(unwrapResponseHeadersPolicy(readJson(args.config)));
+      if (errors.length) {
+        console.error(`response headers policy differs:\n- ${errors.join('\n- ')}`);
+        process.exit(1);
+      }
+      console.log('response headers policy matches');
+      break;
+    }
     default:
-      console.error('usage: edge-config.mjs render|validate|policy-spec|previous-policy-name|check-policy …');
+      console.error('usage: edge-config.mjs render|validate|policy-spec|previous-policy-name|check-policy|response-headers-policy-spec|check-response-headers-policy …');
       process.exit(2);
   }
 }
 
 function unwrapPolicy(json) {
   return json.CachePolicy?.CachePolicyConfig || json.CachePolicyConfig || json;
+}
+
+function unwrapResponseHeadersPolicy(json) {
+  return json.ResponseHeadersPolicy?.ResponseHeadersPolicyConfig || json.ResponseHeadersPolicyConfig || json;
 }
 
 // Run as a command, not imported by a test. Node runs the main module from

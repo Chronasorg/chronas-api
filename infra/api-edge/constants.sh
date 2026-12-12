@@ -28,10 +28,37 @@ WEB_ROLE_NAME="chronas-api-web-function-role"
 WEB_ARTIFACT_BUCKET="chronas-lambda-web-artifacts"
 WEB_OAC_NAME="chronas-api-web-oac"
 WEB_LOG_GROUP="/aws/lambda/web/${WEB_FUNCTION_NAME}"
-WEB_LOG_RETENTION_DAYS=3
+# Kept 30 days (3 before 2026-12): edge-logs.sh enable and web-function.sh
+# provision put this on the log group and on its .local twin. Warnings and
+# errors only, about 0.1 MB per group and 3 days in 2026-12, so the longer
+# retention costs nothing measurable.
+WEB_LOG_RETENTION_DAYS=30
 # Endpoint maxEnvironments (2 is the minimum). Under continuous traffic Lambda
 # keeps about this many environments running, each billed for its memory.
 # 10 since 2026-10-28, kept after a 24-hour test (2026-11-04): ~2.9 environments,
 # 0 capacity 429s; at 2 they came almost daily.
 WEB_MAX_ENVIRONMENTS=10
 SECRET_ARN="arn:aws:secretsmanager:${REGION}:${ACCOUNT_ID}:secret:/chronas/secrets-YDUZQG"
+
+# CloudFront standard logging (v2) of DISTRIBUTION_ID into CloudWatch Logs
+# (edge-logs.sh). CloudFront delivers its logs through us-east-1, and its log
+# group names may only contain letters, digits, "_" and "-".
+EDGE_LOG_REGION="us-east-1"
+EDGE_LOG_GROUP="chronas-api-edge-access"
+EDGE_LOG_RETENTION_DAYS=30
+EDGE_LOG_SOURCE_NAME="chronas-api-edge"
+EDGE_LOG_DESTINATION_NAME="chronas-api-edge-access"
+# Fixed when the destination is created.
+EDGE_LOG_FORMAT="json"
+# The fields of each record: who asked (c-ip, asn, c-country, user agent,
+# referer), what (method, path, query, status, bytes, time) and whether the
+# edge answered or the origin did (x-edge-detailed-result-type, origin-fbl).
+# CloudFront delivers 750 bytes of logs per request to CloudWatch Logs at no
+# charge and bills bytes beyond that as CloudWatch Logs ingestion ($0.50/GB in
+# 2026-12). With these fields a JSON record is about 550-650 bytes
+# (server/tests/integration/api-edge-logs.test.js), but the client sets the
+# path, query, user agent and referer, so long ones go over: check the sizes a
+# day after enable (README.md, Record size) and drop cs(Referer) if they come
+# near 750. No cookies.
+EDGE_LOG_FIELDS=("timestamp(ms)" c-ip asn c-country cs-method cs-uri-stem cs-uri-query sc-status sc-bytes time-taken
+  x-edge-location x-edge-detailed-result-type "cs(User-Agent)" "cs(Referer)" origin-fbl)

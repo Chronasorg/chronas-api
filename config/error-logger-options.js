@@ -28,7 +28,7 @@ export function buildErrorLoggerOptions(winstonInstance) {
     metaField: null,
     requestField: null, // keep request headers/body out of logs (no PII/secrets)
     // 4xx are client errors (bad paths, bot scans, validation) — low signal and
-    // high volume. Only log server faults; the log groups keep 3 days.
+    // high volume. Only log server faults.
     skip: (req, res, err) => errorStatus(err) < 500,
     exceptionToMeta: err => ({
       msg: err.message,
@@ -46,8 +46,12 @@ export function buildErrorLoggerOptions(winstonInstance) {
       method: req.method,
       // Client IP is logged deliberately: the 5xx-burst investigation that
       // motivated #158 needs it for abuse/source correlation. It is personal
-      // data under GDPR, so it lives only in the error log (3-day retention),
-      // never in request-level logging.
+      // data under GDPR. The app logs it only on these error lines, never per
+      // request; the Web Function log groups keep them 30 days
+      // (WEB_LOG_RETENTION_DAYS in infra/api-edge/constants.sh; 3 days until
+      // 2026-12). Since 2026-12 the edge access logs also hold the client IP
+      // of every request for 30 days, for abuse analysis
+      // (infra/api-edge/edge-logs.sh, approved by the maintainer).
       ip: req.ip
     })
   };
