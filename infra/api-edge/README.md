@@ -57,7 +57,7 @@ Rollback: `./restore-cloudfront.sh <before-apply snapshot>/distribution-config.j
 `edge-logs.sh enable` sends the access logs of `E1KTIK2H0W8J2Q` (CloudFront standard logging v2) to the CloudWatch Logs group `chronas-api-edge-access` in us-east-1, where CloudFront delivers them: one JSON record per request, kept 30 days. It also keeps the Web Function's own log groups (`/aws/lambda/web/chronas-api` and `.local`, eu-west-1) 30 days instead of 3. Names, fields and retention are in `constants.sh` (`EDGE_LOG_*`, `WEB_LOG_RETENTION_DAYS`).
 
 - **Fields** (`EDGE_LOG_FIELDS`): `timestamp(ms)`, `c-ip`, `asn`, `c-country`, `cs-method`, `cs-uri-stem`, `cs-uri-query`, `sc-status`, `sc-bytes`, `time-taken`, `x-edge-location`, `x-edge-detailed-result-type`, `cs(User-Agent)`, `cs(Referer)`, `origin-fbl`. They say who asked and whether the edge answered (`Hit`) or the origin did (`Miss`, `RefreshHit`; 4xx and 5xx answers are `Error` or a more specific error type, whether the origin or CloudFront sent them). `origin-fbl` is the origin's first-byte latency and has a value only when the request reached the origin (`-` otherwise; see [Queries](#queries)). No cookies: CloudFront's default field set has `cs(Cookie)`, so the fields are always named. `fixtures/cloudfront-access-log-fields-2026-12-11.json` holds the fields CloudFront allowed for CloudWatch Logs that day.
-- **Cost**: on pay-as-you-go pricing (the distribution has no flat-rate plan) CloudFront delivers 750 bytes of logs per request to CloudWatch Logs at no charge; "any overages incur Amazon CloudWatch Logs charges" (CloudFront pricing page, 2026-12: $0.50 per GB delivered to the Standard log class). A record with these fields is about 550–650 bytes (720 with a 250-character user agent; tested), but the client sets four of them (`cs-uri-stem`, `cs-uri-query`, `cs(User-Agent)`, `cs(Referer)`), so a long URL or user agent goes over. That costs little: if 5% of the records were 300 bytes over, it would be about $0.015 a month at today's traffic. Check the real sizes a day after `enable` (step 4). What remains is storage: about 1.9 million requests a month (2026-11-11 to 2026-12-11) make about 1.2 GB of records, so at most about $0.04 a month at $0.03 per GB-month, plus $0.005 per GB that a Logs Insights query scans. The Web Function groups held about 0.1 MB each for 3 days, so 30 days cost nothing measurable.
+- **Cost**: on pay-as-you-go pricing (the distribution has no flat-rate plan) CloudFront delivers 750 bytes of logs per request to CloudWatch Logs at no charge; "any overages incur Amazon CloudWatch Logs charges" (CloudFront pricing page, 2026-12: $0.50 per GB delivered to the Standard log class). The client sets four of the fields (`cs-uri-stem`, `cs-uri-query`, `cs(User-Agent)`, `cs(Referer)`), so a long URL or user agent goes over. Measured over the first full day (2026-12-12 15:08 to 2026-12-13 15:08 UTC; queries under [Record size](#record-size)): 73,476 records, 533 bytes on average, 703 at p99 and 842 at most. 65 records (0.09%) were over 750, by 1,594 bytes in total, far below a cent a month; all of them had user agents of 303–413 characters. `cs(Referer)` averaged 22 bytes, so dropping it would save next to nothing. What remains is storage: about 1.9 million requests a month (2026-11-11 to 2026-12-11) make about 1.2 GB of records, so at most about $0.04 a month at $0.03 per GB-month, plus $0.005 per GB that a Logs Insights query scans (one day of records is about 42 MB). The Web Function groups held about 0.1 MB each for 3 days, so 30 days cost nothing measurable.
 - **Clients**: nothing changes for them. Logging is not part of the distribution config, and no response changes.
 - **Data**: `c-ip` is the client's address. The group is private to the account and keeps records 30 days; nothing exports it.
 - **Permissions**, each matching a call in `edge-logs.sh`:
@@ -70,7 +70,7 @@ Steps:
 1. `./edge-logs.sh` (status), then `./edge-logs.sh enable`: the dry run prints the plan and snapshots the delivery state. On 2026-12-11 the plan was all seven steps (nothing in place, both Web Function groups at 3 days).
 2. `./edge-logs.sh enable --apply --confirm "enable edge logs"`. A second run says `Nothing to change.`; a delivery with other fields gets `EDGE_LOG_FIELDS` in place.
 3. Records arrive within minutes (CloudFront allows up to 12 hours): `aws logs tail chronas-api-edge-access --region us-east-1 --profile chronas-prod --since 15m`.
-4. A day later, run the [Record size](#record-size) query and the hit check under [Queries](#queries).
+4. A day later, run the [Record size](#record-size) query and the hit check under [Queries](#queries). Done for the first full day on 2026-12-13: sizes under **Cost** above, and every hit had `-` in `origin-fbl`.
 
 From the `API edge` workflow: action `edge-logs`, args `enable` (or `disable`), and the phrase as `confirm`.
 
@@ -105,7 +105,7 @@ filter `cs-uri-stem` like /^\/v1\/(areas\/|metadata)/
 | sort hour desc
 ```
 
-On a hit `origin-fbl` should only be `-`. The origin-request query relies on it, so check once after `enable`; if hits do have a value there, add ``and `x-edge-detailed-result-type` != "Hit"`` to that query's filter:
+On a hit `origin-fbl` should only be `-`, and the origin-request query relies on it. On the first full day (to 2026-12-13 15:08 UTC) all 40,713 hits had `-`. If hits ever have a value there, add ``and `x-edge-detailed-result-type` != "Hit"`` to that query's filter. The check:
 
 ```text
 filter `x-edge-detailed-result-type` = "Hit"
@@ -133,7 +133,14 @@ CloudFront delivers 750 bytes per request at no charge; bytes beyond that are bi
 stats count(*) as records, avg(strlen(@message)) as avg_bytes, pct(strlen(@message), 99) as p99_bytes, max(strlen(@message)) as max_bytes
 ```
 
-If `avg_bytes` comes near 750, or `p99_bytes` is far above it, drop `cs(Referer)` from `EDGE_LOG_FIELDS` and run `./edge-logs.sh enable --apply --confirm "enable edge logs"` again, which updates the fields of the delivery in place.
+The records over 750 bytes, how many bytes they are over in total, and the fields the client sets:
+
+```text
+filter strlen(@message) > 750
+| stats count(*) as over_records, sum(strlen(@message) - 750) as over_bytes, avg(strlen(`cs(User-Agent)`)) as ua_len, avg(strlen(`cs(Referer)`)) as ref_len, avg(strlen(`cs-uri-query`)) as query_len
+```
+
+If `avg_bytes` comes near 750, or `p99_bytes` is far above it, drop `cs(Referer)` from `EDGE_LOG_FIELDS` and run `./edge-logs.sh enable --apply --confirm "enable edge logs"` again, which updates the fields of the delivery in place. On the first full day (2026-12-13) neither was the case: see **Cost** above.
 
 ## HTTP/2 to the origin
 
