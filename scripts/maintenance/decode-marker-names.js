@@ -27,13 +27,17 @@
  * One Scan of chronas-markers (about 1,200 read units) finds the names. Each
  * write is an UpdateItem that sets `name` only, and only while the name is
  * still the encoded one that was read: a marker that was edited since is
- * skipped and reported, and a second run finds nothing to change. A run that
- * stopped in the middle (throttling, a lost connection) is continued by
- * running it again; the backup of the first run names every marker, so it
- * also restores what the later run wrote. The writes create no revisions. A
- * script exits before the API's invalidation timer, so the script
- * invalidates /v1/markers* and /v1/metadata* itself afterwards
- * (/v1/metadata/:id/getLinked embeds marker names).
+ * skipped and reported, and a second run finds nothing to change. When the
+ * condition fails, the script reads the marker: a name that is the decoded
+ * one already (the SDK sent a write again whose answer was lost, or someone
+ * set that text since the Scan) is reported as such and not as skipped. A
+ * run that stopped in the middle (throttling, a lost connection) is
+ * continued by running it again; the backup of the first run names every
+ * marker, so it also restores what the later run wrote. The writes create no
+ * revisions. A script exits before the API's invalidation timer, so the
+ * script invalidates /v1/markers* and /v1/metadata* itself afterwards
+ * (/v1/metadata/:id/getLinked embeds marker names), also after a run that
+ * stopped in the middle.
  *
  *   AWS_PROFILE=chronas-prod node scripts/maintenance/decode-marker-names.js
  *        # dry run: counts, refusals, the first 20 changes
@@ -45,7 +49,12 @@
  *        # gitignored), writes, invalidates
  *   AWS_PROFILE=chronas-prod node scripts/maintenance/decode-marker-names.js --restore <backup> [--apply]
  *        # sets the backed-up names again, each only while the marker still
- *        # has the decoded name
+ *        # has the decoded name; the file must be a backup of this script
+ *        # for this table, with names that decode to their ids
+ *
+ * A restore puts back what the Scan read: also the encoded name of a marker
+ * that someone set to exactly the decoded text between the Scan and the
+ * write.
  *
  * The tables are in eu-west-1, which the client uses unless AWS_REGION names
  * another region: a shell with AWS_REGION set to one gets "Table:
@@ -53,11 +62,12 @@
  * then.
  *
  * GET /v1/markers sorts by name (by code unit) before it applies its limit,
- * and "%" sorts in front of every letter. A name that starts with an escape
- * (307 of the 7,181) moves from the start of a list to behind the names that
- * start with an unaccented letter once decoded, so a list cut by its limit
- * returns a few other markers than before (year 1789 with limit=2000: 34 of
- * the 2,000).
+ * and "%" sorts in front of every letter. 307 of the 7,181 names start with
+ * an escape. 306 of them start with a letter outside ASCII once decoded and
+ * move from the start of a list to behind the names that start with an
+ * unaccented letter (one starts with a quotation mark and stays in front),
+ * so a list cut by its limit returns a few other markers than before (year
+ * 1789 with limit=2000: 34 of the 2,000).
  *
  * EDGE_BACKUP_DIR replaces infra/backups; inside a git work tree it must be
  * gitignored. --distribution-id <id> as in the other scripts.
@@ -68,7 +78,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { DescribeTableCommand } from '@aws-sdk/client-dynamodb';
-import { ScanCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { GetCommand, ScanCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 
 import MarkerDynamo from '../../server/models/dynamo/marker.dynamo.js';
 import { getDocClient, getDynamoClient } from '../../server/models/dynamo/dynamo-client.js';
@@ -160,7 +170,7 @@ export function planFor(items, { maxChanges = MAX_CHANGES } = {}) {
     otherFields,
     byType,
     totalByType,
-    // Names that start with an escape: these change their place in a list sorted by name
+    // Names that start with an escape: these move the furthest in a list sorted by name
     leading: changes.filter(change => change.before.startsWith('%')).length
   };
 }
@@ -222,7 +232,7 @@ export function printPlan(p, { all = false, log = console.log } = {}) {
   log(`\nNames with a percent escape that decode to their _id: ${p.changes.length} to change`);
   log(`  by type: ${Object.entries(p.byType).map(([type, n]) => `${type}=${n} of ${p.totalByType[type]} (${(100 * n / p.totalByType[type]).toFixed(1)} %)`).join(', ') || 'none'}`);
   log(`  markers by type: ${Object.entries(p.totalByType).sort((a, b) => b[1] - a[1]).map(([type, n]) => `${type}=${n}`).join(', ')}`);
-  log(`  names that start with an escape (they move in a list sorted by name): ${p.leading}`);
+  log(`  names that start with an escape (they move the furthest in a list sorted by name): ${p.leading}`);
 
   log(`\nNames with a percent escape that stay as they are: ${p.kept.length}`);
   for (const k of p.kept) log(`    ${k._id} (${k.type}): ${JSON.stringify(k.name)}: ${k.reason}`);
@@ -275,8 +285,12 @@ export function writeBackup(changes, { root = process.env.EDGE_BACKUP_DIR || pat
 }
 
 /**
- * Sets `name` to `to` while it is `from`. False when the marker has another
- * name by now or is gone: nothing is written then.
+ * Sets `name` to `to` while it is `from`.
+ * @returns {Promise<'written'|'already'|'changed'>} 'written' when the update
+ *   went through. Otherwise nothing was written by this call: 'already' when
+ *   the marker has `to` as its name (the SDK sent the update again after an
+ *   answer that was lost, or someone set that text), 'changed' when it has
+ *   another name by now or is gone.
  */
 async function setName(client, id, from, to) {
   try {
@@ -288,85 +302,129 @@ async function setName(client, id, from, to) {
       ExpressionAttributeNames: { '#name': 'name' },
       ExpressionAttributeValues: { ':from': from, ':to': to }
     }));
-    return true;
+    return 'written';
   } catch (error) {
-    if (error?.name === 'ConditionalCheckFailedException') return false;
-    throw error;
+    if (error?.name !== 'ConditionalCheckFailedException') throw error;
   }
+  const { Item } = await client.send(new GetCommand({
+    TableName: MarkerDynamo.tableName,
+    Key: { _id: id },
+    ConsistentRead: true,
+    ProjectionExpression: '#name',
+    ExpressionAttributeNames: { '#name': 'name' }
+  }));
+  return Item?.name === to ? 'already' : 'changed';
 }
 
 /**
  * Backs up, then writes the plan. Writes nothing when the plan has refusals
  * or the backup fails. A marker whose name changed since the plan is skipped;
  * any other error stops the run.
- * @returns {Promise<{ written: number, skipped: string[], backup: string|null, error: Error|null }>}
+ * @returns {Promise<{ written: number, already: string[], skipped: string[], backup: string|null, error: Error|null }>}
+ *   already: markers that had the decoded name when their write was refused
  */
 export async function apply(p, { client = getDocClient(), log = console.log, backupRoot, now } = {}) {
-  if (p.refusals.length) return { written: 0, skipped: [], backup: null, error: new Error(`Refusing to write anything: ${p.refusals.length} refusals`) };
+  const nothing = { written: 0, already: [], skipped: [], backup: null };
+  if (p.refusals.length) return { ...nothing, error: new Error(`Refusing to write anything: ${p.refusals.length} refusals`) };
   if (!p.changes.length) {
     log('Nothing to change.');
-    return { written: 0, skipped: [], backup: null, error: null };
+    return { ...nothing, error: null };
   }
   let backup;
   try {
     backup = writeBackup(p.changes, { ...(backupRoot ? { root: backupRoot } : {}), ...(now ? { now } : {}) });
   } catch (error) {
-    return { written: 0, skipped: [], backup: null, error: new Error(`No backup, nothing written: ${error.message}`) };
+    return { ...nothing, error: new Error(`No backup, nothing written: ${error.message}`) };
   }
   log(`Backup of ${p.changes.length} names: ${backup}`);
   let written = 0;
+  const already = [];
   const skipped = [];
+  const summary = () => `${written} names written, ${already.length} had the decoded name already, ${skipped.length} skipped`;
   try {
     for (const change of p.changes) {
-      if (await setName(client, change._id, change.before, change.after)) written += 1;
-      else {
+      const outcome = await setName(client, change._id, change.before, change.after);
+      if (outcome === 'written') written += 1;
+      else if (outcome === 'already') {
+        already.push(change._id);
+        log(`  already ${change._id}: it has the decoded name (a write that was sent twice, or an edit since it was read)`);
+      } else {
         skipped.push(change._id);
         log(`  skipped ${change._id}: its name changed since it was read`);
       }
-      if ((written + skipped.length) % 500 === 0) log(`  ... ${written} written, ${skipped.length} skipped`);
+      if ((written + already.length + skipped.length) % 500 === 0) log(`  ... ${summary()}`);
     }
   } catch (error) {
-    return { written, skipped, backup, error };
+    log(`Stopped: ${summary()}, ${p.changes.length - written - already.length - skipped.length} not done.`);
+    return { written, already, skipped, backup, error };
   }
-  log(`${written} names written, ${skipped.length} skipped.`);
-  return { written, skipped, backup, error: null };
+  log(`${summary()}.`);
+  return { written, already, skipped, backup, error: null };
+}
+
+/**
+ * Reads a backup of this script and checks that every entry is a change the
+ * script makes: for this table, the name decodes to `decoded`, and `decoded`
+ * is the `_id` with spaces for the underscores. So a restore never writes a
+ * name that an edited or a wrong file names.
+ */
+function readBackup(file) {
+  const text = fs.readFileSync(file, 'utf8');
+  let backup;
+  try {
+    backup = JSON.parse(text);
+  } catch {
+    backup = null;
+  }
+  if (backup?.kind !== BACKUP_KIND || !Array.isArray(backup.items)) throw new Error(`${file} is not a ${BACKUP_KIND} backup`);
+  if (backup.table !== MarkerDynamo.tableName) throw new Error(`${file} is a backup of the table ${JSON.stringify(backup.table)}, not of ${MarkerDynamo.tableName}`);
+  for (const item of backup.items) {
+    const result = typeof item?.name === 'string' ? decodeName(item.name) : { action: 'none' };
+    const ours = typeof item?._id === 'string' && result.action === 'decode' && result.decoded === item.decoded && item.decoded === nameOfId(item._id);
+    if (!ours) throw new Error(`${file}: the entry for ${JSON.stringify(item?._id)} is not a change of this script (its name must decode to its decoded name, and that to its _id with spaces for the underscores)`);
+  }
+  return backup;
 }
 
 /**
  * Sets the names of a backup again, each only while the marker has the
- * decoded name; with apply false only reports.
- * @returns {Promise<{ restorable: number, written: number, asInBackup: number, changed: string[] }>}
+ * decoded name; with apply false only reports. An error in the middle stops
+ * the restore and is returned, with what was written until then.
+ * @returns {Promise<{ restorable: number, written: number, asInBackup: number, changed: string[], error: Error|null }>}
  *   restorable: markers that have the decoded name; written: of these, the ones set back
  */
 export async function restore(file, { apply: write = false, client = getDocClient(), log = console.log } = {}) {
-  const backup = JSON.parse(fs.readFileSync(file, 'utf8'));
-  const valid = backup.kind === BACKUP_KIND && Array.isArray(backup.items)
-    && backup.items.every(item => typeof item?._id === 'string' && typeof item.name === 'string' && typeof item.decoded === 'string');
-  if (!valid) throw new Error(`${file} is not a ${BACKUP_KIND} backup`);
+  const backup = readBackup(file);
   const names = new Map();
   for (const item of (await scanMarkers(client)).items) names.set(item._id, item.name);
   let restorable = 0;
   let written = 0;
   let asInBackup = 0;
   const changed = [];
-  for (const item of backup.items) {
-    const current = names.get(item._id);
-    if (current === item.name) asInBackup += 1;
-    else if (current !== item.decoded) {
-      changed.push(item._id);
-      log(`  left    ${item._id}: ${names.has(item._id) ? `its name is ${JSON.stringify(current)} now` : 'missing'}`);
-    } else {
-      restorable += 1;
-      if (!write) continue;
-      if (await setName(client, item._id, item.decoded, item.name)) written += 1;
-      else {
+  let error = null;
+  try {
+    for (const item of backup.items) {
+      const current = names.get(item._id);
+      if (current === item.name) asInBackup += 1;
+      else if (current !== item.decoded) {
         changed.push(item._id);
-        log(`  left    ${item._id}: its name changed since it was read`);
+        log(`  left    ${item._id}: ${names.has(item._id) ? `its name is ${JSON.stringify(current)} now` : 'missing'}`);
+      } else {
+        restorable += 1;
+        if (!write) continue;
+        // 'already': the name of the backup is there, from a write that was sent twice.
+        if (await setName(client, item._id, item.decoded, item.name) !== 'changed') written += 1;
+        else {
+          changed.push(item._id);
+          log(`  left    ${item._id}: its name changed since it was read`);
+        }
       }
     }
+  } catch (e) {
+    error = e;
   }
-  log(`${write ? `${written} names restored` : `${restorable} names to restore`}, ${asInBackup} as in the backup, ${changed.length} left as they are.`);
-  return { restorable, written, asInBackup, changed };
+  log(`${error ? 'Stopped: ' : ''}${write ? `${written} names restored` : `${restorable} names to restore`}, ${asInBackup} as in the backup, ${changed.length} left as they are.`);
+  return { restorable, written, asInBackup, changed, error };
 }
 
 function parseArgs(argv) {
@@ -389,12 +447,15 @@ export async function main(argv = process.argv.slice(2), log = console.log, { in
   const options = parseArgs(argv);
   const distributionId = distributionIdFrom(argv);
   if (options.restore) {
-    const { written } = await restore(options.restore, { apply: options.apply, log });
+    const restored = await restore(options.restore, { apply: options.apply, log });
+    if (restored.error) error(restored.error.message);
     if (!options.apply) {
       log('DRY RUN: nothing written. --apply sets these names again.');
-      return true;
+      return !restored.error;
     }
-    return written ? invalidate(RESOURCES, { distributionId }) : true;
+    // Also after an error in the middle: what was written is served from the edge otherwise.
+    const invalidated = restored.written ? await invalidate(RESOURCES, { distributionId }) : true;
+    return invalidated && !restored.error;
   }
 
   const p = await plan({ log });
@@ -406,7 +467,8 @@ export async function main(argv = process.argv.slice(2), log = console.log, { in
   const result = await apply(p, { log });
   if (result.error) error(result.error.message);
   let ok = !result.error;
-  if (result.written) ok = (await invalidate(RESOURCES, { distributionId })) && ok;
+  // Also after an error in the middle, and for a name that a write sent twice set.
+  if (result.written || result.already.length) ok = (await invalidate(RESOURCES, { distributionId })) && ok;
   if (result.backup) log(`Restore with: --restore ${result.backup}`);
   return ok;
 }

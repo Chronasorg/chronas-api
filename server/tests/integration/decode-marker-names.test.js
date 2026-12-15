@@ -11,14 +11,15 @@ import { setupDynamoLocal, seedTable, clearTable } from '../helpers/dynamodb-loc
 import { getDocClient, getDynamoClient } from '../../models/dynamo/dynamo-client.js';
 import { useSchedulerForTests } from '../../helpers/edge-invalidation.js';
 import {
-  BACKUP_KIND, MAX_CHANGES, apply, decodeName, main, nameOfId, plan, planFor, printPlan, restore
+  BACKUP_KIND, MAX_CHANGES, apply, decodeName, main, nameOfId, plan, planFor, printPlan, restore, scanMarkers
 } from '../../../scripts/maintenance/decode-marker-names.js';
 
 /**
  * scripts/maintenance/decode-marker-names.js against dynalite: the dry run
  * plans and writes nothing, --apply backs up and sets the name only, a marker
- * that changed since the plan is skipped, and a name that does not decode to
- * its _id refuses the run before anything is written.
+ * that changed since the plan is skipped, a name that does not decode to its
+ * _id refuses the run before anything is written, and --restore takes only a
+ * backup whose entries are changes of this script.
  */
 
 const MARKERS = 'chronas-markers';
@@ -41,7 +42,7 @@ const ITEMS = [
   { _id: 'Two_Lines', name: 'Two%0ALines', type: 'p', year: 1801, coo: [5, 6], wiki: 'Two_Lines' }
 ];
 const DECODED = { [INIGO]: 'Íñigo of Oña', [MURAD]: 'Şehzade Murad', [ZOE]: 'Zoë Example' };
-// In the order of the ids (code points), the order of the plan and of the writes.
+// In the order of the ids (UTF-16 code units), the order of the plan and of the writes.
 const CHANGED = [ZOE, INIGO, MURAD];
 const byId = id => ITEMS.find(i => i._id === id);
 // Decodes to "Ähnlich", which is not "Other Id": refuses the run.
@@ -95,6 +96,44 @@ describe('integration: scripts/maintenance/decode-marker-names.js', function () 
   };
   const thePlan = (options = {}) => plan({ client: client(), rawClient: getDynamoClient(), ...options });
   const run = async () => apply(await thePlan(), { client: client(), log: () => {}, backupRoot: backups });
+  /**
+   * A client that hands every command to dynalite, except that `onUpdate`
+   * answers each UpdateCommand: it gets the number of the update (from 1)
+   * and a function that sends it.
+   */
+  const clientWith = (onUpdate) => {
+    const real = client();
+    const wrapped = {
+      updates: 0,
+      send: (command) => {
+        if (command.constructor.name !== 'UpdateCommand') return real.send(command);
+        wrapped.updates += 1;
+        return onUpdate(wrapped.updates, () => real.send(command));
+      }
+    };
+    return wrapped;
+  };
+  /** The nth update fails as it does when DynamoDB throttles past the SDK's retries. */
+  const failingAt = nth => clientWith((n, send) => (n === nth ? Promise.reject(new Error('throttled')) : send()));
+  /**
+   * The updates `lost(n)` names are written, but their answer is lost: the
+   * SDK sends them again, and the second attempt fails its condition.
+   */
+  const losingAnswers = lost => clientWith(async (n, send) => {
+    const out = await send();
+    if (lost(n)) throw Object.assign(new Error('The conditional request failed'), { name: 'ConditionalCheckFailedException' });
+    return out;
+  });
+  /** main() takes its client from dynamo-client.js: puts another one there for the call. */
+  async function withClient(other, fn) {
+    const real = globalThis.__TEST_DYNAMO_DOC_CLIENT;
+    globalThis.__TEST_DYNAMO_DOC_CLIENT = other;
+    try {
+      return await fn();
+    } finally {
+      globalThis.__TEST_DYNAMO_DOC_CLIENT = real;
+    }
+  }
   /** Stands in for the CloudFront invalidation; records what it was asked for. */
   const invalidation = (ok = true) => {
     const calls = [];
@@ -184,12 +223,32 @@ describe('integration: scripts/maintenance/decode-marker-names.js', function () 
       const text = out.join('\n');
       expect(text).to.include('Names with a percent escape that decode to their _id: 3 to change');
       expect(text).to.include('by type: p=3 of 6 (50.0 %)');
-      expect(text).to.include('names that start with an escape (they move in a list sorted by name): 2');
+      expect(text).to.include('names that start with an escape (they move the furthest in a list sorted by name): 2');
       expect(text).to.include('Café_Owner (p): "Caf%E9 Owner": not URL-encoded text');
       expect(text).to.include('Two_Lines (p): "Two%0ALines": a control character once decoded');
       expect(text).to.include('Battle_of_100% (b): "Battle of 100%"');
       expect(text).to.include(`${INIGO} (p, 1000): "%C3%8D%C3%B1igo of O%C3%B1a" -> "Íñigo of Oña"`);
       expect(text).to.include('3 names to change, 0 refusals.');
+    });
+
+    it('reads every page of the scan', async () => {
+      const inputs = [];
+      const pages = [
+        { Items: [byId(INIGO)], LastEvaluatedKey: { _id: INIGO }, ConsumedCapacity: { CapacityUnits: 2 } },
+        { Items: [byId(MURAD)], LastEvaluatedKey: { _id: MURAD }, ConsumedCapacity: { CapacityUnits: 1.5 } },
+        { Items: [], ConsumedCapacity: { CapacityUnits: 0.5 } }
+      ];
+      const paged = { send: async (command) => { inputs.push(command.input); return pages[inputs.length - 1]; } };
+      const result = await scanMarkers(paged);
+      expect(result.items.map(i => i._id)).to.deep.equal([INIGO, MURAD]);
+      expect(result).to.include({ pages: 3, consumed: 4 });
+      expect(inputs.map(input => input.ExclusiveStartKey)).to.deep.equal([undefined, { _id: INIGO }, { _id: MURAD }]);
+      inputs.forEach(input => expect(input.TableName).to.equal(MARKERS));
+      // The plan is of all pages.
+      let sent = 0;
+      const p = await thePlan({ client: { send: async () => pages[sent++] } });
+      expect(p).to.include({ scanned: 2, pages: 3, consumed: 4 });
+      expect(p.changes.map(c => c._id)).to.deep.equal([INIGO, MURAD]);
     });
 
     it('lists the first 20 changes, or every change with --all', () => {
@@ -230,8 +289,9 @@ describe('integration: scripts/maintenance/decode-marker-names.js', function () 
       const result = await apply(p, { client: client(), log, backupRoot: backups });
       expect(result.error).to.equal(null);
       expect(result.written).to.equal(3);
+      expect(result.already).to.deep.equal([]);
       expect(result.skipped).to.deep.equal([]);
-      expect(out.join('\n')).to.include('3 names written, 0 skipped.');
+      expect(out.join('\n')).to.include('3 names written, 0 had the decoded name already, 0 skipped.');
 
       for (const id of CHANGED) expect(await item(id), id).to.deep.equal({ ...byId(id), name: DECODED[id] });
       for (const { _id } of ITEMS.filter(i => !CHANGED.includes(i._id))) expect(await item(_id), _id).to.deep.equal(byId(_id));
@@ -255,7 +315,7 @@ describe('integration: scripts/maintenance/decode-marker-names.js', function () 
       expect(p.changes).to.deep.equal([]);
       expect(p.refusals).to.deep.equal([]);
       const { out, log } = lines();
-      expect(await apply(p, { client: client(), log, backupRoot: backups })).to.deep.equal({ written: 0, skipped: [], backup: null, error: null });
+      expect(await apply(p, { client: client(), log, backupRoot: backups })).to.deep.equal({ written: 0, already: [], skipped: [], backup: null, error: null });
       expect(out).to.deep.equal(['Nothing to change.']);
       expect(fs.readdirSync(backups)).to.have.length(1);
     });
@@ -268,33 +328,53 @@ describe('integration: scripts/maintenance/decode-marker-names.js', function () 
       const result = await apply(p, { client: client(), log, backupRoot: backups });
       expect(result.error).to.equal(null);
       expect(result.written).to.equal(1);
+      expect(result.already).to.deep.equal([]);
       expect(result.skipped).to.deep.equal([INIGO, MURAD]);
-      expect(out.join('\n')).to.include(`skipped ${INIGO}: its name changed since it was read`).and.include('1 names written, 2 skipped.');
+      expect(out.join('\n')).to.include(`skipped ${INIGO}: its name changed since it was read`).and.include('1 names written, 0 had the decoded name already, 2 skipped.');
       expect((await item(INIGO)).name).to.equal('Íñigo of Oña, abbot');
       // The update does not bring a deleted marker back.
       expect(await item(MURAD)).to.equal(null);
       expect((await item(ZOE)).name).to.equal('Zoë Example');
     });
 
+    it('a write whose answer was lost is reported as written already, not as skipped', async () => {
+      const p = await thePlan();
+      const { out, log } = lines();
+      const result = await apply(p, { client: losingAnswers(n => n === 1), log, backupRoot: backups });
+      expect(result.error).to.equal(null);
+      expect(result.written).to.equal(2);
+      expect(result.already).to.deep.equal([ZOE]);
+      expect(result.skipped).to.deep.equal([]);
+      expect(out.join('\n')).to.include(`already ${ZOE}: it has the decoded name`).and.include('2 names written, 1 had the decoded name already, 0 skipped.');
+      for (const id of CHANGED) expect(await item(id), id).to.deep.equal({ ...byId(id), name: DECODED[id] });
+    });
+
     it('stops at an error and says what was written', async () => {
       const p = await thePlan();
-      let updates = 0;
-      const failing = {
-        send: (command) => {
-          if (command.constructor.name !== 'UpdateCommand') return client().send(command);
-          updates += 1;
-          return updates === 2 ? Promise.reject(new Error('throttled')) : client().send(command);
-        }
-      };
-      const result = await apply(p, { client: failing, log: () => {}, backupRoot: backups });
+      const failing = failingAt(2);
+      const { out, log } = lines();
+      const result = await apply(p, { client: failing, log, backupRoot: backups });
       expect(result.error.message).to.equal('throttled');
       expect(result.written).to.equal(1);
+      expect(out.join('\n')).to.include('Stopped: 1 names written, 0 had the decoded name already, 0 skipped, 2 not done.');
       expect(fs.existsSync(result.backup)).to.equal(true);
       // The first of the plan is written, the second failed, the third was not tried.
       expect((await item(ZOE)).name).to.equal('Zoë Example');
       expect((await item(INIGO)).name).to.equal(byId(INIGO).name);
       expect((await item(MURAD)).name).to.equal(byId(MURAD).name);
-      expect(updates).to.equal(2);
+      expect(failing.updates).to.equal(2);
+
+      // Run again: the rest is written, and the backup of the first run restores all three.
+      // (A second later: a backup file is never overwritten, so a run in the same second writes nothing.)
+      const sameSecond = await apply(await thePlan(), { client: client(), log: () => {}, backupRoot: backups, now: new Date(path.basename(result.backup).replace(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z.*$/, '$1-$2-$3T$4:$5:$6Z')) });
+      expect(sameSecond.error.message).to.include('No backup, nothing written');
+      expect(sameSecond.written).to.equal(0);
+      const again = await apply(await thePlan(), { client: client(), log: () => {}, backupRoot: backups, now: new Date(Date.now() + 5000) });
+      expect(again.error).to.equal(null);
+      expect(again.written).to.equal(2);
+      expect(JSON.parse(fs.readFileSync(again.backup, 'utf8')).items.map(i => i._id)).to.deep.equal([INIGO, MURAD]);
+      expect((await restore(result.backup, { apply: true, client: client(), log: () => {} })).written).to.equal(3);
+      for (const id of CHANGED) expect(await item(id), id).to.deep.equal(byId(id));
     });
 
     it('writes nothing when the backup directory is in a work tree and not gitignored', async function () {
@@ -328,6 +408,25 @@ describe('integration: scripts/maintenance/decode-marker-names.js', function () 
     it('main --apply fails when the invalidation fails; the names stay written', async () => {
       const { invalidate } = invalidation(false);
       expect(await main(['--apply'], () => {}, { invalidate })).to.equal(false);
+      for (const id of CHANGED) expect((await item(id)).name, id).to.equal(DECODED[id]);
+    });
+
+    it('main --apply that stops in the middle still invalidates what it wrote, and fails', async () => {
+      const { calls, invalidate } = invalidation();
+      const errors = lines();
+      expect(await withClient(failingAt(2), () => main(['--apply'], () => {}, { invalidate, error: errors.log }))).to.equal(false);
+      expect(errors.out).to.deep.equal(['throttled']);
+      expect(calls.map(c => c.resources)).to.deep.equal([['markers', 'metadata']]);
+      expect((await item(ZOE)).name).to.equal('Zoë Example');
+      expect((await item(INIGO)).name).to.equal(byId(INIGO).name);
+    });
+
+    it('main --apply invalidates when every answer was lost', async () => {
+      const { calls, invalidate } = invalidation();
+      const { out, log } = lines();
+      expect(await withClient(losingAnswers(() => true), () => main(['--apply'], log, { invalidate }))).to.equal(true);
+      expect(out.join('\n')).to.include('0 names written, 3 had the decoded name already, 0 skipped.');
+      expect(calls).to.have.length(1);
       for (const id of CHANGED) expect((await item(id)).name, id).to.equal(DECODED[id]);
     });
   });
@@ -377,17 +476,17 @@ describe('integration: scripts/maintenance/decode-marker-names.js', function () 
       const after_ = await scan(MARKERS);
 
       const dry = lines();
-      expect(await restore(backup, { client: client(), log: dry.log })).to.deep.equal({ restorable: 3, written: 0, asInBackup: 0, changed: [] });
+      expect(await restore(backup, { client: client(), log: dry.log })).to.deep.equal({ restorable: 3, written: 0, asInBackup: 0, changed: [], error: null });
       expect(dry.out).to.deep.equal(['3 names to restore, 0 as in the backup, 0 left as they are.']);
       expect(await scan(MARKERS)).to.deep.equal(after_);
 
       const { out, log } = lines();
-      expect(await restore(backup, { apply: true, client: client(), log })).to.deep.equal({ restorable: 3, written: 3, asInBackup: 0, changed: [] });
+      expect(await restore(backup, { apply: true, client: client(), log })).to.deep.equal({ restorable: 3, written: 3, asInBackup: 0, changed: [], error: null });
       expect(out).to.deep.equal(['3 names restored, 0 as in the backup, 0 left as they are.']);
       expect(await scan(MARKERS)).to.deep.equal(before);
 
       // Again: nothing left to restore.
-      expect(await restore(backup, { apply: true, client: client(), log: () => {} })).to.deep.equal({ restorable: 0, written: 0, asInBackup: 3, changed: [] });
+      expect(await restore(backup, { apply: true, client: client(), log: () => {} })).to.deep.equal({ restorable: 0, written: 0, asInBackup: 3, changed: [], error: null });
       expect(await scan(MARKERS)).to.deep.equal(before);
     });
 
@@ -396,23 +495,75 @@ describe('integration: scripts/maintenance/decode-marker-names.js', function () 
       await put({ ...byId(INIGO), name: 'Íñigo of Oña, abbot' });
       await client().send(new DeleteCommand({ TableName: MARKERS, Key: { _id: MURAD } }));
       const { out, log } = lines();
-      expect(await restore(backup, { apply: true, client: client(), log })).to.deep.equal({ restorable: 1, written: 1, asInBackup: 0, changed: [INIGO, MURAD] });
+      expect(await restore(backup, { apply: true, client: client(), log })).to.deep.equal({ restorable: 1, written: 1, asInBackup: 0, changed: [INIGO, MURAD], error: null });
       expect(out.join('\n')).to.include(`left    ${INIGO}: its name is "Íñigo of Oña, abbot" now`).and.include(`left    ${MURAD}: missing`);
       expect((await item(INIGO)).name).to.equal('Íñigo of Oña, abbot');
       expect(await item(MURAD)).to.equal(null);
       expect((await item(ZOE)).name).to.equal(byId(ZOE).name);
     });
 
-    it('refuses a file that is not a backup of this script', async () => {
+    it('refuses a file that is not a backup of this script, or whose entries are not its changes', async () => {
+      await run();
       const before = await scan(MARKERS);
+      const entry = { _id: INIGO, name: byId(INIGO).name, decoded: DECODED[INIGO] };
+      const backupOf = (items, more = {}) => ({ kind: BACKUP_KIND, table: MARKERS, items, ...more });
       const other = path.join(backups, 'other.json');
-      for (const content of [{ kind: 'third-party-tokens', items: [] }, { kind: BACKUP_KIND }, { kind: BACKUP_KIND, items: [{ _id: INIGO, name: 'x' }] }]) {
-        fs.writeFileSync(other, JSON.stringify(content));
+      const cases = [
+        ['not json', 'is not a decode-marker-names backup'],
+        [{ kind: 'third-party-tokens', table: MARKERS, items: [] }, 'is not a decode-marker-names backup'],
+        [{ kind: BACKUP_KIND, table: MARKERS }, 'is not a decode-marker-names backup'],
+        // Made with another DYNAMODB_TABLE_PREFIX.
+        [backupOf([entry], { table: 'other-markers' }), 'is a backup of the table "other-markers", not of chronas-markers'],
+        [{ kind: BACKUP_KIND, items: [entry] }, 'is a backup of the table undefined'],
+        // A name that is not the encoded form of the decoded one: restore would write it.
+        [backupOf([{ ...entry, name: 'anything' }]), `the entry for "${INIGO}" is not a change of this script`],
+        [backupOf([{ ...entry, name: '%C3%84hnlich' }]), `the entry for "${INIGO}" is not a change of this script`],
+        // The names of one marker under the id of another.
+        [backupOf([{ ...entry, _id: 'Plain_Person' }]), 'the entry for "Plain_Person" is not a change of this script'],
+        [backupOf([entry, { _id: MURAD, name: byId(MURAD).name }]), `the entry for "${MURAD}" is not a change of this script`],
+        [backupOf([entry, null]), 'the entry for undefined is not a change of this script']
+      ];
+      for (const [content, message] of cases) {
+        fs.writeFileSync(other, typeof content === 'string' ? content : JSON.stringify(content));
         let error = null;
         await restore(other, { apply: true, client: client(), log: () => {} }).catch((e) => { error = e; });
-        expect(error?.message, JSON.stringify(content)).to.include(`is not a ${BACKUP_KIND} backup`);
+        expect(error?.message, JSON.stringify(content)).to.include(message);
+        expect(await scan(MARKERS), JSON.stringify(content)).to.deep.equal(before);
       }
-      expect(await scan(MARKERS)).to.deep.equal(before);
+      // The same entry alone is taken.
+      fs.writeFileSync(other, JSON.stringify(backupOf([entry])));
+      expect((await restore(other, { apply: true, client: client(), log: () => {} })).written).to.equal(1);
+      expect((await item(INIGO)).name).to.equal(byId(INIGO).name);
+    });
+
+    it('a restore that stops in the middle says what it wrote; main still invalidates, and fails', async () => {
+      const { backup } = await run();
+      const { out, log } = lines();
+      const stopped = await restore(backup, { apply: true, client: failingAt(2), log });
+      expect(stopped.error.message).to.equal('throttled');
+      expect(stopped.written).to.equal(1);
+      expect(out).to.deep.equal(['Stopped: 1 names restored, 0 as in the backup, 0 left as they are.']);
+      expect((await item(ZOE)).name).to.equal(byId(ZOE).name);
+      expect((await item(INIGO)).name).to.equal(DECODED[INIGO]);
+
+      const { calls, invalidate } = invalidation();
+      const errors = lines();
+      expect(await withClient(failingAt(2), () => main(['--restore', backup, '--apply'], () => {}, { invalidate, error: errors.log }))).to.equal(false);
+      expect(errors.out).to.deep.equal(['throttled']);
+      expect(calls.map(c => c.resources)).to.deep.equal([['markers', 'metadata']]);
+      expect((await item(INIGO)).name).to.equal(byId(INIGO).name);
+      expect((await item(MURAD)).name).to.equal(DECODED[MURAD]);
+
+      // Run again: the rest is restored.
+      expect(await main(['--restore', backup, '--apply'], () => {}, { invalidate })).to.equal(true);
+      for (const id of CHANGED) expect(await item(id), id).to.deep.equal(byId(id));
+    });
+
+    it('a restore whose answer was lost counts as restored', async () => {
+      const { backup } = await run();
+      const result = await restore(backup, { apply: true, client: losingAnswers(n => n === 1), log: () => {} });
+      expect(result).to.deep.equal({ restorable: 3, written: 3, asInBackup: 0, changed: [], error: null });
+      for (const id of CHANGED) expect(await item(id), id).to.deep.equal(byId(id));
     });
 
     it('main --restore reports, and invalidates only after --apply wrote', async () => {
