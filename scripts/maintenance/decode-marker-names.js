@@ -37,7 +37,7 @@
  * revisions. A script exits before the API's invalidation timer, so the
  * script invalidates /v1/markers* and /v1/metadata* itself afterwards
  * (/v1/metadata/:id/getLinked embeds marker names), also after a run that
- * stopped in the middle.
+ * stopped at an error: the write that failed may have reached the table.
  *
  *   AWS_PROFILE=chronas-prod node scripts/maintenance/decode-marker-names.js
  *        # dry run: counts, refusals, the first 20 changes
@@ -287,10 +287,10 @@ export function writeBackup(changes, { root = process.env.EDGE_BACKUP_DIR || pat
 /**
  * Sets `name` to `to` while it is `from`.
  * @returns {Promise<'written'|'already'|'changed'>} 'written' when the update
- *   went through. Otherwise nothing was written by this call: 'already' when
- *   the marker has `to` as its name (the SDK sent the update again after an
- *   answer that was lost, or someone set that text), 'changed' when it has
- *   another name by now or is gone.
+ *   went through. Otherwise its last attempt wrote nothing: 'already' when
+ *   the marker has `to` as its name (an earlier attempt of this update wrote
+ *   it and its answer was lost, or someone set that text), 'changed' when it
+ *   has another name by now or is gone.
  */
 async function setName(client, id, from, to) {
   try {
@@ -423,7 +423,8 @@ export async function restore(file, { apply: write = false, client = getDocClien
   } catch (e) {
     error = e;
   }
-  log(`${error ? 'Stopped: ' : ''}${write ? `${written} names restored` : `${restorable} names to restore`}, ${asInBackup} as in the backup, ${changed.length} left as they are.`);
+  const notDone = error ? `, ${backup.items.length - written - asInBackup - changed.length} not done` : '';
+  log(`${error ? 'Stopped: ' : ''}${write ? `${written} names restored` : `${restorable} names to restore`}, ${asInBackup} as in the backup, ${changed.length} left as they are${notDone}.`);
   return { restorable, written, asInBackup, changed, error };
 }
 
@@ -453,8 +454,9 @@ export async function main(argv = process.argv.slice(2), log = console.log, { in
       log('DRY RUN: nothing written. --apply sets these names again.');
       return !restored.error;
     }
-    // Also after an error in the middle: what was written is served from the edge otherwise.
-    const invalidated = restored.written ? await invalidate(RESOURCES, { distributionId }) : true;
+    // Also after an error: a write that failed here may have reached the table
+    // (every answer lost), and what was written is served from the edge otherwise.
+    const invalidated = restored.written || restored.error ? await invalidate(RESOURCES, { distributionId }) : true;
     return invalidated && !restored.error;
   }
 
@@ -467,8 +469,10 @@ export async function main(argv = process.argv.slice(2), log = console.log, { in
   const result = await apply(p, { log });
   if (result.error) error(result.error.message);
   let ok = !result.error;
-  // Also after an error in the middle, and for a name that a write sent twice set.
-  if (result.written || result.already.length) ok = (await invalidate(RESOURCES, { distributionId })) && ok;
+  // Whenever a write was tried (there is a backup then): also after an error,
+  // whose write may have reached the table, and for a name that a write sent
+  // twice set.
+  if (result.backup && (result.written || result.already.length || result.error)) ok = (await invalidate(RESOURCES, { distributionId })) && ok;
   if (result.backup) log(`Restore with: --restore ${result.backup}`);
   return ok;
 }

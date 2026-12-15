@@ -421,6 +421,20 @@ describe('integration: scripts/maintenance/decode-marker-names.js', function () 
       expect((await item(INIGO)).name).to.equal(byId(INIGO).name);
     });
 
+    it('main --apply invalidates when the first write fails: it may have reached the table', async () => {
+      // The update is written, then every answer is lost and the SDK gives up with a timeout.
+      const timingOut = clientWith(async (n, send) => {
+        await send();
+        throw Object.assign(new Error('timed out'), { name: 'TimeoutError' });
+      });
+      const { calls, invalidate } = invalidation();
+      const { out, log } = lines();
+      expect(await withClient(timingOut, () => main(['--apply'], log, { invalidate, error: () => {} }))).to.equal(false);
+      expect(out.join('\n')).to.include('Stopped: 0 names written, 0 had the decoded name already, 0 skipped, 3 not done.');
+      expect((await item(ZOE)).name).to.equal('Zoë Example');
+      expect(calls).to.have.length(1);
+    });
+
     it('main --apply invalidates when every answer was lost', async () => {
       const { calls, invalidate } = invalidation();
       const { out, log } = lines();
@@ -542,7 +556,7 @@ describe('integration: scripts/maintenance/decode-marker-names.js', function () 
       const stopped = await restore(backup, { apply: true, client: failingAt(2), log });
       expect(stopped.error.message).to.equal('throttled');
       expect(stopped.written).to.equal(1);
-      expect(out).to.deep.equal(['Stopped: 1 names restored, 0 as in the backup, 0 left as they are.']);
+      expect(out).to.deep.equal(['Stopped: 1 names restored, 0 as in the backup, 0 left as they are, 2 not done.']);
       expect((await item(ZOE)).name).to.equal(byId(ZOE).name);
       expect((await item(INIGO)).name).to.equal(DECODED[INIGO]);
 
@@ -557,6 +571,15 @@ describe('integration: scripts/maintenance/decode-marker-names.js', function () 
       // Run again: the rest is restored.
       expect(await main(['--restore', backup, '--apply'], () => {}, { invalidate })).to.equal(true);
       for (const id of CHANGED) expect(await item(id), id).to.deep.equal(byId(id));
+      expect(calls).to.have.length(2);
+
+      // A restore whose first write fails invalidates too: the write may have reached the table.
+      const second = await apply(await thePlan(), { client: client(), log: () => {}, backupRoot: backups, now: new Date(Date.now() + 5000) });
+      expect(await withClient(failingAt(1), () => main(['--restore', second.backup, '--apply'], () => {}, { invalidate, error: () => {} }))).to.equal(false);
+      expect(calls).to.have.length(3);
+      // A dry restore never invalidates.
+      expect(await main(['--restore', second.backup], () => {}, { invalidate })).to.equal(true);
+      expect(calls).to.have.length(3);
     });
 
     it('a restore whose answer was lost counts as restored', async () => {
