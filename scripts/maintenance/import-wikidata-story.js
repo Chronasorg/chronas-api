@@ -76,9 +76,21 @@
  * per query text), so a rerun sends no query it sent before. Delete the
  * folder for fresh data. --offline, and always --apply, sends no query: a
  * query whose answer is not in the cache stops the run (before any write, as
- * the write mode plans first), so a write run uses exactly the answers of
- * the dry run that was checked. Give the dry run and the write run the same
- * --cache-dir, one that survives a reboot.
+ * the write mode plans first). A cache file that holds another query than
+ * the one its name stands for fails the run. The write run needs
+ * --approved <report of the dry run that was checked> and refuses to write
+ * anything unless its plan (creates, completes, links) is exactly that
+ * report's. Give the dry run and the write run the same --cache-dir, one
+ * that survives a reboot.
+ *
+ * Matching: an existing marker is the item's when its _id is the item's
+ * English article title. One without wd whose year lies outside the item's
+ * years (yearFits) is a conflict and left out; every other one without wd
+ * gets wd, fields and link only after a check by hand: the dry run lists
+ * each in full with its name and year beside Wikidata's. A field Wikidata
+ * has several values of (groupRows) is never set on an existing marker; a
+ * new marker takes the value of the documented rule, and the dry run lists
+ * it.
  *
  * DynamoDB, through the model classes: a BatchGet of metadata "ruler", one
  * of the a_ruler_<id> items, one of the markers named by the selected items
@@ -97,15 +109,17 @@
  * writes each links item once with all its new entries (at 300 KB, 300
  * write units for a ruler's item).
  *
- * Write mode (--apply --confirm), after the dry run of the same process:
+ * Write mode (--apply --confirm --approved <report>), after the dry run of the same process:
  *  1. reads every links item it will change again (ConsistentRead), refuses
  *     the plan if one of them would be over LINK_ITEM_MAX_BYTES, then writes
  *     the backup infra/backups/<timestamp>-import-wikidata-story-backup.json
  *     (mode 0600, gitignored; EDGE_BACKUP_DIR replaces the folder): every
  *     marker it will change as read, every links item it will change as
  *     just read (the rulers' and the markers'), the new markers in full,
- *     the fields it sets and the links it adds. Without a backup it writes
- *     nothing;
+ *     the fields it sets and the links it adds, written to a temporary file,
+ *     fsynced and linked into place, the folder fsynced. Without a backup it
+ *     writes nothing. Next to it, the journal <backup>.journal records each
+ *     write before it is sent and after its answer (fsynced per line);
  *  2. puts each new marker with attribute_not_exists(_id): an existing
  *     marker is never overwritten. One that appeared since it was read is
  *     skipped, reported and not linked;
@@ -117,8 +131,10 @@
  *  4. links, type 'b' both ways, where the ruler's item does not list the
  *     marker yet: a marker that is gone or has another wd by now is not
  *     linked. First each marker's links item, then each ruler's, each
- *     written once, while a consistent read finds it as backed up and on
- *     the condition that it still exists (or not) with as many entries; an
+ *     written once (a ruler's in parts of MAX_GUARDS markers), while a
+ *     consistent read finds it as backed up and on the condition that each
+ *     attribute is unchanged, in one transaction with the checks that the
+ *     markers it adds still exist with the wd they were linked with; an
  *     item that changed is skipped and reported. As the ruler's item comes
  *     last, a stopped run leaves at most markers that name the ruler, and
  *     the next run, which sees the link missing on the ruler's side, adds it.
@@ -131,17 +147,21 @@
  * there), so a stopped run continues where it stopped and a finished one
  * finds nothing to do.
  *
- * --revert <backup> --confirm checks the whole backup first, then undoes
- * what it names: each side of each link it added while it still has type
- * 'b' (an entry the item had before is set back to its old type; one read
- * and one conditional write per links item), each added field while it
- * still has the imported value (removed, or set back to the value read),
- * and each new marker while it is exactly as created and its own links
- * item is empty (a one-sided link that only another item holds is not seen;
- * getLinked leaves out a marker that is gone). What is left is reported. It invalidates as the write mode.
+ * --revert <backup> --confirm checks the whole backup and its journal first,
+ * then undoes what the journal shows this run wrote: each link entry it
+ * wrote while it still has type 'b' (an entry the item had before is set
+ * back to its old type; one read and one conditional write per links item),
+ * each field it set while it still has the imported value (removed, or set
+ * back to the value read), and each marker it created while it is exactly
+ * as created and its own links item is empty (the delete returns the item,
+ * and the marker is put back when an attribute or a link was added in the
+ * meantime; a one-sided link that only another item holds is not seen;
+ * getLinked leaves out a marker that is gone). A write another writer made
+ * first ('already') or one without an answer is left and listed to check
+ * by hand. What is left is reported. It invalidates as the write mode.
  * Each run of an import (also a continuation of a stopped one) writes a
- * backup of its own, which names only what that run planned: keep every
- * backup and revert them one by one, the latest run first.
+ * backup and journal of its own: keep every one and revert them one by one,
+ * the latest run first.
  *
  *   AWS_PROFILE=chronas-prod node scripts/maintenance/import-wikidata-story.js
  *        # dry run over every ruler: counts, the first 20 of each list,
@@ -153,9 +173,9 @@
  *        # prints every entry, not the first 20
  *   ... --cache-dir <dir>   # another folder for the Wikidata answers
  *   ... --offline           # answers from the cache only (--apply always is)
- *   ... --apply             # refused: needs --confirm as well
- *   AWS_PROFILE=chronas-prod node scripts/maintenance/import-wikidata-story.js --apply --confirm
- *        # dry run, report, backup, writes, invalidation
+ *   ... --apply             # refused: needs --confirm and --approved as well
+ *   AWS_PROFILE=chronas-prod node scripts/maintenance/import-wikidata-story.js --apply --confirm --approved reports/<dry run>.json
+ *        # dry run, check against the approved report, backup, journal, writes, invalidation, report
  *   AWS_PROFILE=chronas-prod node scripts/maintenance/import-wikidata-story.js --revert <backup> --confirm
  *
  * The DynamoDB client reads AWS_REGION (else `region`, else eu-west-1),
@@ -397,7 +417,11 @@ export function createSparqlClient({
     const file = cacheDir ? path.join(cacheDir, `${crypto.createHash('sha256').update(text).digest('hex')}.json`) : null;
     if (file && fs.existsSync(file)) {
       stats.cacheHits += 1;
-      return JSON.parse(fs.readFileSync(file, 'utf8')).bindings;
+      const cached = JSON.parse(fs.readFileSync(file, 'utf8'));
+      // The file name is the hash of the query: a file that holds another
+      // query (or no bindings) was changed after it was written.
+      if (cached?.query !== text || !Array.isArray(cached.bindings)) throw new Error(`${file} is not the cached answer of its query; delete ${cacheDir} and do the dry run again.`);
+      return cached.bindings;
     }
     if (offline) {
       throw new Error(`No cached Wikidata answer for a query in ${cacheDir || '(no cache)'}; --offline and --apply send no query. Run the dry run with the same --cache-dir first.`);
@@ -488,7 +512,11 @@ const firstSorted = values => [...values].filter(v => v !== undefined).sort()[0]
 /**
  * The rows of the people or battle query, grouped by ruler and item. An
  * item with several values takes the lowest year, the most sitelinks and
- * the first of the others (sorted), so a rerun gives the same choice.
+ * the first of the others (sorted), so a rerun gives the same choice; the
+ * year of death is the lowest too, chosen apart from the birth. Such an item
+ * names the fields in `multi` (and its highest year in `yearTo`): a new
+ * marker takes the values of that rule and is listed by the dry run, an
+ * existing marker never gets such a field (missingFields).
  */
 export function groupRows(rows, kind) {
   const byRuler = new Map();
@@ -514,9 +542,15 @@ export function groupRows(rows, kind) {
     result.set(ruler, [...items.values()].map((item) => {
       const year = item.years.length ? Math.min(...item.years) : null;
       const end = item.ends.length ? Math.min(...item.ends) : null;
-      const coo = firstSorted(item.coos.map(parsePoint).filter(Boolean).map(c => JSON.stringify(c)));
-      const img = firstSorted(item.pics.map(commonsImageUrl).filter(Boolean));
-      return {
+      const coos = new Set(item.coos.map(parsePoint).filter(Boolean).map(c => JSON.stringify(c)));
+      const imgs = new Set(item.pics.map(commonsImageUrl).filter(Boolean));
+      const coo = firstSorted(coos);
+      const img = firstSorted(imgs);
+      // The fields Wikidata has several values of (the rule above picks one):
+      // listed by the dry run, never set on an existing marker.
+      const multi = [['year', new Set(item.years)], ['end', new Set(item.ends)], ['coo', coos], ['img', imgs]]
+        .filter(([, values]) => values.size > 1).map(([field]) => field);
+      const grouped = {
         qid: item.qid,
         kind,
         sitelinks: item.sitelinks,
@@ -525,6 +559,11 @@ export function groupRows(rows, kind) {
         coo: coo ? JSON.parse(coo) : null,
         img: img || null
       };
+      if (multi.length) {
+        grouped.multi = multi;
+        grouped.yearTo = item.years.length ? Math.max(...item.years) : null;
+      }
+      return grouped;
     }));
   }
   return result;
@@ -550,7 +589,35 @@ export function applyRules(items, lifetime) {
   return { kept: kept.sort(byFame), reasons };
 }
 
-/** The labels query's rows as qid -> { ln, enwiki }, app languages only. */
+// Bidi controls (LRM, RLM, ALM, embeddings, overrides, isolates): never part of a name.
+const BIDI_CONTROLS = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u;
+// eslint-disable-next-line no-control-regex
+const CONTROLS = /[\u0000-\u001f\u007f-\u009f]/u;
+// What MediaWiki never allows in a title, also the underscore (a title has spaces).
+const NOT_IN_TITLE = /[#<>[\]|{}_\ufffd]/u;
+/** Longest English article title in UTF-8 bytes (MediaWiki's limit; DynamoDB allows 2048 for a key). */
+export const MAX_TITLE_BYTES = 255;
+
+/** A Wikipedia title usable as marker `_id` (spaces as underscores) and `wiki`, or null. */
+export function cleanTitle(title) {
+  if (typeof title !== 'string' || title.trim() !== title || title === '' || title.includes('  ')) return null;
+  if (title.normalize('NFC') !== title || CONTROLS.test(title) || BIDI_CONTROLS.test(title) || NOT_IN_TITLE.test(title)) return null;
+  return Buffer.byteLength(title) <= MAX_TITLE_BYTES ? title : null;
+}
+
+/** A label as the import stores it (trimmed, NFC), or null when empty, too long or holding control characters. */
+export function cleanLabel(label) {
+  if (typeof label !== 'string') return null;
+  const name = label.normalize('NFC').trim();
+  if (name === '' || name.length > MAX_NAME_LENGTH || CONTROLS.test(name) || BIDI_CONTROLS.test(name)) return null;
+  return name;
+}
+
+/**
+ * The labels query's rows as qid -> { ln, enwiki }, app languages only. A
+ * label or title that fails cleanLabel or cleanTitle is left out (an item
+ * whose title fails counts as one without an English article).
+ */
 export function parseLabels(rows) {
   const result = new Map();
   for (const row of rows) {
@@ -560,12 +627,10 @@ export function parseLabels(rows) {
     const entry = result.get(qid);
     const { label } = row;
     const lang = label && label['xml:lang'];
-    if (label && APP_LANGUAGES.includes(lang) && typeof label.value === 'string'
-      && label.value.trim() !== '' && label.value.length <= MAX_NAME_LENGTH) {
-      entry.ln[lang] = label.value;
-    }
-    const enwiki = value(row, 'enwiki');
-    if (typeof enwiki === 'string' && enwiki.trim() !== '' && (!entry.enwiki || enwiki < entry.enwiki)) entry.enwiki = enwiki;
+    const name = label && APP_LANGUAGES.includes(lang) ? cleanLabel(label.value) : null;
+    if (name !== null) entry.ln[lang] = name;
+    const enwiki = cleanTitle(value(row, 'enwiki'));
+    if (enwiki !== null && (!entry.enwiki || enwiki < entry.enwiki)) entry.enwiki = enwiki;
   }
   return result;
 }
@@ -580,12 +645,27 @@ const markerIdOf = enwiki => enwiki.replace(/ /g, '_');
 export function missingFields(marker, item) {
   const add = {};
   const absent = field => marker[field] === undefined || marker[field] === null;
+  // A field Wikidata has several values of is left as it is (the dry run lists it).
+  const single = field => !(item.multi || []).includes(field);
   if (absent('ln') && Object.keys(item.ln).length) add.ln = item.ln;
-  if (absent('end') && item.end !== null) add.end = item.end;
+  if (absent('end') && item.end !== null && single('end')) add.end = item.end;
   if (absent('wd')) add.wd = item.qid;
-  if (absent('img') && item.img) add.img = item.img;
-  if ((absent('coo') || !Array.isArray(marker.coo) || marker.coo.length !== 2) && item.coo) add.coo = item.coo;
+  if (absent('img') && item.img && single('img')) add.img = item.img;
+  if ((absent('coo') || !Array.isArray(marker.coo) || marker.coo.length !== 2) && item.coo && single('coo')) add.coo = item.coo;
   return add;
+}
+
+/**
+ * Whether an existing marker without wd may be the item: its year (when it
+ * has one) lies within the item's years (a person's birth to death, a
+ * battle's dates) give or take a year. A marker outside is another entity
+ * with the same article title (a renamed or reused article): a conflict.
+ */
+export function yearFits(marker, item) {
+  if (!Number.isInteger(marker.year) || item.year === null) return true;
+  // A person without a known death: up to 120 years after the birth.
+  const to = item.kind === 'person' && item.end === null ? item.year + 120 : Math.max(item.end ?? item.year, item.yearTo ?? item.year);
+  return marker.year >= item.year - 1 && marker.year <= to + 1;
 }
 
 export function newMarker(item) {
@@ -858,16 +938,29 @@ export async function plan({ rulerIds = null, models = defaultModels, sparql, lo
       if (!marker) {
         const create = creates.get(item.markerId);
         if (create) { if (!create.rulers.includes(ruler.id)) create.rulers.push(ruler.id); }
-        else creates.set(item.markerId, { marker: newMarker(item), sitelinks: item.sitelinks, rulers: [ruler.id] });
+        else creates.set(item.markerId, { marker: newMarker(item), sitelinks: item.sitelinks, rulers: [ruler.id], ...(item.multi ? { multi: item.multi } : {}) });
       } else if (marker.wd !== undefined && marker.wd !== null && marker.wd !== item.qid) {
         // Another item's marker: no field and no link.
-        if (!conflicts.has(item.markerId)) conflicts.set(item.markerId, { _id: item.markerId, wd: marker.wd, wikidata: item.qid });
+        if (!conflicts.has(item.markerId)) conflicts.set(item.markerId, { _id: item.markerId, reason: 'otherWd', wd: marker.wd, wikidata: item.qid });
+        continue;
+      } else if (marker.wd !== item.qid && !yearFits(marker, item)) {
+        // Same title, but its year lies outside the item's: another entity.
+        if (!conflicts.has(item.markerId)) {
+          conflicts.set(item.markerId, { _id: item.markerId, reason: 'yearOutside', wd: marker.wd ?? null, wikidata: item.qid, year: marker.year, wikidataYears: [item.year, item.end ?? item.yearTo ?? null] });
+        }
         continue;
       } else if (!completes.has(item.markerId)) {
         const add = missingFields(marker, item);
-        completes.set(item.markerId, {
+        const entry = {
           _id: item.markerId, type: marker.type, year: marker.year ?? null, cooBefore: marker.coo ?? null, wd: item.qid, fields: Object.keys(add), add
-        });
+        };
+        // A marker without this wd is matched by its title alone: the dry run
+        // lists each with its name and year beside Wikidata's to check.
+        if (marker.wd !== item.qid) {
+          entry.review = { name: marker.name ?? null, wikidataName: item.ln.en || item.enwiki, wikidataYear: item.year, wikidataEnd: item.end };
+        }
+        if (item.multi) entry.multi = item.multi;
+        completes.set(item.markerId, entry);
       }
       if (linkedIds.has(item.markerId)) counts.alreadyLinked += 1;
       else {
@@ -900,7 +993,15 @@ export async function plan({ rulerIds = null, models = defaultModels, sparql, lo
   counts.complete = completeList.filter(c => c.fields.length).length;
   counts.completeUnchanged = completeList.length - counts.complete;
   counts.conflicts = conflicts.size;
+  counts.conflictsYear = [...conflicts.values()].filter(c => c.reason === 'yearOutside').length;
+  counts.review = completeList.filter(c => c.review).length;
+  counts.multi = createList.filter(c => c.multi).length + completeList.filter(c => c.multi).length;
   counts.links = links.length;
+  // What the writes cost (docs/WIKIDATA_IMPORT.md, Cost): the items written, not the links.
+  counts.linkTargets = new Set(links.map(l => l.target)).size;
+  counts.linkSources = new Set(links.map(l => l.source)).size;
+  counts.createBytes = createList.reduce((sum, c) => sum + Buffer.byteLength(JSON.stringify(c.marker)), 0);
+  counts.rulerItemBytes = rulerReports.filter(r => r.links > 0).reduce((sum, r) => sum + r.linkItemBytes, 0);
   return {
     counts,
     rulers: rulerReports,
@@ -928,7 +1029,8 @@ export function printPlan(p, { all = false, log = console.log } = {}) {
   const more = list => (!all && list.length > 20 ? `  ... and ${list.length - 20} more (--all lists them)` : null);
   log(`Rulers: ${c.rulers} (${c.unknownRulers} unknown, ${c.noWikiTitle} without a wiki title, ${c.noLifetime} without influence years, ${c.noWikidataItem} without a Wikidata item).`);
   log(`Candidates: ${c.candidates} (${c.candidatesPeople} people, ${c.candidatesBattles} battles); left out: ${c.noPicture} without a picture, ${c.noYear} without a year, ${c.outsideLifetime} outside the ruler's lifetime, ${c.noCoordinates} without coordinates, ${c.noEnglishArticle} without an English article, ${c.beyondTop} beyond the best known ${MAX_PER_RULER} people or ${MAX_PER_RULER} battles of a ruler (${c.beyondTopPeople} people, ${c.beyondTopBattles} battles). People read without the sitelink cutoff for ${c.fullPeopleQueries} Wikidata items.`);
-  log(`Selected: ${c.selected} (${c.selectedPeople} people, ${c.selectedBattles} battles). Create: ${c.create} (${c.createPeople} wp, ${c.createBattles} wb). Complete: ${c.complete} (${c.completeUnchanged} have every field already, ${c.conflicts} conflicts). Links to add: ${c.links} (${c.alreadyLinked} linked already). Ambiguous, left out: ${c.ambiguous}. Link items over ${LINK_ITEM_WARN_BYTES} bytes: ${c.largeLinkItems} (${c.tooLargeLinkItems} over ${LINK_ITEM_MAX_BYTES}, which the write mode refuses).`);
+  log(`Selected: ${c.selected} (${c.selectedPeople} people, ${c.selectedBattles} battles). Create: ${c.create} (${c.createPeople} wp, ${c.createBattles} wb). Complete: ${c.complete} (${c.completeUnchanged} have every field already, ${c.review} matched by title alone, ${c.conflicts} conflicts, ${c.conflictsYear} of them by year). Several values in Wikidata: ${c.multi}. Links to add: ${c.links} (${c.alreadyLinked} linked already; ${c.linkTargets} marker links items and ${c.linkSources} ruler links items to write). Ambiguous, left out: ${c.ambiguous}. Link items over ${LINK_ITEM_WARN_BYTES} bytes: ${c.largeLinkItems} (${c.tooLargeLinkItems} over ${LINK_ITEM_MAX_BYTES}, which the write mode refuses).`);
+  log(`Sizes: new markers ${c.createBytes} bytes in all, ruler links items after the import ${c.rulerItemBytes} bytes in all.`);
   if (p.wikidata) log(`Wikidata: ${p.wikidata.requests} requests, ${p.wikidata.cacheHits} from the cache, ${p.wikidata.retries} retries.`);
   const section = (title, list, line) => {
     if (!list.length) return;
@@ -945,20 +1047,59 @@ export function printPlan(p, { all = false, log = console.log } = {}) {
     log(`\nExisting markers that get coordinates (check each; they may show on the map there): ${cooCompletes.length}`);
     cooCompletes.forEach(e => log(`  ${e._id} (${e.type}, year ${e.year}): ${JSON.stringify(e.cooBefore)} -> ${JSON.stringify(e.add.coo)}`));
   }
-  section('Conflicts (wd of the marker differs; left as it is)', p.conflicts, e => `${e._id}: marker ${e.wd}, Wikidata ${e.wikidata}`);
+  // An existing marker without this wd is matched by its article title alone: always listed in full.
+  const review = p.completes.filter(e => e.review);
+  if (review.length) {
+    log(`\nExisting markers matched by their title alone (check each: the same person or battle? They get wd, the fields and the link): ${review.length}`);
+    review.forEach(e => log(`  ${e._id} (${e.type}, year ${e.year}, ${JSON.stringify(e.review.name)}) = ${e.wd} (${JSON.stringify(e.review.wikidataName)}, ${e.review.wikidataYear}${e.review.wikidataEnd !== null ? `-${e.review.wikidataEnd}` : ''}): ${e.fields.join(', ')}`));
+  }
+  section('Several values in Wikidata (a new marker takes the lowest year and year of death and the first coordinate and picture in sort order; an existing one gets none of these fields)',
+    [...p.creates.filter(e => e.multi).map(e => ({ _id: e.marker._id, wd: e.marker.wd, multi: e.multi, what: 'create' })),
+      ...p.completes.filter(e => e.multi).map(e => ({ _id: e._id, wd: e.wd, multi: e.multi, what: 'complete' }))],
+    e => `${e.what} ${e._id} (${e.wd}): ${e.multi.join(', ')}`);
+  section('Conflicts (left as they are)', p.conflicts, e => (e.reason === 'yearOutside'
+    ? `${e._id}: year ${e.year} outside Wikidata's ${e.wikidataYears.filter(y => y !== null).join('-')} (${e.wikidata}${e.wd ? `, marker ${e.wd}` : ''})`
+    : `${e._id}: marker ${e.wd}, Wikidata ${e.wikidata}`));
   section('Ambiguous (left out)', p.ambiguous || [], e => `${e._id}: ${e.reason} (${e.qids.join(', ')}; ${e.kinds.join(', ')}) for ${e.rulers.join(', ')}`);
   section(`Link items over ${LINK_ITEM_WARN_BYTES} bytes (DynamoDB limit 400 KB)`, p.rulers.filter(r => r.linkItemBytes > LINK_ITEM_WARN_BYTES), r => `${r.id}: ${r.linkItemBytes} bytes, ${r.linksBefore} -> ${r.linksAfter} links`);
   section('Links', p.links, l => `${l.source} -> ${l.target} (${l.type1})`);
   section('Skipped rulers', p.skipped, s => `${s.id}${s.title ? ` (${s.title})` : ''}: ${s.reason}`);
 }
 
-export function writeReport(p, { root = path.join(ROOT, 'reports'), now = new Date(), dryRun = true } = {}) {
+/**
+ * Writes the report. A write run's report is written after the run, with
+ * what it did in `apply` (backup, journal, counts, what it skipped, the
+ * links it wrote, the error), also for a refused or stopped run.
+ */
+export function writeReport(p, { root = path.join(ROOT, 'reports'), now = new Date(), dryRun = true, outcome } = {}) {
   fs.mkdirSync(root, { recursive: true });
   const file = path.join(root, `${now.toISOString().replace(/[:.]/g, '-')}-${REPORT_KIND}.json`);
   const report = { ...p };
   delete report.read;
-  fs.writeFileSync(file, `${JSON.stringify({ kind: REPORT_KIND, createdAt: now.toISOString(), dryRun, ...report }, null, 1)}\n`, { flag: 'wx' });
+  const content = { kind: REPORT_KIND, createdAt: now.toISOString(), dryRun, ...report, ...(outcome ? { apply: outcome } : {}) };
+  fs.writeFileSync(file, `${JSON.stringify(content, null, 1)}\n`, { flag: 'wx' });
   return file;
+}
+
+/** What a plan writes, as its report has it: compared with the approved dry run. */
+const writesOf = p => JSON.stringify({ creates: p.creates, completes: p.completes, links: p.links });
+
+/**
+ * Why the plan of a write run is not the one of the approved dry run report
+ * `file`, or null: --apply writes only what was checked (Kiro, api-import-full).
+ */
+export function approvalOf(p, file) {
+  let report;
+  try {
+    report = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (error) {
+    return `--approved ${file} cannot be read: ${error.message}`;
+  }
+  if (report?.kind !== REPORT_KIND || report.dryRun !== true) return `--approved ${file} is not the report of a dry run of this import`;
+  if (writesOf(report) !== writesOf(JSON.parse(JSON.stringify(p)))) {
+    return `the plan differs from the approved dry run ${file} (Wikidata's answers or the tables changed since): do the dry run again, check it and approve that report`;
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------- write mode
@@ -969,6 +1110,7 @@ const ORIGIN = 'wikidata';
 const NEW_TYPES = ['wp', 'wb'];
 export const APPLY_NEEDS_CONFIRM = '--apply writes to the tables and needs --confirm as well. Nothing was read or written.';
 export const REVERT_NEEDS_CONFIRM = '--revert writes to the tables and needs --confirm as well. Nothing was read or written.';
+export const APPLY_NEEDS_APPROVED = '--apply needs --approved <report>, the report of the dry run you checked. Nothing was read or written.';
 
 const isConditionFailure = error => error?.name === 'ConditionalCheckFailedException';
 const SLOTS = ['markers', 'metadata'];
@@ -998,9 +1140,40 @@ function withEntry(snapshot, other, type) {
 
 const withoutEntry = (snapshot, other) => ({ ...snapshot, [slotOf(other)]: snapshot[slotOf(other)].filter(entry => entry[0] !== other.substring(2)) });
 
+const fsyncDir = (dir) => {
+  const fd = fs.openSync(dir, 'r');
+  try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+};
+
+/**
+ * Writes `text` to `file` so that it survives a crash of the machine once
+ * this returns: into a temporary file (0600) that is fsynced, then linked to
+ * `file` (fails when it exists: never overwrites), then the folder is fsynced.
+ */
+function writeDurable(file, text) {
+  const tmp = `${file}.${process.pid}.tmp`;
+  const fd = fs.openSync(tmp, 'wx', 0o600);
+  try {
+    fs.writeSync(fd, text);
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+  try {
+    fs.linkSync(tmp, file);
+  } finally {
+    fs.unlinkSync(tmp);
+  }
+  fsyncDir(path.dirname(file));
+}
+
+/** The journal of the backup `file`: what the run committed, one JSON line per write. */
+export const journalOf = file => file.replace(/\.json$/, '.journal');
+
 /**
  * Writes the backup to <root>/<timestamp>-import-wikidata-story-backup.json
- * (0600, never overwrites; inside a git work tree only where gitignored).
+ * (0600, never overwrites, fsynced with its folder; inside a git work tree
+ * only where gitignored).
  */
 export function writeBackup(content, { root = process.env.EDGE_BACKUP_DIR || path.join(ROOT, 'infra/backups'), now = new Date() } = {}) {
   const dir = fs.realpathSync(root);
@@ -1008,8 +1181,73 @@ export function writeBackup(content, { root = process.env.EDGE_BACKUP_DIR || pat
   const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
   const file = path.join(dir, `${stamp}-${BACKUP_KIND}.json`);
   const backup = { kind: BACKUP_KIND, markersTable: Marker.tableName, linksTable: linksStore.LINKS_TABLE, createdAt: now.toISOString(), ...content };
-  fs.writeFileSync(file, `${JSON.stringify(backup, null, 1)}\n`, { mode: 0o600, flag: 'wx' });
+  writeDurable(file, `${JSON.stringify(backup, null, 1)}\n`);
   return file;
+}
+
+/**
+ * Opens the journal of a backup (0600, new, fsynced with its folder). Each
+ * write of the run is journaled before it is sent (`start`) and after its
+ * answer (`outcome`), each line fsynced, so the revert undoes only what this
+ * run committed: a write another writer made first is never in it, and a
+ * write whose answer the run did not see (a crash) is left for a check by
+ * hand (Kiro, api-import-full).
+ */
+function openJournal(backupFile) {
+  const file = journalOf(backupFile);
+  const fd = fs.openSync(file, 'wx', 0o600);
+  fs.fsyncSync(fd);
+  fsyncDir(path.dirname(file));
+  return {
+    file,
+    add(entry) {
+      fs.writeSync(fd, `${JSON.stringify(entry)}\n`);
+      fs.fsyncSync(fd);
+    },
+    close: () => fs.closeSync(fd)
+  };
+}
+
+/**
+ * The journal of a backup as { created, completed, linked, uncertain }:
+ * the ids created and completed, the link entries written per links item
+ * (ref -> Set of the other refs), and what was started without an answer or
+ * answered 'already' (written before: by this run or another writer).
+ * A last line cut off by a crash is left out; any other bad line fails.
+ */
+function readJournal(backupFile) {
+  const file = journalOf(backupFile);
+  const lines = fs.readFileSync(file, 'utf8').split('\n');
+  if (lines[lines.length - 1] === '') lines.pop();
+  const entries = [];
+  lines.forEach((line, i) => {
+    try {
+      entries.push(JSON.parse(line));
+    } catch {
+      if (i < lines.length - 1) throw new Error(`${file}: line ${i + 1} is not JSON`);
+    }
+  });
+  const journal = { created: new Set(), completed: new Set(), linked: new Map(), uncertain: [] };
+  const open = new Map();
+  const keyOf = e => `${e.step} ${e.step === 'links' ? e.ref : e._id} ${(e.others || []).join(' ')}`;
+  for (const e of entries) {
+    const known = isPlainObject(e) && ['create', 'complete', 'links'].includes(e.step)
+      && (e.step === 'links' ? typeof e.ref === 'string' && Array.isArray(e.others) && e.others.every(o => typeof o === 'string') : typeof e._id === 'string');
+    if (!known || (e.at !== 'start' && typeof e.outcome !== 'string')) throw new Error(`${file}: ${JSON.stringify(e)} is not an entry of this import`);
+    const key = keyOf(e);
+    if (e.at === 'start') {
+      open.set(key, e);
+      continue;
+    }
+    open.delete(key);
+    if (e.outcome === 'already') journal.uncertain.push({ ...e, why: 'found written already (by this run, or by another writer first)' });
+    if (e.outcome !== 'written') continue;
+    if (e.step === 'create') journal.created.add(e._id);
+    else if (e.step === 'complete') journal.completed.add(e._id);
+    else journal.linked.set(e.ref, new Set([...(journal.linked.get(e.ref) || []), ...e.others]));
+  }
+  for (const e of open.values()) journal.uncertain.push({ ...e, why: 'the run stopped before the answer of this write' });
+  return journal;
 }
 
 async function readMarker(client, id) {
@@ -1029,14 +1267,17 @@ async function readLinkItem(client, ref) {
  * put (or the delete of an item left empty) is conditional on its existence
  * and on each attribute it had (both lists compared in full), so any change
  * in between fails the write. The whole item is written once, not once per
- * entry. With `guard` (the ConditionCheck of a marker), the write and that
- * check are one transaction: the marker is linked only while it is as checked.
- * @returns {Promise<'written'|'unchanged'|'changed'|'marker'>} 'marker': the guard failed
+ * entry. With `guards` (ConditionChecks of markers, at most
+ * MAX_GUARDS), the write and those checks are one transaction: the markers
+ * are linked only while they are as checked.
+ * @returns {Promise<{ outcome: 'written'|'unchanged'|'changed'|'marker', failed: number[] }>}
+ *   'marker': the guards at the indexes `failed` failed, nothing was written
  */
-async function writeLinkItem(client, ref, before, after, guard = null) {
-  if (isDeepStrictEqual(snapshotOf(before), after)) return 'unchanged';
+async function writeLinkItem(client, ref, before, after, guards = []) {
+  const done = (outcome, failed = []) => ({ outcome, failed });
+  if (isDeepStrictEqual(snapshotOf(before), after)) return done('unchanged');
   const current = await readLinkItem(client, ref);
-  if (current.exists !== before.exists || !isDeepStrictEqual(snapshotOf(current), snapshotOf(before))) return 'changed';
+  if (current.exists !== before.exists || !isDeepStrictEqual(snapshotOf(current), snapshotOf(before))) return done('changed');
   const names = { '#ref': 'entityRef' };
   const values = {};
   const conditions = [current.exists ? 'attribute_exists(#ref)' : 'attribute_not_exists(#ref)'];
@@ -1064,18 +1305,22 @@ async function writeLinkItem(client, ref, before, after, guard = null) {
     ? { Delete: { TableName: linksStore.LINKS_TABLE, Key: { entityRef: ref }, ...condition } }
     : { Put: { TableName: linksStore.LINKS_TABLE, Item: linkItemOf(ref, current.raw, after), ...condition } };
   try {
-    if (guard) await client.send(new TransactWriteCommand({ TransactItems: [{ ConditionCheck: guard }, write] }));
+    if (guards.length) await client.send(new TransactWriteCommand({ TransactItems: [...guards.map(guard => ({ ConditionCheck: guard })), write] }));
     else await client.send(empty ? new DeleteCommand(write.Delete) : new PutCommand(write.Put));
-    return 'written';
+    return done('written');
   } catch (error) {
-    if (isConditionFailure(error)) return 'changed';
+    if (isConditionFailure(error)) return done('changed');
     if (error?.name !== 'TransactionCanceledException') throw error;
-    const [marker, item] = error.CancellationReasons || [];
-    if (marker?.Code === 'ConditionalCheckFailed') return 'marker';
-    if (item?.Code === 'ConditionalCheckFailed') return 'changed';
+    const reasons = error.CancellationReasons || [];
+    const failed = guards.map((_, i) => i).filter(i => reasons[i]?.Code === 'ConditionalCheckFailed');
+    if (failed.length) return done('marker', failed);
+    if (reasons[guards.length]?.Code === 'ConditionalCheckFailed') return done('changed');
     throw error;
   }
 }
+
+// TransactWriteItems takes 100 actions: the checks of 99 markers and the write.
+export const MAX_GUARDS = 99;
 
 /** The ConditionCheck that `id` exists with the wd it was seen with (absent, null or a QID). */
 function markerGuard(id, wd) {
@@ -1190,17 +1435,19 @@ function refusalOf(p) {
  * LINK_ITEM_MAX_BYTES. A marker whose condition fails is skipped and
  * reported; a marker is linked only while it exists with no wd or the
  * planned one, checked in one transaction with the write of the marker's
- * links item (the ruler's item follows without that check). The backup is
+ * links item and again with the write of the ruler's item. The backup is
  * read back as --revert reads it before the first write. The links: each
  * marker's item first, then each ruler's item, each written once
  * (writeLinkItem), so a stopped run leaves at most a marker that names its
  * ruler, which the next run completes. Any other error stops the run and is
  * returned with what was done.
+ * Every write is journaled (openJournal) next to the backup.
  * @returns {Promise<{ created: number, completed: number, linked: number, linkItems: number,
- *   already: string[], skipped: { _id: string, step: string }[], backup: string|null, error: Error|null }>}
+ *   already: string[], skipped: { _id: string, step: string }[], writtenLinks: { source: string, target: string }[],
+ *   backup: string|null, journal: string|null, error: Error|null }>}
  */
 export async function apply(p, { client = getDocClient(), log = console.log, backupRoot, now } = {}) {
-  const result = { created: 0, completed: 0, linked: 0, linkItems: 0, already: [], skipped: [], backup: null, error: null };
+  const result = { created: 0, completed: 0, linked: 0, linkItems: 0, already: [], skipped: [], writtenLinks: [], backup: null, journal: null, error: null };
   const completes = p.completes.filter(c => c.fields.length);
   if (!p.creates.length && !completes.length && !p.links.length) {
     log('Nothing to change.');
@@ -1248,6 +1495,21 @@ export async function apply(p, { client = getDocClient(), log = console.log, bac
     return { ...result, error: new Error(`The backup would not revert, nothing written: ${error.message}`) };
   }
 
+  let journal;
+  try {
+    journal = openJournal(result.backup);
+  } catch (error) {
+    return { ...result, error: new Error(`No journal, nothing written: ${error.message}`) };
+  }
+  result.journal = journal.file;
+  // Journaled before it is sent and after its answer: --revert undoes only what is journaled as written.
+  const journaled = async (entry, write) => {
+    journal.add({ ...entry, at: 'start' });
+    const answer = await write();
+    journal.add({ ...entry, outcome: typeof answer === 'string' ? answer : answer.outcome });
+    return answer;
+  };
+
   const readById = new Map(p.read.markers.map(m => [m._id, m]));
   const qidOf = new Map([...p.creates.map(({ marker }) => [marker._id, marker.wd]), ...p.completes.map(c => [c._id, c.wd])]);
   // The wd each marker to link was seen with: written by this run, or read again.
@@ -1258,9 +1520,10 @@ export async function apply(p, { client = getDocClient(), log = console.log, bac
     result.skipped.push({ _id: id, step });
     log(`  skipped ${step} ${id}: ${reason}`);
   };
+  const guardOf = target => markerGuard(target.substring(2), seenWd.get(target.substring(2)));
   try {
     for (const { marker } of p.creates) {
-      const outcome = await createMarker(client, marker);
+      const outcome = await journaled({ step: 'create', _id: marker._id }, () => createMarker(client, marker));
       if (outcome === 'written') result.created += 1;
       else if (outcome === 'already') result.already.push(marker._id);
       else {
@@ -1270,7 +1533,7 @@ export async function apply(p, { client = getDocClient(), log = console.log, bac
       if (outcome !== 'skipped') seenWd.set(marker._id, marker.wd);
     }
     for (const c of completes) {
-      const outcome = await completeMarker(client, readById.get(c._id), c.add, c.wd);
+      const outcome = await journaled({ step: 'complete', _id: c._id }, () => completeMarker(client, readById.get(c._id), c.add, c.wd));
       if (outcome === 'written') result.completed += 1;
       else if (outcome === 'already') result.already.push(c._id);
       else skip(c._id, 'complete', `the marker changed since it was read or is gone (${c.fields.join(', ')} not set)`);
@@ -1295,7 +1558,8 @@ export async function apply(p, { client = getDocClient(), log = console.log, bac
     for (const [ref, list] of byRef(links.filter(link => !noLink.has(link.target.substring(2))), 'target')) {
       const after = list.reduce((item, link) => withEntry(item, link.source, link.type2), snapshotOf(linkItems.get(ref)));
       // One transaction with the check that the marker is still as seen.
-      const outcome = await writeLinkItem(client, ref, linkItems.get(ref), after, markerGuard(ref.substring(2), seenWd.get(ref.substring(2))));
+      const { outcome } = await journaled({ step: 'links', ref, others: list.map(link => link.source) },
+        () => writeLinkItem(client, ref, linkItems.get(ref), after, [guardOf(ref)]));
       if (outcome === 'written') result.linkItems += 1;
       else if (outcome === 'changed') {
         markerFailed.add(ref);
@@ -1305,19 +1569,45 @@ export async function apply(p, { client = getDocClient(), log = console.log, bac
         skip(ref.substring(2), 'link', 'the marker is gone or its wd changed just before the link (no link)');
       }
     }
+    // Each ruler's item: in transactions with the checks of the markers it
+    // adds (MAX_GUARDS a time), so the ruler names a marker only while it
+    // exists with the wd it was linked with (Kiro, api-import-full).
     for (const [ref, list] of byRef(links.filter(link => !noLink.has(link.target.substring(2)) && !markerFailed.has(link.target)), 'source')) {
-      const after = list.reduce((item, link) => withEntry(item, link.target, link.type1), snapshotOf(linkItems.get(ref)));
-      const outcome = await writeLinkItem(client, ref, linkItems.get(ref), after);
-      if (outcome === 'changed') skip(ref, 'link', `its links item changed since the backup (${list.length} links not added; the markers name the ruler already; run the import again)`);
-      else {
-        result.linkItems += 1;
-        result.linked += list.length;
+      let before = linkItems.get(ref);
+      let rest = list;
+      while (rest.length) {
+        let chunk = rest.slice(0, MAX_GUARDS);
+        rest = rest.slice(MAX_GUARDS);
+        let answer = null;
+        let after;
+        while (chunk.length && !answer) {
+          after = chunk.reduce((item, link) => withEntry(item, link.target, link.type1), snapshotOf(before));
+          const current = chunk;
+          const { outcome, failed } = await journaled({ step: 'links', ref, others: current.map(link => link.target) },
+            () => writeLinkItem(client, ref, before, after, current.map(link => guardOf(link.target))));
+          if (outcome !== 'marker') answer = outcome;
+          else {
+            failed.forEach(i => skip(current[i].target.substring(2), 'link', `the marker is gone or its wd changed before ${ref} was written (its own links item names the ruler; no link from the ruler)`));
+            chunk = current.filter((_, i) => !failed.includes(i));
+          }
+        }
+        if (answer === 'changed') {
+          skip(ref, 'link', `its links item changed since the backup (${chunk.length + rest.length} links not added; the markers name the ruler already; run the import again)`);
+          break;
+        }
+        if (!answer) continue;
+        if (answer === 'written') result.linkItems += 1;
+        result.linked += chunk.length;
+        chunk.forEach(link => result.writtenLinks.push({ source: ref, target: link.target }));
+        before = { exists: true, markers: after.markers, metadata: after.metadata, raw: linkItemOf(ref, before.raw, after) };
       }
     }
   } catch (error) {
+    journal.close();
     log(`Stopped: ${summary()}. Run the import again to continue.`);
     return { ...result, error };
   }
+  journal.close();
   log(`${summary()}.`);
   return result;
 }
@@ -1415,15 +1705,19 @@ async function revertField(client, id, field, imported, before) {
  * Deletes a new marker while it is exactly as the import created it: a
  * consistent read must find it unchanged and its links item empty, and the
  * delete is conditional on each of its fields, lists and maps compared in
- * full. (An attribute another writer adds between that read and the delete
- * is not seen: DynamoDB cannot name it in a condition.)
+ * full. DynamoDB cannot name in a condition an attribute another writer adds
+ * after that read, nor guard the links item in the same write: the delete
+ * returns the item as it was (ALL_OLD) and the links item is read again
+ * after it, and when either changed, the marker is put back exactly as it
+ * was (Kiro, api-import-full).
  * @returns {Promise<string|null>} why it was left, or null
  */
 async function deleteCreated(client, created) {
   const current = await readMarker(client, created._id);
   if (!current) return 'gone';
   if (!isDeepStrictEqual(current, created)) return 'changed since the import, or not a marker of this import';
-  const linked = await readLinkItem(client, `0:${created._id}`);
+  const ref = `0:${created._id}`;
+  const linked = await readLinkItem(client, ref);
   if (linked.markers.length || linked.metadata.length) return 'links name it that the import did not add';
   const names = { '#id': '_id' };
   const values = {};
@@ -1433,43 +1727,84 @@ async function deleteCreated(client, created) {
     values[`:a${i}`] = value === null ? 'NULL' : value;
     conditions.push(value === null ? `attribute_type(#a${i}, :a${i})` : `#a${i} = :a${i}`);
   });
+  let old;
   try {
-    await client.send(new DeleteCommand({
+    ({ Attributes: old } = await client.send(new DeleteCommand({
       TableName: Marker.tableName,
       Key: { _id: created._id },
       ConditionExpression: conditions.join(' AND '),
       ExpressionAttributeNames: names,
-      ExpressionAttributeValues: values
-    }));
-    return null;
+      ExpressionAttributeValues: values,
+      ReturnValues: 'ALL_OLD'
+    })));
   } catch (error) {
     if (!isConditionFailure(error)) throw error;
     return 'changed during the revert';
   }
+  const was = old || created;
+  const after = await readLinkItem(client, ref);
+  const why = !isDeepStrictEqual(was, created) ? 'an attribute was added during the revert'
+    : after.markers.length || after.metadata.length ? 'a link to it was added during the revert' : null;
+  if (!why) return null;
+  try {
+    await client.send(new PutCommand({ TableName: Marker.tableName, Item: was, ConditionExpression: 'attribute_not_exists(#id)', ExpressionAttributeNames: { '#id': '_id' } }));
+    return `${why}; put back as it was`;
+  } catch (error) {
+    if (!isConditionFailure(error)) throw error;
+    return `${why}, and another marker has its _id by now; the deleted one was ${JSON.stringify(was)}`;
+  }
+}
+
+/** Fails unless everything the journal names as written is in the backup. */
+function checkJournal(backup, journal, file) {
+  const creates = new Set(backup.creates.map(c => c._id));
+  const completes = new Set(backup.completes.map(c => c._id));
+  const pairs = new Set(backup.addLinks.flatMap(l => [`${l.source} ${l.target}`, `${l.target} ${l.source}`]));
+  const bad = [...journal.created].find(id => !creates.has(id)) || [...journal.completed].find(id => !completes.has(id))
+    || [...journal.linked].flatMap(([ref, others]) => [...others].map(other => `${ref} ${other}`)).find(pair => !pairs.has(pair));
+  if (bad) throw new Error(`${journalOf(file)}: ${JSON.stringify(bad)} is not in its backup`);
 }
 
 /**
- * Undoes what a backup names: each side of each link it added while it is
- * the import's ('b'; an entry the item had before is set back, one read and
- * one conditional write per links item), the added fields (only where the
- * value is still the imported one) and the new markers (only while they
- * are as created, with their own links item empty). An error stops the revert and is
- * returned with what was done.
+ * Undoes what the journal of a backup names as written by that run: each
+ * link entry it wrote while it is the import's ('b'; an entry the item had
+ * before is set back, one read and one conditional write per links item),
+ * the fields it set (only where the value is still the imported one) and
+ * the markers it created (only while they are as created, with their own
+ * links item empty). A write the journal does not show as written (another
+ * writer was first, or the run stopped before its answer) is left and
+ * listed to check by hand. An error stops the revert and is returned with
+ * what was done.
  */
 export async function revert(file, { client = getDocClient(), log = console.log } = {}) {
   const backup = readBackup(file);
+  const journal = readJournal(file);
+  checkJournal(backup, journal, file);
   const result = { links: 0, fields: 0, deleted: 0, left: [], error: null };
   const leave = (what, reason) => {
     result.left.push(what);
     log(`  left ${what}: ${reason}`);
   };
+  const keep = new Set();
   try {
-    const others = new Map();
-    for (const link of backup.addLinks) {
-      for (const [ref, other] of [[link.source, link.target], [link.target, link.source]]) others.set(ref, new Set([...(others.get(ref) || []), other]));
+    // A write without an answer may have landed: an entry of it the links
+    // item holds now (and did not hold so before) is left to check by hand,
+    // and keeps the new marker it names. Nothing of it is changed.
+    for (const e of journal.uncertain) {
+      if (e.step !== 'links') {
+        leave(`${e.step} ${e._id}`, `${e.why}; check it by hand`);
+        continue;
+      }
+      const current = await readLinkItem(client, e.ref);
+      for (const other of e.others) {
+        const entry = entryOf(current, other);
+        const old = entryOf(backup.links[e.ref], other);
+        if (!entry || (old && entry[1] === old[1])) continue;
+        [e.ref, other].filter(r => r.startsWith('0:')).forEach(r => keep.add(r));
+        leave(`link ${e.ref} -> ${other}`, `${e.why}; check it by hand`);
+      }
     }
-    const keep = new Set();
-    for (const [ref, list] of others) {
+    for (const [ref, list] of journal.linked) {
       const current = await readLinkItem(client, ref);
       let after = snapshotOf(current);
       let changes = 0;
@@ -1486,20 +1821,20 @@ export async function revert(file, { client = getDocClient(), log = console.log 
         changes += 1;
       }
       if (!changes) continue;
-      if (await writeLinkItem(client, ref, current, after) === 'changed') {
+      if ((await writeLinkItem(client, ref, current, after)).outcome === 'changed') {
         list.forEach(other => keep.add([ref, other].find(r => r.startsWith('0:'))));
         leave(`links item ${ref}`, 'it changed during the revert; run the revert again');
       } else result.links += changes;
     }
     const readById = new Map(backup.markers.map(m => [m._id, m]));
-    for (const c of backup.completes) {
+    for (const c of backup.completes.filter(e => journal.completed.has(e._id))) {
       const read = readById.get(c._id);
       for (const [field, value] of Object.entries(c.add)) {
         if (await revertField(client, c._id, field, value, read[field])) result.fields += 1;
         else leave(`${c._id}.${field}`, 'not the imported value any more, or the marker is gone');
       }
     }
-    for (const created of backup.creates) {
+    for (const created of backup.creates.filter(c => journal.created.has(c._id))) {
       const reason = keep.has(`0:${created._id}`) ? 'a link of it was left' : await deleteCreated(client, created);
       if (reason) leave(created._id, reason);
       else result.deleted += 1;
@@ -1512,18 +1847,19 @@ export async function revert(file, { client = getDocClient(), log = console.log 
 }
 
 function parseArgs(argv) {
-  const options = { apply: false, confirm: false, revert: null, all: false, offline: false, rulers: [], cacheDir: DEFAULT_CACHE_DIR };
+  const options = { apply: false, confirm: false, revert: null, approved: null, all: false, offline: false, rulers: [], cacheDir: DEFAULT_CACHE_DIR };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--apply') options.apply = true;
     else if (arg === '--confirm') options.confirm = true;
     else if (arg === '--all') options.all = true;
     else if (arg === '--offline') options.offline = true;
-    else if (arg === '--ruler' || arg === '--cache-dir' || arg === '--revert') {
+    else if (arg === '--ruler' || arg === '--cache-dir' || arg === '--revert' || arg === '--approved') {
       const next = argv[i + 1];
       if (!next || next.startsWith('--')) throw new Error(`${arg} needs a value`);
       if (arg === '--ruler') options.rulers.push(next);
       else if (arg === '--revert') options.revert = next;
+      else if (arg === '--approved') options.approved = next;
       else options.cacheDir = next;
       i += 1;
     } else if (arg === '--distribution-id') i += 1;
@@ -1531,6 +1867,7 @@ function parseArgs(argv) {
   }
   if (options.confirm && !options.apply && !options.revert) throw new Error('--confirm goes with --apply or --revert');
   if (options.revert && (options.apply || options.rulers.length)) throw new Error('--revert takes no --apply and no --ruler');
+  if (options.approved && !options.apply) throw new Error('--approved goes with --apply');
   return options;
 }
 
@@ -1548,6 +1885,11 @@ export async function main(argv = process.argv.slice(2), log = console.log, {
     return false;
   }
   const options = parseArgs(argv);
+  // Also before anything is read.
+  if (options.apply && !options.approved) {
+    error(APPLY_NEEDS_APPROVED);
+    return false;
+  }
   const distributionId = distributionIdFrom(argv);
   if (options.revert) {
     const result = await revert(options.revert, { client, log });
@@ -1562,21 +1904,27 @@ export async function main(argv = process.argv.slice(2), log = console.log, {
   const sparqlClient = sparql || createSparql({ cacheDir: options.cacheDir, offline: options.offline || options.apply, log });
   const p = await plan({ rulerIds: options.rulers, models, sparql: sparqlClient, log });
   printPlan(p, { all: options.all, log });
-  const file = writeReport(p, { root: reportRoot, now, dryRun: !options.apply });
-  log(`\nReport: ${file}`);
   if (!options.apply) {
-    log(`DRY RUN: nothing written. --apply --confirm backs up to infra/backups/<timestamp>-${BACKUP_KIND}.json, writes and invalidates /v1/markers* and /v1/metadata*.`);
+    const file = writeReport(p, { root: reportRoot, now });
+    log(`\nReport: ${file}`);
+    log(`DRY RUN: nothing written. --apply --confirm --approved ${file} backs up to infra/backups/<timestamp>-${BACKUP_KIND}.json, writes and invalidates /v1/markers* and /v1/metadata*.`);
     return true;
   }
-  const result = await apply(p, { client, log, backupRoot, now });
+  const refusal = approvalOf(p, options.approved);
+  const result = refusal ? { error: new Error(`Refusing to write anything: ${refusal}`), backup: null } : await apply(p, { client, log, backupRoot, now });
   if (result.error) error(result.error.message);
   let ok = !result.error;
   // Whenever a write was tried (there is a backup then): also after an error,
   // whose write may have reached the table.
+  let invalidated = null;
   if (result.backup && (result.created || result.completed || result.linkItems || result.already.length || result.error)) {
-    ok = (await invalidate(RESOURCES, { distributionId })) && ok;
+    invalidated = await invalidate(RESOURCES, { distributionId });
+    ok = invalidated && ok;
   }
-  if (result.backup) log(`Revert with: --revert ${result.backup} --confirm (keep this file; with several runs, revert the latest first).`);
+  const outcome = { ...result, error: result.error ? result.error.message : null, invalidated, ok };
+  const file = writeReport(p, { root: reportRoot, now, dryRun: false, outcome });
+  log(`\nReport: ${file}`);
+  if (result.backup) log(`Revert with: --revert ${result.backup} --confirm (keep this file and its .journal; with several runs, revert the latest first).`);
   return ok;
 }
 

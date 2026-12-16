@@ -382,12 +382,11 @@ function linkedItems(sourceItem) {
     }))];
 
     const allMetadataIds = [...new Set(metadataIdList.concat(metadataAeList.map(el => el[1])))];
-    const mongoSearchQueryMarker = { _id: { $in: markerIdList } };
-    const mongoSearchQueryMetadata = { _id: { $in: allMetadataIds } };
 
-    return Metadata.find(mongoSearchQueryMetadata)
-      .lean()
-      .exec()
+    // Complete reads: a key DynamoDB leaves unprocessed after the retries
+    // fails the request (500, no-store) instead of answering a story with
+    // entries missing that the edge would cache (Kiro, api-import-full).
+    return Metadata.findByIdsComplete(allMetadataIds, { consistent: false })
       .then((metadataPre) => {
         const metadata = metadataPre.filter(el => !metadataAeList.map(el => el[1]).includes(el._id)) || [];
         const aeEntities = [];
@@ -410,9 +409,7 @@ function linkedItems(sourceItem) {
           }
         });
 
-        return Marker.find(mongoSearchQueryMarker)
-          .lean()
-          .exec()
+        return Marker.findByIdsComplete(markerIdList, { consistent: false })
           .then((markers) => {
             const fullList = aeEntities.concat((markers || []).map(feature => ({
               properties: {

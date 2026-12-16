@@ -97,6 +97,8 @@ header in the Ruler tab of the chronas.org drawer.
    # it has the no-year filter and the opt-in types
    git grep -qF "OPT_IN_MARKER_TYPES.includes(m.type)" "$LIVE" -- server/models/dynamo/marker.dynamo.js && echo OK
    git grep -qF "export const OPT_IN_MARKER_TYPES = ['wp', 'wb']" "$LIVE" -- server/models/dynamo/marker.dynamo.js && echo OK
+   # wp/wb do not use up the reads of a request without a year (no MAX_SCAN_ITEMS cap)
+   ! git grep -qF "MAX_SCAN_ITEMS" "$LIVE" -- server/models/dynamo/marker.dynamo.js && echo OK
    ```
 
    `deploy-prod.yml` must be green for that commit (it rolls back a failed deploy, and
@@ -125,11 +127,13 @@ header in the Ruler tab of the chronas.org drawer.
 
    The Wikidata answers are kept in `$CACHE`, one file per query, so a second run
    sends no query again. The write run (`--apply`) and `--offline` send **no** query:
-   a query whose answer is not in the cache stops the run before anything is written,
-   so the write run uses exactly the data of the dry run you checked (a ruler or
-   marker that changed in the table since then can change a query; then do the dry
-   run again). Delete the folder for fresh data. The first full run takes a while (at
-   most one query per second).
+   a query whose answer is not in the cache, or a cache file that holds another query
+   than its name stands for, stops the run before anything is written. The write run
+   takes the report you checked (`--approved "$REPORT"`) and writes nothing unless
+   its own plan (creates, completes, links) is exactly that report's; when the tables
+   or the cache changed since, do the dry run again and check that one. Delete the
+   folder for fresh data. The first full run takes a while (at most one query per
+   second).
 
 5. Check the dry run:
    - the counts lines: `Rulers`, `Candidates`, `Selected`, `Create` (wp/wb),
@@ -154,37 +158,72 @@ header in the Ruler tab of the chronas.org drawer.
      its right `coo` in Chronas first (the import leaves a marker with a coordinate
      pair alone) or correct the item in Wikidata and delete `$CACHE`, then do the dry
      run again;
+   - **existing markers matched by their title alone.** An existing marker without
+     this `wd` is taken as the Wikidata item because its `_id` is the item's English
+     article title; it gets the `wd`, the missing fields and the link. A renamed or
+     reused article, or an old marker of another entity, would be claimed wrongly.
+     One whose year lies outside the item's years (give or take one; a person
+     without a known death: up to 120 years after the birth) is a conflict already.
+     The dry run lists every other one in full (`Existing markers matched by their
+     title alone`, with its name and year beside Wikidata's); the same from the report:
+
+     ```bash
+     jq '[.completes[] | select(.review) | {_id, type, year, name: .review.name, wd,
+          wikidata: .review.wikidataName, from: .review.wikidataYear, to: .review.wikidataEnd, fields}]' "$REPORT"
+     ```
+
+     Apply only when you checked **every** entry. For a wrong one, give the marker its
+     right `wd` in Chronas first (the import then leaves it as a conflict), then do the
+     dry run again;
+   - `Several values in Wikidata`: items with several birth or death years, places or
+     pictures. A new marker takes the lowest year and year of death and the first
+     coordinate and picture in sort order; an existing marker gets none of these
+     fields. Look at a sample (`jq '[.creates[] | select(.multi)] | length' "$REPORT"`);
    - `Conflicts` and `Ambiguous` are left out; nothing to do unless they look wrong.
 
 ## Apply
 
 ```bash
-imp --apply --confirm
+imp --apply --confirm --approved "$REPORT"
 ```
 
-`--apply` without `--confirm` is refused before anything is read. The run does the dry
-run again (from the cache only, see above), writes its report, then:
+`--apply` without `--confirm` or without `--approved` is refused before anything is
+read. The run does the dry run again (from the cache only, see above), refuses to write
+anything unless its plan is the one of `$REPORT`, then:
 
 1. reads every links item it will change again (ConsistentRead) and writes the
    backup `infra/backups/<timestamp>-import-wikidata-story-backup.json` (0600,
    gitignored; `EDGE_BACKUP_DIR` replaces the folder), then reads it back as
-   `--revert` would. Without a backup that `--revert` takes it writes nothing;
+   `--revert` would. The backup is written to a temporary file, fsynced, linked into
+   place and its folder fsynced, so it survives a crash of the machine. Next to it the
+   journal `<backup>.journal` records each write before it is sent and after its
+   answer (fsynced per line); `--revert` undoes only what it shows as written. Without
+   a backup and a journal it writes nothing;
 2. puts each new marker with `attribute_not_exists(_id)` (never overwrites);
 3. completes existing markers with one conditional UpdateItem each (only fields
    still absent, `wd` still the planned one);
 4. writes each marker's links item, then each ruler's, once each, on the condition
    that it is unchanged since the backup (every attribute, both lists compared in
    full). Each marker's item is written in one transaction with the check that the
-   marker still exists with the `wd` it was written or read with; the ruler's item
-   follows without that check;
+   marker still exists with the `wd` it was written or read with; each ruler's item
+   in transactions with the same checks of the markers it adds (99 a time), so the
+   ruler never names a marker that is gone or has another `wd`;
 5. invalidates `/v1/markers*` and `/v1/metadata*` on CloudFront `E1KTIK2H0W8J2Q`
    (`--distribution-id <id>` or `CLOUDFRONT_DISTRIBUTION_ID` for another), also after
    a run that stopped at an error. It prints `invalidation <id>`.
 
-It prints `Revert with: --revert <backup> --confirm`; **keep every backup file**. Anything
-skipped (a marker that appeared or changed since it was read) is reported. A stopped run
-is continued by running the same command again: the next dry run finds what was
-written. Each run writes a backup of its own (see Undo).
+It then writes its report (`"dryRun": false`) with what it did in `.apply`: `backup`,
+`journal`, the counts, `skipped`, the links it wrote (`writtenLinks`), `error` and `ok`,
+also for a refused or stopped run. It prints `Revert with: --revert <backup> --confirm`;
+**keep every backup file and its journal**. Anything skipped (a marker that appeared or
+changed since it was read) is reported. A stopped run is continued with a new dry run,
+checked and approved, then the write run again: that dry run finds what was written.
+Each run writes a backup and journal of its own (see Undo).
+
+```bash
+APPLIED=$(ls -t reports/*-import-wikidata-story.json | head -1)
+jq -e '.dryRun == false and .apply.ok == true and .apply.error == null' "$APPLIED"
+```
 
 ## After
 
@@ -199,6 +238,7 @@ prod aws cloudfront wait invalidation-completed --distribution-id E1KTIK2H0W8J2Q
 ```bash
 # a dry run again (the same cache, no query): Create 0, Links to add 0, every complete unchanged
 imp --offline
+jq -e '.counts | .create == 0 and .links == 0 and .complete == 0' "$(ls -t reports/*-import-wikidata-story.json | head -1)"
 
 # the map unchanged: the same markers as before, and 0 wp/wb
 api 'markers?year=1805' > "$CHECK/after-1805.json"
@@ -207,17 +247,18 @@ jq -e 'type == "array" and length > 0
 diff <(jq -S '[.[]._id] | sort' "$CHECK/before-1805.json") <(jq -S '[.[]._id] | sort' "$CHECK/after-1805.json") && echo OK
 # (a difference may only be markers of the reviewed coordinates list, or edits made meanwhile)
 
-# the request without a year (the one the old code answered with wp/wb): none of them
-api 'markers?limit=10000' | jq -e 'type == "array" and length > 0
+# the request without a year (the one the old code answered with wp/wb): none of them,
+# and as many other markers as before (the wp/wb markers it reads past do not count)
+api 'markers?limit=10000' | jq -e 'type == "array" and length == 10000
        and ([.. | objects | select(.type == "wp" or .type == "wb")] | length == 0)'
 
-# the sample ruler links what the apply runs planned for it: every report of an apply
-# run of this import ("dryRun": false; leave out the reports of an import you reverted)
+# the sample ruler serves every link the apply runs wrote for it (.apply.writtenLinks of
+# every report of an apply run; leave out the reports of an import you reverted)
 api 'metadata/links/getLinked?source=1:ae%7Cruler%7CARA' > "$CHECK/after-ARA.json"
-jq -s '[.[] | select(.dryRun == false) | .links[] | select(.source == "1:ae|ruler|ARA") | .target[2:]] | unique' \
-  reports/*-import-wikidata-story.json > "$CHECK/planned-ARA.json"
-jq --slurpfile planned "$CHECK/planned-ARA.json" '$planned[0] - [(.map + .media)[] | .properties.w]' "$CHECK/after-ARA.json"
-# prints [] or only markers the apply runs printed as "skipped ... <id>"
+jq -s '[.[] | select(.dryRun == false) | .apply.writtenLinks[]? | select(.source == "1:ae|ruler|ARA") | .target[2:]] | unique' \
+  reports/*-import-wikidata-story.json > "$CHECK/written-ARA.json"
+jq -en --slurpfile written "$CHECK/written-ARA.json" '$written[0] | length > 0'
+jq -e --slurpfile written "$CHECK/written-ARA.json" '($written[0] - [(.map + .media)[] | .properties.w]) | length == 0' "$CHECK/after-ARA.json"
 # with the new fields
 jq -e '[(.map + .media)[] | .properties | select(.origin == "wikidata")] | unique_by(.w) | .[:3]
        | map({n, w, y, t, end, wd, origin, img, ln: ((.ln // {}) | keys)})
@@ -226,7 +267,7 @@ jq -e '[(.map + .media)[] | .properties | select(.origin == "wikidata")] | uniqu
 
 # the new types are there when asked for, in the year of a marker an apply run created
 # (take another if the run printed that one as skipped)
-YEAR=$(jq -se '[.[] | select(.dryRun == false) | .creates[].marker.year][0] // error("no marker created")' \
+YEAR=$(jq -se '[.[] | select(.dryRun == false and .apply.created > 0) | .creates[].marker.year][0] // error("no marker created")' \
   reports/*-import-wikidata-story.json)
 api "markers?types=wp,wb&year=$YEAR" | jq -e 'type == "array" and length > 0'
 ```
@@ -236,28 +277,39 @@ change the site looks the same. The DynamoDB read alarms may fire during the run
 
 ## Undo
 
-Every run (also a continuation of a stopped one) has its own backup, which names only
-what that run planned: a marker the first run planned to create but found created by
-someone else, and a later run completed, is in the later backup only. Revert **every**
-backup of the import, the latest first:
+Every run (also a continuation of a stopped one) has its own backup and journal, and
+the journal names only what that run wrote. Revert **every** backup of the import, the
+latest first:
 
 ```bash
 ls -r infra/backups/*-import-wikidata-story-backup.json          # newest first
 jq '{creates: (.creates | length), completes: (.completes | length), addLinks: (.addLinks | length)}' \
   infra/backups/<timestamp>-import-wikidata-story-backup.json
+grep -c '"outcome":"written"' infra/backups/<timestamp>-import-wikidata-story-backup.journal
 imp --revert infra/backups/<newest>-import-wikidata-story-backup.json --confirm
 # then the next older one, down to the first run's
 ```
 
-There is no revert dry run (`--revert` without `--confirm` is refused); the `jq` line
-shows what a backup names. The revert checks the whole backup first, then removes
-each link side it added while it still has type `b` (an entry the item had before gets
-its old type back), each added field while it still has the imported value, and each
-new marker while it is exactly as created and its own links item is empty (a
-one-sided link that only another item holds is not seen; getLinked leaves out a
-marker that is gone). What it leaves is listed (after the newer backups were
-reverted, what they removed already is not there to remove). It invalidates as the
-write mode. Afterwards a dry run shows the plan of before the import again.
+There is no revert dry run (`--revert` without `--confirm` is refused); the `jq` and
+`grep` lines show what a backup plans and how many writes its journal shows. The
+revert checks the whole backup and that everything its journal names is in the
+backup, then undoes only what the journal shows as written by that run: each link
+entry it wrote while it still has type `b` (an entry the item had before gets its old
+type back), each field it set while it still has the imported value, and each marker
+it created while it is exactly as created and its own links item is empty. The delete
+returns the marker as it was; when an attribute or a link was added between the check
+and the delete, the marker is put back as it was and listed. A write that another
+writer had made first (`already`), or one the run sent without seeing its answer (a
+stop), is never undone: it is listed to check by hand, and a link entry of the latter
+that the item holds keeps the new marker it names. A one-sided link that only another
+item holds is not seen; getLinked leaves out a marker that is gone. What it leaves is
+listed. It invalidates as the write mode. Afterwards a dry run shows the plan of
+before the import again.
+
+No one else should write to the markers or links (Chronas admin edits) during the
+write run and the revert: the conditions catch a change in the moment of a write, but a
+value someone sets to exactly the imported one after the import wrote it cannot be told
+apart from it.
 
 A backup is trusted input: its checks (also that no marker or link is listed twice)
 catch a damaged or edited file, they do not authenticate it. Revert only the files the
@@ -275,18 +327,19 @@ entries**. A complete new marker (18 names, a long Commons file name) measures a
 | The same item in `GSI-TypeYear` (projects all attributes; `type` and `year` set) | 1 WRU | |
 | The marker's links item, written once in a transaction | 2 WRU | 2 × 1 RRU (ConsistentRead: backup, before the write) |
 | The check of the marker in that transaction (ConditionCheck) | 2 WRU | |
+| The check of the marker in the transaction of its ruler's links item | 2 WRU | |
 | The dry run's BatchGet of the marker (`findByIdsComplete`: ConsistentRead) | | 1 RRU |
 
 A completed marker costs about the same (UpdateItem on the larger of before/after,
-plus its `GSI-TypeYear` copy). Each ruler's links item is written once: 1 WRU per KB
-(300 at 300 KB), plus two consistent reads of 1 RRU per 4 KB. For 1,777 rulers that is
-some 10,000–30,000 units.
+plus its `GSI-TypeYear` copy). Each ruler's links item is written in transactions of
+up to 99 markers: 2 WRU per KB for each part (600 at 300 KB), plus two consistent reads
+of 1 RRU per 4 KB. For 1,777 rulers that is some 20,000–60,000 units.
 
-- **Once**: about 1.3 million WRU and 0.66 million RRU at about $0.71 and $0.14 per
-  million: **about $1.00** (up to about $1.40 if the entries average over 1 KB). The
-  transaction that ties each marker's links item to the check of the marker doubles
-  the cost of that write and adds the check (about $0.45 of it); the earlier estimate
-  of $0.30 left out the GSI copy and the markers' links items.
+- **Once**: about 1.75 million WRU and 0.66 million RRU at about $0.71 and $0.14 per
+  million: **about $1.35** (up to about $1.80 if the entries average over 1 KB). The
+  transactions that tie each links item to the checks of its markers double the cost
+  of those writes and add the checks (about $0.90 of it). The formula below the list
+  gives the number for the dry run's counts.
 - **A dry run** alone: about 0.2 million RRU (one strongly consistent read per marker),
   about 3 cents.
 - **A revert**: about as much as the write run without the transactions (about $0.55).
@@ -298,8 +351,28 @@ some 10,000–30,000 units.
   free). Wikidata: free.
 - Afterwards, an uncached getLinked of a ruler reads up to 120 more markers in its
   BatchGet (about 60 RRU); CloudFront keeps the answer up to 7 days.
+- A `/v1/markers` request without a year and without `types` reads on past the
+  `wp`/`wb` markers until it has its `limit` of other markers: with about 213,000 of
+  them next to 113,000 others, `limit=10000` reads about 29,000 items (some 15 MB,
+  about 1,900 RRU, $0.0003) instead of 10,000. CloudFront caches the answer.
 
 Prices as listed for eu-west-1 (on demand, Standard table class); check
 <https://aws.amazon.com/dynamodb/pricing/on-demand/> before the run. The dry run's
-counts give the real numbers: WRU ≈ 2 × (`Create` + changed `Complete`) + 4 × `Links
-to add` + Σ ruler item KB.
+counts and sizes give the real numbers for this estimate (`Create`, changed
+`Complete`, the `marker links items` and `ruler links items to write`, and the
+`Sizes` line):
+
+- WRU ≈ 2 × ⌈new marker KB⌉ per new marker (table and `GSI-TypeYear`; `createBytes` /
+  `Create` is the average) + 2 × each changed `Complete` + 4 × `marker links items`
+  (a transaction of 2 for the item of up to 1 KB and 2 for the check) + per
+  `ruler links item` 2 × its KB in a transaction, plus 2 per marker it adds (the
+  checks), and once more 2 × its KB for each further part of 99 markers;
+- RRU ≈ 2 × (`marker links items` + `ruler links items`) consistent reads of 1 RRU per
+  4 KB, plus 1 per marker read by the dry run.
+
+With 213,240 new markers of about 0.7 KB, each linked from one ruler, that is about
+0.43 million WRU for the markers, 0.85 million for their links items, 0.43 million
+for the checks in the rulers' transactions and some 20,000–60,000 for the rulers'
+items: about **1.75 million WRU and 0.66 million RRU, about $1.35**. Markers that
+several rulers share need fewer marker links items; markers or links items over 1 KB
+(18 long names) need more units each.

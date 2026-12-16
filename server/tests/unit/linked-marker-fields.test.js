@@ -5,7 +5,7 @@ import request from 'supertest';
 import metadataCtrl, { linkedMarkerExtras } from '../../controllers/metadata.controller.js';
 import { buildStatistics } from '../../controllers/statistics.controller.js';
 import markerCtrl from '../../controllers/marker.controller.js';
-import MarkerDynamo, { ALL_MARKER_TYPES, OPT_IN_MARKER_TYPES, MAX_SCAN_ITEMS } from '../../models/dynamo/marker.dynamo.js';
+import MarkerDynamo, { ALL_MARKER_TYPES, OPT_IN_MARKER_TYPES } from '../../models/dynamo/marker.dynamo.js';
 import { clearMetadataCaches } from '../../models/dynamo/metadata.dynamo.js';
 
 /**
@@ -168,6 +168,26 @@ describe('## getLinked: names per language, end year, Wikidata id and picture (#
     expect(res.body.map[0].properties.ln).to.deep.equal({ de: 'Peter II. (Aragón)', en: 'Peter II of Aragon', es: 'Pedro II de Aragón' });
   });
 
+  it('reads the linked items eventually consistent and fails uncached when keys stay unprocessed', async () => {
+    const batches = [];
+    globalThis.__TEST_DYNAMO_DOC_CLIENT = fakeDocClient((name, input) => {
+      if (name === 'GetCommand') return { Item: { entityRef: SOURCE, markers: [['Peter_II_of_Aragon', 'b'], ['Battle_of_Muret', 'b']], metadata: [] } };
+      if (name !== 'BatchGetCommand') return { Items: [], Responses: {} };
+      const [table, keys] = Object.entries(input.RequestItems)[0];
+      batches.push(keys);
+      if (table === 'chronas-metadata') return { Responses: { [table]: [] } };
+      // The marker read always leaves one key unprocessed (throttled).
+      return { Responses: { [table]: [WIKIDATA_MARKER] }, UnprocessedKeys: { [table]: { Keys: [{ _id: 'Battle_of_Muret' }] } } };
+    });
+    const app = (await import('../../../config/express.js')).default;
+
+    const res = await request(app).get(`/v1/metadata/links/getLinked?source=${encodeURIComponent(SOURCE)}`);
+
+    expect(res.status).to.equal(500);
+    expect(res.headers['cache-control']).to.equal('no-store');
+    expect(batches.every(keys => keys.ConsistentRead === undefined)).to.equal(true);
+  });
+
   describe('linkedMarkerExtras()', () => {
     it('is empty for a marker without the new fields', () => {
       expect(linkedMarkerExtras(TODAY_MARKER)).to.deep.equal({});
@@ -316,41 +336,43 @@ describe('## Wikidata marker types wp and wb (#17)', () => {
       expect(res.body.map(m => m.type).sort()).to.deep.equal(['c', 'p']);
     });
 
-    it('scans at most MAX_SCAN_ITEMS items when wp and wb fill the pages', async () => {
+    it('reads past any number of wp and wb markers until the limit is filled with others', async () => {
+      // 30,000 wp markers first, then 10,000 others: a request for 10,000
+      // gets all 10,000 others, as before wp/wb existed (Kiro, api-import-full).
       const scans = [];
+      let served = 0;
       globalThis.__TEST_DYNAMO_DOC_CLIENT = fakeDocClient((name, input) => {
         if (name !== 'ScanCommand') return { Items: [], Responses: {} };
         scans.push(input);
-        const n = scans.length;
-        const page = Array.from({ length: input.Limit }, (_, i) => ({ _id: `wp_${n}_${i}`, name: `W${n}_${i}`, type: 'wp', year: 1213 }));
-        if (n === 1) page[0] = { _id: 'm_p', name: 'P', type: 'p', year: 1213 };
-        return { Items: page, LastEvaluatedKey: { _id: `wp_${n}_last` } };
+        const page = Array.from({ length: input.Limit }, (_, i) => {
+          const n = served + i;
+          return n < 30000 ? { _id: `wp_${n}`, type: 'wp', year: 1213 } : { _id: `p_${n}`, name: `P${n}`, type: 'p', year: 1213 };
+        });
+        served += page.length;
+        return { Items: page, LastEvaluatedKey: served < 40000 ? { _id: `k${served}` } : undefined };
       });
 
       const res = await request(app).get('/v1/markers?limit=10000').expect(200);
 
-      expect(res.body.map(m => m._id)).to.deep.equal(['m_p']);
-      expect(scans.reduce((sum, input) => sum + input.Limit, 0)).to.equal(MAX_SCAN_ITEMS);
-      expect(scans).to.have.length(MAX_SCAN_ITEMS / 1000);
-      expect(scans[1].ExclusiveStartKey).to.deep.equal({ _id: 'wp_1_last' });
+      expect(res.body).to.have.length(10000);
+      expect(res.body.every(m => m.type === 'p')).to.equal(true);
+      expect(scans).to.have.length(40);
+      expect(scans[1].ExclusiveStartKey).to.deep.equal({ _id: 'k1000' });
     });
 
-    it('keeps the first page at twice the limit and reads on in pages of 1000 (at most 21 Scans)', async () => {
+    it('keeps the first page at twice the limit, reads on in pages of 1000 and stops where the table ends', async () => {
       const scans = [];
       globalThis.__TEST_DYNAMO_DOC_CLIENT = fakeDocClient((name, input) => {
         if (name !== 'ScanCommand') return { Items: [], Responses: {} };
         scans.push(input.Limit);
         const page = Array.from({ length: input.Limit }, (_, i) => ({ _id: `wb_${scans.length}_${i}`, type: 'wb' }));
-        return { Items: page, LastEvaluatedKey: { _id: `k${scans.length}` } };
+        return { Items: page, LastEvaluatedKey: scans.length < 5 ? { _id: `k${scans.length}` } : undefined };
       });
 
       const res = await request(app).get('/v1/markers?limit=3').expect(200);
 
       expect(res.body).to.deep.equal([]);
-      expect(scans[0]).to.equal(6);
-      expect(scans.slice(1, -1).every(limit => limit === 1000)).to.equal(true);
-      expect(scans.reduce((sum, limit) => sum + limit, 0)).to.equal(MAX_SCAN_ITEMS);
-      expect(scans).to.have.length(21);
+      expect(scans).to.deep.equal([6, 1000, 1000, 1000, 1000]);
     });
 
     it('answers only the types named in `types`, from GSI-TypeYear by type alone', async () => {

@@ -120,13 +120,14 @@ export default class MetadataDynamo extends DynamoDocument {
    * The items of `ids` that exist (decoded plain objects, any order), or an
    * IncompleteBatchGetError when DynamoDB still leaves keys unprocessed after
    * the retries, so a missing item always means it does not exist. The read
-   * is strongly consistent, so a write just before it is seen too (the
-   * maintenance scripts; twice the read units of find() by ids, which keeps a
-   * partial, eventually consistent result instead).
+   * is strongly consistent by default, so a write just before it is seen too
+   * (the maintenance scripts; twice the read units of find() by ids, which
+   * keeps a partial result instead). `consistent: false` (getLinked) reads
+   * eventually consistent, at the read units of find().
    */
-  static async findByIdsComplete(ids) {
+  static async findByIdsComplete(ids, { consistent = true } = {}) {
     if (!Array.isArray(ids)) throw new Error('findByIdsComplete: ids must be an array');
-    return (await batchGetByIds(ids, { complete: true, consistent: true })).map(item => decodeFromRead(item));
+    return (await batchGetByIds(ids, { complete: true, consistent })).map(item => decodeFromRead(item));
   }
 
   static findById(id) {

@@ -6,10 +6,10 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 import {
-  APP_LANGUAGES, APPLY_NEEDS_CONFIRM, BACKUP_KIND, COMPLETABLE_FIELDS, REVERT_NEEDS_CONFIRM, apply, revert, LINK_ITEM_MAX_BYTES, LINK_ITEM_WARN_BYTES, MAX_PER_RULER, MIN_PERSON_SITELINKS, USER_AGENT,
+  APP_LANGUAGES, APPLY_NEEDS_APPROVED, APPLY_NEEDS_CONFIRM, BACKUP_KIND, COMPLETABLE_FIELDS, MAX_GUARDS, REVERT_NEEDS_CONFIRM, apply, revert, LINK_ITEM_MAX_BYTES, LINK_ITEM_WARN_BYTES, MAX_PER_RULER, MIN_PERSON_SITELINKS, USER_AGENT,
   applyRules, buildBattleQuery, buildLabelQuery, buildPeopleQuery, buildTitleQuery,
   chronasYear, commonsImageUrl, createSparqlClient, groupRows, lifetimeOf, main,
-  missingFields, parseLabels, parsePoint, plan, printPlan, sparqlString, titleOf
+  cleanLabel, cleanTitle, MAX_TITLE_BYTES, missingFields, parseLabels, parsePoint, plan, printPlan, sparqlString, titleOf, yearFits
 } from '../../../scripts/maintenance/import-wikidata-story.js';
 import { isDeepStrictEqual } from 'util';
 import dynalite from 'dynalite';
@@ -166,10 +166,44 @@ describe('## import-wikidata-story: dry run of the Wikidata import (#17)', () =>
       expect(titleOf('Crown%0Aof_Aragon')).to.equal(null);
       expect(titleOf('Crown\u0000')).to.equal(null);
     });
+
+    it('takes an English article title only when it can be a marker _id as it is', () => {
+      expect(cleanTitle('Peter II of Aragon')).to.equal('Peter II of Aragon');
+      expect(cleanTitle('Íñigo Arista')).to.equal('Íñigo Arista');
+      for (const bad of [' Peter', 'Peter ', 'Peter  II', 'Peter\u200fII', 'Peter\u202eII', 'Peter\u0007', 'Peter\u0085', 'Pe_ter', 'A|B', 'A#b', 'I\u0301n', '', null, 7]) {
+        expect(cleanTitle(bad), JSON.stringify(bad)).to.equal(null);
+      }
+      expect(cleanTitle('é'.repeat(MAX_TITLE_BYTES / 2))).to.not.equal(null);
+      expect(cleanTitle('é'.repeat((MAX_TITLE_BYTES / 2) + 1)), 'over 255 bytes').to.equal(null);
+    });
+
+    it('stores a label trimmed and NFC normalized, without control or bidi characters', () => {
+      expect(cleanLabel('  Pedro II de Aragón \n')).to.equal('Pedro II de Aragón');
+      expect(cleanLabel('I\u0301n')).to.equal('Ín');
+      // A zero width joiner is part of names in Hindi and Persian.
+      expect(cleanLabel('क\u200dष')).to.equal('क\u200dष');
+      for (const bad of ['  ', 'a\u200eb', 'a\u2067b', 'a\u0000b', 'x'.repeat(201), undefined]) expect(cleanLabel(bad), JSON.stringify(bad)).to.equal(null);
+      const parsed = parseLabels([
+        { item: { value: 'http://www.wikidata.org/entity/Q1' }, label: { 'xml:lang': 'de', value: ' Peter\u200f ' }, enwiki: { value: 'Peter\u202e' } },
+        { item: { value: 'http://www.wikidata.org/entity/Q1' }, label: { 'xml:lang': 'es', value: ' Pedro ' } }
+      ]);
+      expect(parsed.get('Q1')).to.deep.equal({ ln: { es: 'Pedro' }, enwiki: null });
+    });
   });
 
   describe('rules', () => {
     const lifetime = { from: 1100, to: 1300 };
+
+    it('takes an existing marker\'s year as the item\'s within its years, give or take one', () => {
+      const person = { kind: 'person', year: 1200, end: 1250 };
+      expect([1199, 1200, 1225, 1251].map(year => yearFits({ year }, person))).to.deep.equal([true, true, true, true]);
+      expect([1198, 1252].map(year => yearFits({ year }, person))).to.deep.equal([false, false]);
+      expect(yearFits({}, person), 'no year').to.equal(true);
+      expect(yearFits({ year: 1310 }, { kind: 'person', year: 1200, end: null }), 'no death: 120 years').to.equal(true);
+      expect(yearFits({ year: 1322 }, { kind: 'person', year: 1200, end: null })).to.equal(false);
+      expect(yearFits({ year: 1214 }, { kind: 'battle', year: 1212, end: null, yearTo: 1213 })).to.equal(true);
+      expect(yearFits({ year: 1215 }, { kind: 'battle', year: 1212, end: null })).to.equal(false);
+    });
     const item = (over = {}) => ({ qid: 'Q1', kind: 'person', sitelinks: 5, year: 1200, end: null, coo: [1, 2], img: 'https://upload.wikimedia.org/x.jpg', ...over });
 
     it('needs a picture for a person, not for a battle', () => {
@@ -245,7 +279,9 @@ describe('## import-wikidata-story: dry run of the Wikidata import (#17)', () =>
       expect(p.completes).to.deep.equal([
         {
           _id: 'Peter_II_of_Aragon', type: 'p', year: 1178, cooBefore: [-0.88, 41.65], wd: 'Q11', fields: ['ln', 'end', 'wd', 'img'],
-          add: { ln: { en: 'Peter II of Aragon', es: 'Pedro II de Aragón' }, end: 1213, wd: 'Q11', img: commonsImageUrl(pic('Q11.jpg').value) }
+          add: { ln: { en: 'Peter II of Aragon', es: 'Pedro II de Aragón' }, end: 1213, wd: 'Q11', img: commonsImageUrl(pic('Q11.jpg').value) },
+          // No wd yet: matched by its title alone, listed in full for the review.
+          review: { name: 'Peter II of Aragon', wikidataName: 'Peter II of Aragon', wikidataYear: 1178, wikidataEnd: 1213 }
         },
         { _id: 'Battle_of_Muret', type: 'b', year: 1213, cooBefore: [1.27, 43.46], wd: 'Q1', fields: [], add: {} }
       ]);
@@ -296,9 +332,65 @@ describe('## import-wikidata-story: dry run of the Wikidata import (#17)', () =>
       const sparql = fakeSparql({ titles: { 'Crown of Aragon': 'Q200' }, people: [personRow('Q200', 'Q11')], labels: labelRows('Q11', 'Someone') });
       const p = await plan({ models, sparql });
       expect(p.completes).to.deep.equal([]);
-      expect(p.conflicts).to.deep.equal([{ _id: 'Someone', wd: 'Q999', wikidata: 'Q11' }]);
+      expect(p.conflicts).to.deep.equal([{ _id: 'Someone', reason: 'otherWd', wd: 'Q999', wikidata: 'Q11' }]);
       expect(p.links, 'no link to the marker of another item').to.deep.equal([]);
       expect(p.counts).to.include({ links: 0, alreadyLinked: 0 });
+    });
+
+    it('leaves a marker without wd whose year lies outside the item\'s years (another entity with the same title)', async () => {
+      const models = fakeModels({ rulers: { ARA }, influence: { ARA: [1100, 1300] }, markers: [{ _id: 'Someone', name: 'Someone', type: 'p', year: 1850 }] });
+      const sparql = fakeSparql({ titles: { 'Crown of Aragon': 'Q200' }, people: [personRow('Q200', 'Q11', { birth: 1200, death: 1250 })], labels: labelRows('Q11', 'Someone') });
+      const p = await plan({ models, sparql });
+      expect(p.completes).to.deep.equal([]);
+      expect(p.links).to.deep.equal([]);
+      expect(p.conflicts).to.deep.equal([{ _id: 'Someone', reason: 'yearOutside', wd: null, wikidata: 'Q11', year: 1850, wikidataYears: [1200, 1250] }]);
+      expect(p.counts).to.include({ conflicts: 1, conflictsYear: 1, review: 0 });
+      const out = [];
+      printPlan(p, { log: line => out.push(line) });
+      expect(out.join('\n')).to.include('Someone: year 1850 outside Wikidata\'s 1200-1250 (Q11)');
+    });
+
+    it('lists every existing marker matched by its title alone, with its name and year beside Wikidata\'s', async () => {
+      const markers = Array.from({ length: 25 }, (_, i) => ({ _id: `P${i}`, name: `Old ${i}`, type: 'p', year: 1210 }));
+      const models = fakeModels({ rulers: { ARA }, influence: { ARA: [1100, 1300] }, markers });
+      const sparql = fakeSparql({
+        titles: { 'Crown of Aragon': 'Q200' },
+        people: markers.map((m, i) => personRow('Q200', `Q${100 + i}`, { birth: 1200, death: 1250 })),
+        labels: markers.flatMap((m, i) => labelRows(`Q${100 + i}`, `P${i}`))
+      });
+      const p = await plan({ models, sparql });
+      expect(p.counts.review).to.equal(25);
+      const out = [];
+      printPlan(p, { log: line => out.push(line) });
+      const text = out.join('\n');
+      expect(text).to.include('Existing markers matched by their title alone (check each: the same person or battle? They get wd, the fields and the link): 25');
+      // In full, not the first 20.
+      expect(text).to.include('  P24 (p, year 1210, "Old 24") = Q124 ("P24", 1200-1250): ln, end, wd, img');
+    });
+
+    it('never gives an existing marker a field Wikidata has several values of, and lists those items', async () => {
+      const models = fakeModels({ rulers: { ARA }, influence: { ARA: [1100, 1300] }, markers: [{ _id: 'Someone', name: 'Someone', type: 'p', year: 1200 }] });
+      const sparql = fakeSparql({
+        titles: { 'Crown of Aragon': 'Q200' },
+        people: [
+          personRow('Q200', 'Q11', { birth: 1200, death: 1250, coo: [1, 2] }), personRow('Q200', 'Q11', { birth: 1200, death: 1252, coo: [5, 6] }),
+          personRow('Q200', 'Q12', { birth: 1201, death: 1260 }), personRow('Q200', 'Q12', { birth: 1203, death: 1260 })
+        ],
+        labels: [...labelRows('Q11', 'Someone'), ...labelRows('Q12', 'Other')]
+      });
+      const p = await plan({ models, sparql });
+      expect(p.completes[0]).to.include({ _id: 'Someone' });
+      expect(p.completes[0].multi).to.deep.equal(['end', 'coo']);
+      expect(p.completes[0].add).to.not.have.any.keys('end', 'coo');
+      expect(p.completes[0].add).to.include.keys('wd', 'img');
+      // A new marker takes the rule's values and is listed.
+      expect(p.creates[0].multi).to.deep.equal(['year']);
+      expect(p.creates[0].marker).to.include({ year: 1201, end: 1260 });
+      expect(p.creates[0].marker).to.not.have.any.keys('multi', 'yearTo');
+      expect(p.counts.multi).to.equal(2);
+      const out = [];
+      printPlan(p, { log: line => out.push(line) });
+      expect(out.join('\n')).to.include('create Other (Q12): year').and.include('complete Someone (Q11): end, coo');
     });
 
     it('keeps the best known 60 per ruler and leaves out items without an English article', async () => {
@@ -601,6 +693,16 @@ describe('## import-wikidata-story: dry run of the Wikidata import (#17)', () =>
       expect(logs[0]).to.include('no complete answer within 5 ms');
     });
 
+    it('refuses a cache file that holds another query than the one its name stands for', async () => {
+      const client = createSparqlClient({ fetchImpl: async () => ok([{ a: 1 }]), sleep, now, cacheDir });
+      expect(await client.query('Q1')).to.deep.equal([{ a: 1 }]);
+      const [file] = fs.readdirSync(cacheDir);
+      fs.writeFileSync(path.join(cacheDir, file), JSON.stringify({ query: 'Q2', bindings: [{ a: 2 }] }));
+      const offline = createSparqlClient({ fetchImpl: async () => { throw new Error('no query'); }, sleep, now, cacheDir, offline: true });
+      const error = await offline.query('Q1').catch(e => e);
+      expect(error.message).to.include('is not the cached answer of its query');
+    });
+
     it('fails an answer larger than the limit at once, by its length or while reading it', async () => {
       const declared = createSparqlClient({
         fetchImpl: async () => ({ ok: true, status: 200, headers: { get: name => (name === 'content-length' ? '101' : null) }, text: async () => { throw new Error('read'); } }),
@@ -740,6 +842,15 @@ describe('## import-wikidata-story: dry run of the Wikidata import (#17)', () =>
       expect(fs.readdirSync(reportRoot)).to.deep.equal([]);
     });
 
+    it('refuses --apply without --approved before anything is read, and --approved without --apply', async () => {
+      const errors = [];
+      expect(await main(['--apply', '--confirm'], () => {}, { error: m => errors.push(m), models: untouchable, sparql: noQueries, reportRoot, client: untouchableClient })).to.equal(false);
+      expect(errors).to.deep.equal([APPLY_NEEDS_APPROVED]);
+      const error = await main(['--approved', 'r.json'], () => {}, { models: untouchable, sparql: noQueries, reportRoot }).catch(e => e);
+      expect(error.message).to.equal('--approved goes with --apply');
+      expect(fs.readdirSync(reportRoot)).to.deep.equal([]);
+    });
+
     it('refuses --confirm alone and --revert with --ruler or --apply', async () => {
       for (const [argv, message] of [
         [['--confirm'], '--confirm goes with --apply or --revert'],
@@ -754,7 +865,7 @@ describe('## import-wikidata-story: dry run of the Wikidata import (#17)', () =>
     it('sends no Wikidata query in the write mode or with --offline, only in a plain dry run', async () => {
       const seen = [];
       const createSparql = (opts) => { seen.push(opts.offline); throw new Error('stop'); };
-      for (const argv of [['--apply', '--confirm'], ['--offline'], []]) {
+      for (const argv of [['--apply', '--confirm', '--approved', 'r.json'], ['--offline'], []]) {
         const error = await main(argv, () => {}, { models: untouchable, reportRoot, client: untouchableClient, createSparql }).catch(e => e);
         expect(error.message).to.equal('stop');
       }
@@ -855,7 +966,10 @@ function memoryDb({ markers = [], links = {} } = {}) {
         const item = store.get(id);
         if (!conditionHolds(item, input)) throw conditionFailed();
         if (command instanceof PutCommand) store.set(id, structuredClone(input.Item));
-        else if (command instanceof DeleteCommand) store.delete(id);
+        else if (command instanceof DeleteCommand) {
+          store.delete(id);
+          if (input.ReturnValues === 'ALL_OLD') return { Attributes: item ? structuredClone(item) : undefined };
+        }
         else if (command instanceof UpdateCommand) {
           const next = structuredClone(item || { _id: id });
           const [, verb, list] = /^(SET|REMOVE) (.*)$/.exec(input.UpdateExpression);
@@ -932,7 +1046,15 @@ describe('## import-wikidata-story: write mode, backup and revert (#17)', () => 
   afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
   let second = 0;
-  const run = (db, argv, lines = [], errors = []) => {
+  const reportsDir = () => path.join(dir, 'reports');
+  const latestReport = () => path.join(reportsDir(), fs.readdirSync(reportsDir()).sort().pop());
+  // A write run approves the report of a dry run just before it (the
+  // maintainer's check), unless the test names one.
+  const run = async (db, argv, lines = [], errors = []) => {
+    if (argv.includes('--apply') && argv.includes('--confirm') && !argv.includes('--approved')) {
+      expect(await run(db, argv.filter(a => !['--apply', '--confirm'].includes(a)).filter((a, i, list) => a !== 'EDIST' && list[i - 1] !== '--distribution-id' ? a !== '--distribution-id' : false))).to.equal(true);
+      return run(db, [...argv, '--approved', latestReport()], lines, errors);
+    }
     second += 1;
     return main(argv, l => lines.push(l), {
       error: e => errors.push(e),
@@ -945,7 +1067,7 @@ describe('## import-wikidata-story: write mode, backup and revert (#17)', () => 
       invalidate: async (resources, options) => { invalidations.push([resources, options]); return true; }
     });
   };
-  const backups = () => fs.readdirSync(path.join(dir, 'backups')).sort().map(f => path.join(dir, 'backups', f));
+  const backups = () => fs.readdirSync(path.join(dir, 'backups')).filter(f => f.endsWith('.json')).sort().map(f => path.join(dir, 'backups', f));
   const APPLY = ['--apply', '--confirm', '--distribution-id', 'EDIST'];
 
   it('writes the backup before the first write: the markers it changes as read and every links item it changes', async () => {
@@ -995,7 +1117,8 @@ describe('## import-wikidata-story: write mode, backup and revert (#17)', () => 
   it('writes nothing when the backup cannot be written', async () => {
     const db = memoryDb(INITIAL);
     const errors = [];
-    const ok = await main(APPLY, () => {}, {
+    expect(await run(db, [])).to.equal(true);
+    const ok = await main([...APPLY, '--approved', latestReport()], () => {}, {
       error: e => errors.push(e), models: modelsOf(db), sparql: sparql(), client: db.client,
       reportRoot: path.join(dir, 'reports'), backupRoot: path.join(dir, 'missing'),
       invalidate: async (...args) => { invalidations.push(args); return true; }
@@ -1115,12 +1238,14 @@ describe('## import-wikidata-story: write mode, backup and revert (#17)', () => 
       'attribute_exists(#ref) AND #s0 = :o0 AND #s1 = :o1'
     ]);
     expect(linkWrites[3][1].ExpressionAttributeValues).to.deep.equal({ ':o0': INITIAL.links['1:ae|ruler|ARA'].markers, ':o1': INITIAL.links['1:ae|ruler|ARA'].metadata });
-    // Each marker's links item in one transaction with the check of the marker's wd.
-    expect(db.writes.filter(([name]) => name === 'ConditionCheck').map(([, input]) => [input.Key._id, input.ConditionExpression, input.ExpressionAttributeValues])).to.deep.equal([
+    // Each marker's links item in one transaction with the check of the
+    // marker's wd, and the ruler's item with the checks of all three.
+    const checks = [
       ['Peter_II_of_Aragon', 'attribute_exists(#id) AND #wd = :wd', { ':wd': 'Q11' }],
       ['James_I_of_Aragon', 'attribute_exists(#id) AND #wd = :wd', { ':wd': 'Q12' }],
       ['Battle_of_Las_Navas_de_Tolosa', 'attribute_exists(#id) AND #wd = :wd', { ':wd': 'Q2' }]
-    ]);
+    ];
+    expect(db.writes.filter(([name]) => name === 'ConditionCheck').map(([, input]) => [input.Key._id, input.ConditionExpression, input.ExpressionAttributeValues])).to.deep.equal([...checks, ...checks]);
     expect(db.state().links['1:ae|ruler|ARA']).to.deep.equal({
       markers: [['Battle_of_Muret', 'a'], ['Peter_II_of_Aragon', 'b'], ['James_I_of_Aragon', 'b'], ['Battle_of_Las_Navas_de_Tolosa', 'b']],
       metadata: [['e_x', 'e']]
@@ -1166,7 +1291,9 @@ describe('## import-wikidata-story: write mode, backup and revert (#17)', () => 
     expect(invalidations).to.deep.equal([]);
     expect(backups()).to.have.length(earlier + 2);
 
-    // The backup of the first run names everything, also what the second wrote.
+    // Each backup reverts what its own run wrote (its journal): the latest first.
+    expect(await run(db, ['--revert', backups()[earlier + 1], '--confirm'])).to.equal(true);
+    expect(db.state()).to.not.deep.equal(memoryDb(INITIAL).state());
     expect(await run(db, ['--revert', backups()[earlier], '--confirm'])).to.equal(true);
     expect(db.state()).to.deep.equal(memoryDb(INITIAL).state());
   });
@@ -1184,6 +1311,7 @@ describe('## import-wikidata-story: write mode, backup and revert (#17)', () => 
     expect(await run(db, APPLY, lines)).to.equal(true);
     expect(lines.join('\n')).to.include('3 links added (1 links items written)');
     expect(db.state()).to.deep.equal(whole.state());
+    expect(await run(db, ['--revert', backups()[2], '--confirm'])).to.equal(true);
     expect(await run(db, ['--revert', backups()[1], '--confirm'])).to.equal(true);
     expect(db.state()).to.deep.equal(memoryDb(INITIAL).state());
   });
@@ -1340,22 +1468,30 @@ describe('## import-wikidata-story: write mode, backup and revert (#17)', () => 
         }
       };
       const options = second => ({ error: () => {}, models, sparql: sparql(), client, reportRoot: path.join(dir, 'reports'), backupRoot: path.join(dir, 'backups'), now: new Date(Date.UTC(2026, 11, 16, 14, 0, second)), invalidate: async () => true });
-      expect(await main(APPLY, () => {}, options(0))).to.equal(false);
+      // Each write run approves the dry run just before it.
+      const approved = async (second) => {
+        expect(await main([], () => {}, options(second))).to.equal(true);
+        return [...APPLY, '--approved', latestReport()];
+      };
+      expect(await main(await approved(10), () => {}, options(0))).to.equal(false);
       expect((await state()).links['0:James_I_of_Aragon']).to.deep.equal({ markers: [], metadata: [['ae|ruler|ARA', 'b']] });
       expect((await state()).links['1:ae|ruler|ARA']).to.deep.equal(INITIAL.links['1:ae|ruler|ARA']);
       failRuler = false;
-      expect(await main(APPLY, () => {}, options(1))).to.equal(true);
+      expect(await main(await approved(11), () => {}, options(1))).to.equal(true);
       const after = await state();
       expect(after.links['1:ae|ruler|ARA'].markers.map(e => e[0])).to.deep.equal(['Battle_of_Muret', 'Peter_II_of_Aragon', 'James_I_of_Aragon', 'Battle_of_Las_Navas_de_Tolosa']);
       expect(after.links['0:Peter_II_of_Aragon']).to.deep.equal({ markers: [], metadata: [['ae|ruler|ARA', 'b']] });
       expect(after.markers.Peter_II_of_Aragon).to.deep.equal({ ...PETER, ...PETER_ADD });
       expect(after.markers.James_I_of_Aragon).to.include({ type: 'wp', origin: 'wikidata', wd: 'Q12' });
       const lines = [];
-      expect(await main(['--revert', backups()[0], '--confirm'], l => lines.push(l), options(2))).to.equal(true);
+      // The latest run first: the ruler's side, which only the second run wrote.
+      expect(await main(['--revert', backups()[1], '--confirm'], l => lines.push(l), options(2))).to.equal(true);
+      expect(lines.pop()).to.equal('3 link entries removed or set back, 0 fields removed or set back, 0 markers deleted, 0 left as they are.');
+      expect(await main(['--revert', backups()[0], '--confirm'], l => lines.push(l), options(3))).to.equal(true);
       // dynalite compares no map or list in a condition (DynamoDB does: EQ is
       // supported for all data types, including lists and maps), so here the
       // imported ln of Peter is left and reported; everything else is as before.
-      expect(lines.join('\n')).to.include('left Peter_II_of_Aragon.ln').and.to.include('6 link entries removed or set back, 3 fields removed or set back, 2 markers deleted, 1 left');
+      expect(lines.join('\n')).to.include('left Peter_II_of_Aragon.ln').and.to.include('3 link entries removed or set back, 3 fields removed or set back, 2 markers deleted, 1 left');
       const reverted = await state();
       delete reverted.markers.Peter_II_of_Aragon.ln;
       expect(reverted).to.deep.equal(initial);
@@ -1489,5 +1625,170 @@ describe('## import-wikidata-story: write mode, backup and revert (#17)', () => 
       expect(error.message).to.match(message);
     }
     expect(db.writes.length).to.equal(writes);
+  });
+
+  // Kiro, api-import-full: the revert undoes what the run committed (its journal), not what it planned.
+  it('journals every write before it is sent and after its answer, fsynced next to the backup (0600, no temporary file left)', async () => {
+    const db = memoryDb(INITIAL);
+    expect(await run(db, APPLY)).to.equal(true);
+    const files = fs.readdirSync(path.join(dir, 'backups')).sort();
+    expect(files).to.have.length(2);
+    expect(files[0]).to.equal(files[1].replace(/\.json$/, '.journal'));
+    const journal = path.join(dir, 'backups', files[0]);
+    expect(fs.statSync(journal).mode & 0o777).to.equal(0o600);
+    const entries = fs.readFileSync(journal, 'utf8').trim().split('\n').map(line => JSON.parse(line));
+    expect(entries.slice(0, 2)).to.deep.equal([{ step: 'create', _id: 'James_I_of_Aragon', at: 'start' }, { step: 'create', _id: 'James_I_of_Aragon', outcome: 'written' }]);
+    expect(entries.filter(e => e.outcome).map(e => `${e.step} ${e._id ?? e.ref} ${e.outcome}`)).to.deep.equal([
+      'create James_I_of_Aragon written', 'create Battle_of_Las_Navas_de_Tolosa written', 'complete Peter_II_of_Aragon written',
+      'links 0:Peter_II_of_Aragon written', 'links 0:James_I_of_Aragon written', 'links 0:Battle_of_Las_Navas_de_Tolosa written', 'links 1:ae|ruler|ARA written'
+    ]);
+  });
+
+  it('--revert leaves a marker another writer created first, though it looks like the import\'s', async () => {
+    const db = memoryDb(INITIAL);
+    const p = await plan({ models: modelsOf(db), sparql: sparql() });
+    const theirs = { ...p.creates[0].marker };
+    // Another process puts the same marker just before the import's conditional put.
+    db.beforeWrite = async (name, id) => { if (name === 'PutCommand' && id === theirs._id && !db.table.has(id)) db.table.set(id, structuredClone(theirs)); };
+    const result = await apply(p, { client: db.client, log: () => {}, backupRoot: path.join(dir, 'backups') });
+    expect(result).to.include({ created: 1, error: null });
+    expect(result.already).to.deep.equal([theirs._id]);
+    db.beforeWrite = null;
+    const lines = [];
+    expect(await revert(backups()[0], { client: db.client, log: l => lines.push(l) })).to.include({ deleted: 1, error: null });
+    expect(lines.join('\n')).to.include(`left create ${theirs._id}: found written already (by this run, or by another writer first); check it by hand`);
+    expect(db.table.get(theirs._id)).to.deep.equal(theirs);
+  });
+
+  it('--revert leaves a field and a link another writer set to the imported value first', async () => {
+    const db = memoryDb(INITIAL);
+    const p = await plan({ models: modelsOf(db), sparql: sparql() });
+    db.beforeWrite = async (name, id, table) => {
+      // Another writer sets Peter's end, and links James from the ruler, as the import would.
+      if (name === 'UpdateCommand' && id === 'Peter_II_of_Aragon' && db.table.get(id).end === undefined) db.table.get(id).end = 1213;
+      if (table === LINKS && id === '0:James_I_of_Aragon' && !db.items.get('1:ae|ruler|ARA').markers.some(e => e[0] === 'James_I_of_Aragon')) {
+        db.items.get('1:ae|ruler|ARA').markers.push(['James_I_of_Aragon', 'b']);
+      }
+    };
+    const result = await apply(p, { client: db.client, log: () => {}, backupRoot: path.join(dir, 'backups') });
+    expect(result.skipped).to.deep.include({ _id: 'Peter_II_of_Aragon', step: 'complete' });
+    expect(result.skipped).to.deep.include({ _id: '1:ae|ruler|ARA', step: 'link' });
+    db.beforeWrite = null;
+    const before = db.state();
+    const outcome = await revert(backups()[0], { client: db.client, log: () => {} });
+    expect(outcome.error).to.equal(null);
+    expect(db.state().markers.Peter_II_of_Aragon.end, 'the other writer\'s end').to.equal(1213);
+    expect(db.state().links['1:ae|ruler|ARA'], 'the other writer\'s link').to.deep.equal(before.links['1:ae|ruler|ARA']);
+  });
+
+  it('--revert leaves a links item whose write got no answer unless the item holds its entries, and keeps the marker then', async () => {
+    const db = memoryDb(INITIAL);
+    // The ruler's write lands, but its answer is lost.
+    db.beforeWrite = async (name, id) => { if (name === 'PutCommand' && id === '1:ae|ruler|ARA') db.lost = true; };
+    const send = db.client.send.bind(db.client);
+    db.client.send = async (command) => {
+      const answer = await send(command);
+      if (db.lost) { db.lost = false; throw new Error('socket hang up'); }
+      return answer;
+    };
+    expect(await run(db, APPLY)).to.equal(false);
+    const lines = [];
+    const result = await revert(backups()[0], { client: db.client, log: l => lines.push(l) });
+    expect(result.error).to.equal(null);
+    expect(lines.join('\n')).to.include('left link 1:ae|ruler|ARA -> 0:James_I_of_Aragon: the run stopped before the answer of this write; check it by hand');
+    expect(lines.join('\n')).to.include('left James_I_of_Aragon: a link of it was left');
+    expect(db.state().links['1:ae|ruler|ARA'].markers).to.deep.include(['James_I_of_Aragon', 'b']);
+    expect(db.table.has('James_I_of_Aragon')).to.equal(true);
+  });
+
+  it('refuses a journal entry its backup does not name', async () => {
+    const db = memoryDb(INITIAL);
+    await run(db, APPLY);
+    fs.appendFileSync(backups()[0].replace(/\.json$/, '.journal'), `${JSON.stringify({ step: 'create', _id: 'Battle_of_Muret', outcome: 'written' })}\n`);
+    const writes = db.writes.length;
+    const error = await revert(backups()[0], { client: db.client, log: () => {} }).catch(e => e);
+    expect(error.message).to.match(/"Battle_of_Muret" is not in its backup$/);
+    expect(db.writes.length).to.equal(writes);
+  });
+
+  it('--revert puts a new marker back when an attribute or a link was added between its read and the delete', async () => {
+    for (const change of ['attribute', 'link']) {
+      const db = memoryDb(INITIAL);
+      await run(db, APPLY);
+      db.beforeWrite = async (name, id) => {
+        if (name !== 'DeleteCommand' || id !== 'James_I_of_Aragon') return;
+        if (change === 'attribute') db.table.get(id).note = 'added by an editor';
+        else db.items.set('0:James_I_of_Aragon', { entityRef: '0:James_I_of_Aragon', markers: [], metadata: [['e_new', 'e']] });
+      };
+      const lines = [];
+      const result = await revert(backups()[0], { client: db.client, log: l => lines.push(l) });
+      expect(result, change).to.include({ deleted: 1, error: null });
+      expect(lines.join('\n')).to.include(`left James_I_of_Aragon: ${change === 'attribute' ? 'an attribute was added during the revert' : 'a link to it was added during the revert'}; put back as it was`);
+      expect(db.table.get('James_I_of_Aragon')).to.include({ wd: 'Q12', ...(change === 'attribute' ? { note: 'added by an editor' } : {}) });
+      fs.rmSync(path.join(dir, 'backups'), { recursive: true });
+      fs.mkdirSync(path.join(dir, 'backups'));
+    }
+  });
+
+  it('writes the ruler\'s links item only while the markers it adds exist with the wd they were linked with', async () => {
+    const db = memoryDb(INITIAL);
+    const p = await plan({ models: modelsOf(db), sparql: sparql() });
+    // Navas is deleted after its own links item was written, before the ruler's.
+    db.beforeWrite = async (name, id) => { if (name === 'ConditionCheck' && id === 'Peter_II_of_Aragon' && db.items.has('0:Battle_of_Las_Navas_de_Tolosa')) db.table.delete('Battle_of_Las_Navas_de_Tolosa'); };
+    const lines = [];
+    const result = await apply(p, { client: db.client, log: l => lines.push(l), backupRoot: path.join(dir, 'backups') });
+    expect(result).to.include({ linked: 2, error: null });
+    expect(result.skipped).to.deep.equal([{ _id: 'Battle_of_Las_Navas_de_Tolosa', step: 'link' }]);
+    expect(lines.join('\n')).to.include('skipped link Battle_of_Las_Navas_de_Tolosa: the marker is gone or its wd changed before 1:ae|ruler|ARA was written');
+    expect(db.state().links['1:ae|ruler|ARA'].markers.map(e => e[0])).to.deep.equal(['Battle_of_Muret', 'Peter_II_of_Aragon', 'James_I_of_Aragon']);
+    expect(result.writtenLinks).to.deep.equal([
+      { source: '1:ae|ruler|ARA', target: '0:Peter_II_of_Aragon' }, { source: '1:ae|ruler|ARA', target: '0:James_I_of_Aragon' }
+    ]);
+  });
+
+  it('writes a ruler\'s links item in transactions of at most MAX_GUARDS marker checks', async () => {
+    const many = Array.from({ length: 150 }, (_, i) => `M${i}`);
+    const db = memoryDb({ markers: many.map(id => ({ _id: id, type: 'wp', year: 1200, wd: `Q${1000 + Number(id.slice(1))}` })), links: {} });
+    const p = {
+      creates: [],
+      completes: many.map(id => ({ _id: id, wd: db.table.get(id).wd, fields: [], add: {} })),
+      links: many.map(id => ({ ruler: 'ARA', source: '1:ae|ruler|ARA', target: `0:${id}`, type1: 'b', type2: 'b' })),
+      rulers: [{ id: 'ARA', linkItemBytes: 100 }],
+      read: { markers: [], links: {} }
+    };
+    const result = await apply(p, { client: db.client, log: () => {}, backupRoot: path.join(dir, 'backups') });
+    expect(result).to.include({ linked: 150, error: null });
+    const rulerTransactions = db.writes.filter(([name, input]) => name === 'PutCommand' && input.Item.entityRef === '1:ae|ruler|ARA');
+    expect(rulerTransactions).to.have.length(2);
+    expect(db.state().links['1:ae|ruler|ARA'].markers).to.have.length(150);
+    expect(MAX_GUARDS).to.equal(99);
+  });
+
+  it('--apply writes only the plan of the approved dry run, and its report tells what the run did', async () => {
+    const db = memoryDb(INITIAL);
+    expect(await run(db, [])).to.equal(true);
+    const approvedFile = latestReport();
+    // The table changes after the review: the plan differs, nothing is written.
+    db.table.delete('Peter_II_of_Aragon');
+    const errors = [];
+    expect(await run(db, [...APPLY, '--approved', approvedFile], [], errors)).to.equal(false);
+    expect(errors[0]).to.match(/^Refusing to write anything: the plan differs from the approved dry run /);
+    expect(db.writes).to.deep.equal([]);
+    expect(invalidations).to.deep.equal([]);
+    const refused = JSON.parse(fs.readFileSync(latestReport(), 'utf8'));
+    expect(refused).to.include({ dryRun: false });
+    expect(refused.apply).to.include({ backup: null, ok: false });
+    expect(refused.apply.error).to.match(/plan differs/);
+    // A dry run report is required, not an apply report.
+    expect(await run(db, [...APPLY, '--approved', latestReport()], [], errors)).to.equal(false);
+    expect(errors[1]).to.match(/is not the report of a dry run of this import$/);
+
+    const fresh = memoryDb(INITIAL);
+    expect(await run(fresh, APPLY)).to.equal(true);
+    const report = JSON.parse(fs.readFileSync(latestReport(), 'utf8'));
+    expect(report.apply).to.include({ created: 2, completed: 1, linked: 3, error: null, invalidated: true, ok: true });
+    expect(path.basename(report.apply.backup)).to.equal(path.basename(backups()[0]));
+    expect(path.basename(report.apply.journal)).to.equal(path.basename(backups()[0]).replace(/\.json$/, '.journal'));
+    expect(report.apply.writtenLinks).to.have.length(3);
   });
 });
