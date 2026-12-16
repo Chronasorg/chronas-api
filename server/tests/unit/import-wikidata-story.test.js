@@ -248,7 +248,11 @@ describe('## import-wikidata-story: dry run of the Wikidata import (#17)', () =>
         ruler: 'ARA', source: '1:ae|ruler|ARA', target: `0:${id}`, type1: 'b', type2: 'b'
       })));
       expect(p.counts).to.include({ selected: 4, create: 2, createPeople: 1, createBattles: 1, complete: 1, completeUnchanged: 1, links: 3, alreadyLinked: 1 });
-      expect(p.rulers).to.deep.equal([{ id: 'ARA', title: 'Crown of Aragon', qid: 'Q200', from: 1162, to: 1716, kept: 4, selected: 4, links: 3 }]);
+      expect(p.counts).to.include({ candidatesPeople: 2, candidatesBattles: 2, selectedPeople: 2, selectedBattles: 2, beyondTopPeople: 0, beyondTopBattles: 0 });
+      expect(p.rulers).to.deep.equal([{
+        id: 'ARA', title: 'Crown of Aragon', qid: 'Q200', from: 1162, to: 1716, kept: 4, selected: 4, links: 3,
+        keptPeople: 2, keptBattles: 2, selectedPeople: 2, selectedBattles: 2
+      }]);
     });
 
     it('never gives an existing marker a year, a type or an origin', async () => {
@@ -291,6 +295,51 @@ describe('## import-wikidata-story: dry run of the Wikidata import (#17)', () =>
       expect(p.counts).to.include({ candidates: 70, noEnglishArticle: 1, beyondTop: 9, selected: 60 });
     });
 
+    it('keeps up to 60 people and up to 60 battles per ruler, counted separately', async () => {
+      const people = Array.from({ length: 70 }, (_, i) => personRow('Q200', `Q${1000 + i}`, { links: 100 + i }));
+      // The battles are better known than every person: they keep no person out.
+      const battles = Array.from({ length: 65 }, (_, i) => battleRow('Q200', `Q${2000 + i}`, { links: 500 + i }));
+      const labels = [...people, ...battles].map(row => row.item.value.slice(E.length)).flatMap(qid => labelRows(qid, `Item ${qid}`));
+      const models = fakeModels({ rulers: { ARA }, influence: { ARA: [1100, 1300] } });
+      const p = await plan({ models, sparql: fakeSparql({ titles: { 'Crown of Aragon': 'Q200' }, people, battles, labels }) });
+      expect(p.creates).to.have.length(2 * MAX_PER_RULER);
+      const wds = type => p.creates.filter(c => c.marker.type === type).map(c => c.marker.wd);
+      expect(wds('wp')).to.have.length(MAX_PER_RULER);
+      expect(wds('wp')[0]).to.equal('Q1069');
+      expect(wds('wp')[59]).to.equal('Q1010');
+      expect(wds('wb')).to.have.length(MAX_PER_RULER);
+      expect(wds('wb')[0]).to.equal('Q2064');
+      expect(wds('wb')[59]).to.equal('Q2005');
+      // People first, then battles.
+      expect(p.links.map(l => l.target).slice(59, 61)).to.deep.equal(['0:Item_Q1010', '0:Item_Q2064']);
+      expect(p.counts).to.include({
+        candidates: 135, candidatesPeople: 70, candidatesBattles: 65, beyondTop: 15, beyondTopPeople: 10, beyondTopBattles: 5,
+        selected: 120, selectedPeople: 60, selectedBattles: 60, createPeople: 60, createBattles: 60, fullPeopleQueries: 0
+      });
+      expect(p.rulers[0]).to.include({ kept: 135, selected: 120, keptPeople: 70, keptBattles: 65, selectedPeople: 60, selectedBattles: 60 });
+    });
+
+    it('takes every person when there are fewer than 60, however many battles there are', async () => {
+      const people = Array.from({ length: 5 }, (_, i) => personRow('Q200', `Q${1000 + i}`, { links: 20 + i }));
+      const battles = Array.from({ length: 70 }, (_, i) => battleRow('Q200', `Q${2000 + i}`, { links: 500 + i }));
+      const labels = [...people, ...battles].map(row => row.item.value.slice(E.length)).flatMap(qid => labelRows(qid, `Item ${qid}`));
+      const models = fakeModels({ rulers: { ARA }, influence: { ARA: [1100, 1300] } });
+      const p = await plan({ models, sparql: fakeSparql({ titles: { 'Crown of Aragon': 'Q200' }, people, battles, labels }) });
+      expect(p.counts).to.include({ selectedPeople: 5, selectedBattles: 60, beyondTopPeople: 0, beyondTopBattles: 10, selected: 65 });
+    });
+
+    it('reads the people again without the cutoff when the battles alone fill 60', async () => {
+      // 60 well known battles do not make the people exact: they are counted on their own.
+      const battles = Array.from({ length: 60 }, (_, i) => battleRow('Q200', `Q${2000 + i}`, { links: 500 + i }));
+      const little = personRow('Q200', 'Q12', { links: MIN_PERSON_SITELINKS - 1 });
+      const labels = [...battles, little].map(row => row.item.value.slice(E.length)).flatMap(qid => labelRows(qid, `Item ${qid}`));
+      const models = fakeModels({ rulers: { ARA }, influence: { ARA: [1100, 1300] } });
+      const sparql = fakeSparql({ titles: { 'Crown of Aragon': 'Q200' }, people: [little], battles, labels });
+      const p = await plan({ models, sparql });
+      expect(p.counts).to.include({ fullPeopleQueries: 1, selectedPeople: 1, selectedBattles: 60 });
+      expect(p.creates[0].marker.wd).to.equal('Q12');
+    });
+
     it('finds 60 with an English article beyond the first names fetched', async () => {
       // The best known 130 have no English article; the next 70 have one.
       const people = Array.from({ length: 200 }, (_, i) => personRow('Q200', `Q${1000 + i}`, { links: 1000 - i }));
@@ -317,7 +366,7 @@ describe('## import-wikidata-story: dry run of the Wikidata import (#17)', () =>
         labels: [...labelRows('Q11', 'Known'), ...labelRows('Q12', 'Little'), ...labelRows('Q2', 'Battle')]
       });
       const p = await plan({ models, sparql });
-      // Q12 (9 sitelinks) comes before the battle (3), as in a ranking of all.
+      // Q12 (9 sitelinks) is found only without the cutoff; the battle (3) follows the people.
       expect(p.creates.map(c => c.marker.wd)).to.deep.equal(['Q11', 'Q12', 'Q2']);
       expect(p.counts).to.include({ candidates: 3, selected: 3, fullPeopleQueries: 1 });
     });
@@ -604,7 +653,7 @@ describe('## import-wikidata-story: dry run of the Wikidata import (#17)', () =>
       const report = JSON.parse(fs.readFileSync(path.join(reportRoot, file), 'utf8'));
       expect(report).to.include({ kind: 'import-wikidata-story', dryRun: true });
       expect(report.creates[0].marker).to.include({ _id: 'Someone', type: 'wp', origin: 'wikidata', wd: 'Q11' });
-      expect(lines.join('\n')).to.include('Create: 1 (1 wp, 0 wb)').and.to.include('DRY RUN: nothing written.');
+      expect(lines.join('\n')).to.include('Selected: 1 (1 people, 0 battles)').and.to.include('Create: 1 (1 wp, 0 wb)').and.to.include('DRY RUN: nothing written.');
     });
   });
 });

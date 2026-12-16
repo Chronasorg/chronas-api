@@ -16,8 +16,8 @@
  *    has one. The marker year is the birth year. The query asks first only
  *    for people with at least MIN_PERSON_SITELINKS sitelinks (a large
  *    empire has tens of thousands); a ruler whose best known MAX_PER_RULER
- *    do not all have that many gets its people again without the cutoff,
- *    so the cutoff never changes the selection;
+ *    people do not all have that many gets its people again without the
+ *    cutoff, so the cutoff never changes the selection;
  *  - battles: instances of battle (Q178561, also of its subclasses) with the
  *    ruler's item as participant (P710), a date (P585, else the start P580)
  *    and coordinates (P625); a picture when there is one. Battles dated
@@ -31,9 +31,12 @@
  *  - an item needs an English Wikipedia article: its title, with
  *    underscores, is the marker `_id`, as for every marker. Names and
  *    articles are fetched for the best known items and then for the next
- *    ones until a ruler has MAX_PER_RULER or no items left;
- *  - at most MAX_PER_RULER (60) people and battles together per ruler, the
- *    best known first (number of sitelinks; ties by the lower Q number);
+ *    ones until a ruler has MAX_PER_RULER of a kind or no items of it left;
+ *  - at most MAX_PER_RULER (60) people and, counted separately, at most
+ *    MAX_PER_RULER (60) battles per ruler, each kind the best known first
+ *    (number of sitelinks; ties by the lower Q number). Many people never
+ *    keep a battle out, nor many battles a person. The selection lists the
+ *    people first, then the battles;
  *  - names (labels) only in the 18 languages of the app (`ln`), each at most
  *    200 characters, as getLinked answers them;
  *  - pictures only from Wikimedia: the Commons file of P18 as its address on
@@ -117,16 +120,18 @@ export const MAX_NAME_LENGTH = 200;
 const MAX_IMG_LENGTH = 1000;
 const MAX_YEAR = 10000;
 
-/** Most people and battles (together) per ruler. */
+/** Most people per ruler, and (counted separately) most battles per ruler. */
 export const MAX_PER_RULER = 60;
+/** The kinds of items, each with its own MAX_PER_RULER. */
+export const KINDS = ['person', 'battle'];
 /**
  * The people query asks only for items with at least this many sitelinks:
  * the citizens of a large empire with a picture run into the ten thousands,
- * and only the best known MAX_PER_RULER are kept. A ruler whose selection
- * is not full of items with this many gets the query again without it.
+ * and only the best known MAX_PER_RULER are kept. A ruler whose people are
+ * not MAX_PER_RULER with this many gets the query again without it.
  */
 export const MIN_PERSON_SITELINKS = 10;
-/** Labels are fetched for this many times MAX_PER_RULER best known items per ruler. */
+/** Labels are fetched for this many times MAX_PER_RULER best known items per ruler and kind. */
 const LABEL_POOL_FACTOR = 2;
 
 const TITLE_BATCH = 50;
@@ -521,14 +526,15 @@ const readMetadata = async (models, ids) => (ids.length ? models.Metadata.findBy
 const readMarkers = async (models, ids) => (ids.length ? models.Marker.findByIdsComplete(ids) : []);
 
 /**
- * The best known `maxPerRuler` items with an English article of each pool,
- * in order. Labels are fetched as needed: first for LABEL_POOL_FACTOR times
- * the places still open, then again for the next items while a ruler has
- * fewer than `maxPerRuler` and items left, so an item without an article
+ * The best known `maxPerRuler` items with an English article of each pool
+ * (one pool per ruler and kind, `pools` keyed by `slots[].id`), in order.
+ * Labels are fetched as needed: first for LABEL_POOL_FACTOR times the
+ * places still open, then again for the next items while a pool has fewer
+ * than `maxPerRuler` selected and items left, so an item without an article
  * never keeps a lower ranked one out. `labels` (qid -> entry) is filled.
  */
-async function selectWithArticles(rulers, pools, labels, client, maxPerRuler, log) {
-  const state = new Map(rulers.map(r => [r.id, { next: 0, selected: [], noEnglishArticle: 0 }]));
+async function selectWithArticles(slots, pools, labels, client, maxPerRuler, log) {
+  const state = new Map(slots.map(r => [r.id, { next: 0, selected: [], noEnglishArticle: 0 }]));
   const advance = (s, kept) => {
     while (s.selected.length < maxPerRuler && s.next < kept.length && labels.has(kept[s.next].qid)) {
       const item = kept[s.next];
@@ -540,9 +546,9 @@ async function selectWithArticles(rulers, pools, labels, client, maxPerRuler, lo
   };
   for (;;) {
     const wanted = new Set();
-    for (const ruler of rulers) {
-      const s = state.get(ruler.id);
-      const kept = pools.get(ruler.id);
+    for (const slot of slots) {
+      const s = state.get(slot.id);
+      const kept = pools.get(slot.id);
       advance(s, kept);
       if (s.selected.length < maxPerRuler) {
         kept.slice(s.next, s.next + ((maxPerRuler - s.selected.length) * LABEL_POOL_FACTOR))
@@ -574,6 +580,8 @@ export async function plan({ rulerIds = null, models = defaultModels, sparql, lo
     rulers: 0, unknownRulers: 0, noWikiTitle: 0, noLifetime: 0, noWikidataItem: 0,
     candidates: 0, noPicture: 0, noYear: 0, outsideLifetime: 0, noCoordinates: 0,
     noEnglishArticle: 0, beyondTop: 0, selected: 0, fullPeopleQueries: 0,
+    candidatesPeople: 0, candidatesBattles: 0, beyondTopPeople: 0, beyondTopBattles: 0,
+    selectedPeople: 0, selectedBattles: 0,
     create: 0, createPeople: 0, createBattles: 0, complete: 0, completeUnchanged: 0, conflicts: 0,
     links: 0, alreadyLinked: 0
   };
@@ -648,25 +656,31 @@ export async function plan({ rulerIds = null, models = defaultModels, sparql, lo
     for (const [ruler, items] of groupRows(await client.query(buildBattleQuery(batch)), 'battle')) battles.set(ruler, items);
   }
 
+  // People and battles are selected separately, up to maxPerRuler each.
   // The people query leaves out the less known (MIN_PERSON_SITELINKS). That
-  // changes nothing for a ruler whose best known maxPerRuler all have at
-  // least that many sitelinks; for every other ruler the people are read
-  // again without the cutoff, so the ranking is that of all candidates.
+  // changes nothing for a ruler whose best known maxPerRuler people all
+  // have at least that many sitelinks; for every other ruler the people are
+  // read again without the cutoff, so the ranking is that of all candidates.
   const labels = new Map();
+  const sources = { person: people, battle: battles };
+  const slotId = (ruler, kind) => `${ruler.id}|${kind}`;
   const select = async (list) => {
-    const pools = new Map(list.map(ruler => [ruler.id, applyRules(
-      [...(people.get(ruler.qid) || []), ...(battles.get(ruler.qid) || [])], ruler.lifetime
-    )]));
-    const state = await selectWithArticles(list, new Map([...pools].map(([id, p]) => [id, p.kept])), labels, client, maxPerRuler, log);
-    return new Map(list.map(ruler => [ruler.id, { ...pools.get(ruler.id), ...state.get(ruler.id) }]));
+    const slots = list.flatMap(ruler => KINDS.map(kind => ({ id: slotId(ruler, kind) })));
+    const pools = new Map(list.flatMap(ruler => KINDS.map(kind => [
+      slotId(ruler, kind), applyRules(sources[kind].get(ruler.qid) || [], ruler.lifetime)
+    ])));
+    const state = await selectWithArticles(slots, new Map([...pools].map(([id, p]) => [id, p.kept])), labels, client, maxPerRuler, log);
+    return new Map(list.map(ruler => [ruler.id, Object.fromEntries(KINDS.map(kind => [
+      kind, { ...pools.get(slotId(ruler, kind)), ...state.get(slotId(ruler, kind)) }
+    ]))]));
   };
   const result = await select(found);
-  const exact = ({ selected }) => selected.length === maxPerRuler && selected[maxPerRuler - 1].sitelinks >= MIN_PERSON_SITELINKS;
+  const exact = ({ person: { selected } }) => selected.length === maxPerRuler && selected[maxPerRuler - 1].sitelinks >= MIN_PERSON_SITELINKS;
   const uncut = found.filter(ruler => !exact(result.get(ruler.id)));
   const uncutQids = new Set(uncut.map(ruler => ruler.qid));
   counts.fullPeopleQueries = uncutQids.size;
   if (uncutQids.size) {
-    log(`Querying all people of ${uncutQids.size} Wikidata items (fewer than ${maxPerRuler} well known) ...`);
+    log(`Querying all people of ${uncutQids.size} Wikidata items (fewer than ${maxPerRuler} well known people) ...`);
     for (const batch of chunks(windows.filter(w => uncutQids.has(w.qid)), UNCUT_RULER_BATCH)) {
       const rows = groupRows(await client.query(buildPeopleQuery(batch, 0)), 'person');
       batch.forEach(w => people.set(w.qid, rows.get(w.qid) || []));
@@ -677,15 +691,27 @@ export async function plan({ rulerIds = null, models = defaultModels, sparql, lo
   }
 
   const selectedByRuler = new Map();
+  const suffix = { person: 'People', battle: 'Battles' };
   for (const ruler of found) {
-    const { kept, reasons, selected, noEnglishArticle, next } = result.get(ruler.id);
-    counts.candidates += kept.length + Object.values(reasons).reduce((a, b) => a + b, 0);
-    Object.entries(reasons).forEach(([reason, n]) => { counts[reason] += n; });
-    counts.noEnglishArticle += noEnglishArticle;
-    counts.beyondTop += kept.length - next;
-    counts.selected += selected.length;
-    ruler.kept = kept.length;
-    selectedByRuler.set(ruler.id, selected);
+    const entry = result.get(ruler.id);
+    ruler.kept = 0;
+    ruler.byKind = {};
+    for (const kind of KINDS) {
+      const { kept, reasons, selected, noEnglishArticle, next } = entry[kind];
+      const candidates = kept.length + Object.values(reasons).reduce((a, b) => a + b, 0);
+      counts.candidates += candidates;
+      counts[`candidates${suffix[kind]}`] += candidates;
+      Object.entries(reasons).forEach(([reason, n]) => { counts[reason] += n; });
+      counts.noEnglishArticle += noEnglishArticle;
+      counts.beyondTop += kept.length - next;
+      counts[`beyondTop${suffix[kind]}`] += kept.length - next;
+      counts.selected += selected.length;
+      counts[`selected${suffix[kind]}`] += selected.length;
+      ruler.kept += kept.length;
+      ruler.byKind[kind] = { kept: kept.length, selected: selected.length };
+    }
+    // People first, then battles, each the best known first.
+    selectedByRuler.set(ruler.id, KINDS.flatMap(kind => entry[kind].selected));
   }
 
   const markerIds = [...new Set([...selectedByRuler.values()].flat().map(i => i.markerId))].sort();
@@ -723,7 +749,9 @@ export async function plan({ rulerIds = null, models = defaultModels, sparql, lo
     }
     rulerReports.push({
       id: ruler.id, title: ruler.title, qid: ruler.qid, from: ruler.lifetime.from, to: ruler.lifetime.to,
-      kept: ruler.kept, selected: selected.length, links: rulerLinks
+      kept: ruler.kept, selected: selected.length, links: rulerLinks,
+      keptPeople: ruler.byKind.person.kept, keptBattles: ruler.byKind.battle.kept,
+      selectedPeople: ruler.byKind.person.selected, selectedBattles: ruler.byKind.battle.selected
     });
   }
 
@@ -755,8 +783,8 @@ export function printPlan(p, { all = false, log = console.log } = {}) {
   const first = list => (all ? list : list.slice(0, 20));
   const more = list => (!all && list.length > 20 ? `  ... and ${list.length - 20} more (--all lists them)` : null);
   log(`Rulers: ${c.rulers} (${c.unknownRulers} unknown, ${c.noWikiTitle} without a wiki title, ${c.noLifetime} without influence years, ${c.noWikidataItem} without a Wikidata item).`);
-  log(`Candidates: ${c.candidates}; left out: ${c.noPicture} without a picture, ${c.noYear} without a year, ${c.outsideLifetime} outside the ruler's lifetime, ${c.noCoordinates} without coordinates, ${c.noEnglishArticle} without an English article, ${c.beyondTop} beyond the best known ${MAX_PER_RULER}. People read without the sitelink cutoff for ${c.fullPeopleQueries} Wikidata items.`);
-  log(`Selected: ${c.selected}. Create: ${c.create} (${c.createPeople} wp, ${c.createBattles} wb). Complete: ${c.complete} (${c.completeUnchanged} have every field already, ${c.conflicts} conflicts). Links to add: ${c.links} (${c.alreadyLinked} linked already).`);
+  log(`Candidates: ${c.candidates} (${c.candidatesPeople} people, ${c.candidatesBattles} battles); left out: ${c.noPicture} without a picture, ${c.noYear} without a year, ${c.outsideLifetime} outside the ruler's lifetime, ${c.noCoordinates} without coordinates, ${c.noEnglishArticle} without an English article, ${c.beyondTop} beyond the best known ${MAX_PER_RULER} people or ${MAX_PER_RULER} battles of a ruler (${c.beyondTopPeople} people, ${c.beyondTopBattles} battles). People read without the sitelink cutoff for ${c.fullPeopleQueries} Wikidata items.`);
+  log(`Selected: ${c.selected} (${c.selectedPeople} people, ${c.selectedBattles} battles). Create: ${c.create} (${c.createPeople} wp, ${c.createBattles} wb). Complete: ${c.complete} (${c.completeUnchanged} have every field already, ${c.conflicts} conflicts). Links to add: ${c.links} (${c.alreadyLinked} linked already).`);
   if (p.wikidata) log(`Wikidata: ${p.wikidata.requests} requests, ${p.wikidata.cacheHits} from the cache, ${p.wikidata.retries} retries.`);
   const section = (title, list, line) => {
     if (!list.length) return;
