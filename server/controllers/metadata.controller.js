@@ -293,6 +293,36 @@ function getLinked(req, res, next) {
   }).catch(e => passError(req, res, next, e));
 }
 
+// The 18 languages of the app (chronas-frontend SUPPORTED_LANGUAGES).
+const LINKED_NAME_LANGUAGES = ['ar', 'ca', 'de', 'el', 'en', 'es', 'fr', 'hi', 'it', 'ja', 'nl', 'pl', 'pt', 'ru', 'sv', 'tr', 'vi', 'zh'];
+
+const isText = value => typeof value === 'string' && value !== '';
+
+/**
+ * The fields a linked marker has on top of today's shape (issue #17): `ln`
+ * (language code -> name, the app's languages only), `end` (year of death),
+ * `wd` (Wikidata id), `origin` ("wikidata") and `img` (picture address).
+ * A field the item lacks, or holds in another form, is left out, so a marker
+ * without them is answered as before. Not `names`: markers use it for the
+ * names of a city.
+ */
+export function linkedMarkerExtras(feature) {
+  const extras = {};
+  const { ln, end, wd, origin, img } = feature;
+  if (ln && typeof ln === 'object' && !Array.isArray(ln)) {
+    const names = {};
+    for (const lang of LINKED_NAME_LANGUAGES) {
+      if (Object.prototype.hasOwnProperty.call(ln, lang) && isText(ln[lang])) names[lang] = ln[lang];
+    }
+    if (Object.keys(names).length > 0) extras.ln = names;
+  }
+  if (typeof end === 'number' && Number.isFinite(end)) extras.end = end;
+  if (isText(wd)) extras.wd = wd;
+  if (isText(origin)) extras.origin = origin;
+  if (isText(img)) extras.img = img;
+  return extras;
+}
+
 /**
  * The items linked to `sourceItem` ("0:<markerId>" or "1:<metadataId>"), as
  * getLinked answers: `map` holds those linked as 'a' or 'b', `media` those
@@ -368,7 +398,8 @@ function linkedItems(sourceItem) {
                 c: (feature.data || {}).content,
                 src: (feature.data || {}).source,
                 s: feature.score,
-                ct: 'marker'
+                ct: 'marker',
+                ...linkedMarkerExtras(feature)
               },
               geometry: { coordinates: feature.coo, type: 'Point' },
               type: 'Feature'

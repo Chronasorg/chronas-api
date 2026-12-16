@@ -11,8 +11,10 @@ import { getDocClient, getDynamoClient, tableName, batchGetWithRetry, isPossible
 import { markDirty } from '../../helpers/edge-invalidation.js';
 
 const TABLE = tableName('markers');
-// Must match the type values stored in GSI-TypeYear. Update if new types are added.
-const ALL_MARKER_TYPES = ['a', 'at', 'e', 'm', 'op', 'p', 'r', 's', 'c', 'ca', 'w'];
+// The types a year request without `types` asks GSI-TypeYear for. The
+// Wikidata types 'wp' (person) and 'wb' (battle) are left out on purpose, so
+// the default map stays as it is (issue #17): never add them here.
+export const ALL_MARKER_TYPES = ['a', 'at', 'e', 'm', 'op', 'p', 'r', 's', 'c', 'ca', 'w'];
 
 export default class MarkerDynamo extends DynamoDocument {
   static tableName = TABLE;

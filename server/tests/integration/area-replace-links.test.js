@@ -147,6 +147,39 @@ describe('## PUT /v1/areas/replace moves links and war participants', function (
     expect(revisions.filter(r => r.entityId === 'MANY')).to.have.length(1);
   });
 
+  // Issue #17: getLinked answers ln, end, wd, origin and img for such a marker;
+  // the replace still moves it by its year.
+  it('moves a Wikidata marker with the new getLinked fields like any other', async () => {
+    await seedTable('chronas-markers', [{
+      _id: 'Yaroslav_the_Wise', name: 'Yaroslav the Wise', type: 'wp', year: 1001, coo: [30, 50],
+      ln: { en: 'Yaroslav the Wise', de: 'Jaroslaw der Weise' }, end: 1054, wd: 'Q312345', origin: 'wikidata',
+      img: 'https://upload.wikimedia.org/wikipedia/commons/a/a1/Yaroslav.jpg'
+    }]);
+    await seedTable('chronas-links', [
+      {
+        entityRef: '1:ae|ruler|RUS',
+        markers: [['Battle_In_Range', 'a'], ['Battle_Out_Of_Range', 'a'], ['Siege_On_Map_And_Media', 'b'], ['Yaroslav_the_Wise', 'a']],
+        metadata: [['e_War_In_Range', 'e']]
+      },
+      { entityRef: '0:Yaroslav_the_Wise', markers: [], metadata: [['ae|ruler|RUS', 'a']] }
+    ]);
+
+    const before = await request(app).get('/v1/metadata/links/getLinked?source=1:ae%7Cruler%7CRUS').expect(200);
+    expect(before.body.map.find(el => el.properties.w === 'Yaroslav_the_Wise').properties)
+      .to.include({ y: 1001, t: 'wp', end: 1054, wd: 'Q312345', origin: 'wikidata' });
+
+    const res = await replace({ start: 1000, end: 1005, ruler: 'RUS', replaceWith: 'KIE' });
+    expect(res.status).to.equal(200);
+    await settled(async () => (await links('0:Yaroslav_the_Wise'))?.metadata[0][0] === 'ae|ruler|KIE'
+      && (await links('1:e_War_In_Range'))?.metadata[0][0] === 'ae|ruler|KIE');
+
+    expect(await links('0:Yaroslav_the_Wise')).to.deep.equal({ markers: [], metadata: [['ae|ruler|KIE', 'a']] });
+    expect((await links('1:ae|ruler|KIE')).markers).to.deep.include(['Yaroslav_the_Wise', 'a']);
+    expect(await links('0:Battle_In_Range')).to.deep.equal({ markers: [], metadata: [['ae|ruler|KIE', 'a']] });
+    expect(await links('1:ae|ruler|RUS')).to.deep.equal({ markers: [['Battle_Out_Of_Range', 'a']], metadata: [] });
+    noLateErrors();
+  });
+
   it('a ruler over more than 10 years (answered before the years are written)', async () => {
     const res = await replace({ start: 1000, end: 1015, ruler: 'RUS', replaceWith: 'KIE' });
     expect(res.status).to.equal(200);
