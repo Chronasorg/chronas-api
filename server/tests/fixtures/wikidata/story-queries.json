@@ -1,0 +1,171 @@
+{
+ "note": "Queries of scripts/maintenance/import-wikidata-story.js, run once against https://query.wikidata.org/sparql on 2026-12-16 (User-Agent history-map-import/1.0, GET). The builders must produce these texts for these inputs. The rows are excerpts of the answers.",
+ "titles": {
+  "input": [
+   "Kingdom of France",
+   "Crown of Castile",
+   "Byzantine Empire"
+  ],
+  "query": "SELECT ?title ?item WHERE {\n  VALUES ?title { \"Kingdom of France\"@en \"Crown of Castile\"@en \"Byzantine Empire\"@en }\n  ?article schema:about ?item ; schema:isPartOf <https://en.wikipedia.org/> ; schema:name ?title .\n}",
+  "rows": 3,
+  "sample": []
+ },
+ "people": {
+  "input": [
+   {
+    "qid": "Q70972",
+    "from": 987,
+    "to": 1792
+   },
+   {
+    "qid": "Q217196",
+    "from": 1230,
+    "to": 1715
+   }
+  ],
+  "minSitelinks": 10,
+  "query": "SELECT ?ruler ?item ?links ?pic ?birth ?death ?coo WHERE {\n  VALUES (?ruler ?from ?to) { (wd:Q70972 987 1792) (wd:Q217196 1230 1715) }\n  ?item wdt:P27 ?ruler ; wdt:P18 ?pic ; wdt:P569 ?birth ; wikibase:sitelinks ?links .\n  FILTER(?links >= 10)\n  FILTER(YEAR(?birth) >= ?from && YEAR(?birth) <= ?to)\n  OPTIONAL { ?item wdt:P570 ?death }\n  OPTIONAL { ?item wdt:P19/wdt:P625 ?coo }\n}",
+  "rows": 745,
+  "sample": [
+   {
+    "item": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/Q385092"
+    },
+    "coo": {
+     "datatype": "http://www.opengis.net/ont/geosparql#wktLiteral",
+     "type": "literal",
+     "value": "Point(1.075 49.925)"
+    },
+    "ruler": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/Q70972"
+    },
+    "pic": {
+     "type": "uri",
+     "value": "http://commons.wikimedia.org/wiki/Special:FilePath/Salomon-de-Caus04.jpg"
+    },
+    "birth": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+     "type": "literal",
+     "value": "1576-01-01T00:00:00Z"
+    },
+    "links": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+     "type": "literal",
+     "value": "14"
+    },
+    "death": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+     "type": "literal",
+     "value": "1626-02-28T00:00:00Z"
+    }
+   }
+  ]
+ },
+ "battles": {
+  "input": [
+   {
+    "qid": "Q70972",
+    "from": 987,
+    "to": 1792
+   },
+   {
+    "qid": "Q217196",
+    "from": 1230,
+    "to": 1715
+   }
+  ],
+  "query": "SELECT ?ruler ?item ?links ?date ?start ?coo ?pic WHERE {\n  VALUES (?ruler ?from ?to) { (wd:Q70972 987 1792) (wd:Q217196 1230 1715) }\n  ?item wdt:P710 ?ruler ; wdt:P31/wdt:P279* wd:Q178561 ; wdt:P625 ?coo ; wikibase:sitelinks ?links .\n  OPTIONAL { ?item wdt:P585 ?date }\n  OPTIONAL { ?item wdt:P580 ?start }\n  OPTIONAL { ?item wdt:P18 ?pic }\n}",
+  "rows": 201,
+  "sample": [
+   {
+    "ruler": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/Q70972"
+    },
+    "item": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/Q330"
+    },
+    "coo": {
+     "datatype": "http://www.opengis.net/ont/geosparql#wktLiteral",
+     "type": "literal",
+     "value": "Point(9.316666666 45.366666666)"
+    },
+    "links": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+     "type": "literal",
+     "value": "37"
+    },
+    "start": {
+     "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+     "type": "literal",
+     "value": "1515-09-23T00:00:00Z"
+    },
+    "pic": {
+     "type": "uri",
+     "value": "http://commons.wikimedia.org/wiki/Special:FilePath/Marignano.jpg"
+    }
+   }
+  ]
+ },
+ "labels": {
+  "input": [
+   "Q330",
+   "Q385092"
+  ],
+  "query": "SELECT ?item ?label ?enwiki WHERE {\n  VALUES ?item { wd:Q330 wd:Q385092 }\n  OPTIONAL { ?item rdfs:label ?label . FILTER(LANG(?label) IN (\"ar\",\"ca\",\"de\",\"el\",\"en\",\"es\",\"fr\",\"hi\",\"it\",\"ja\",\"nl\",\"pl\",\"pt\",\"ru\",\"sv\",\"tr\",\"vi\",\"zh\")) }\n  OPTIONAL { ?article schema:about ?item ; schema:isPartOf <https://en.wikipedia.org/> ; schema:name ?enwiki . }\n}",
+  "rows": 32,
+  "sample": [
+   {
+    "item": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/Q330"
+    },
+    "enwiki": {
+     "xml:lang": "en",
+     "type": "literal",
+     "value": "Battle of Marignano"
+    },
+    "label": {
+     "xml:lang": "hi",
+     "type": "literal",
+     "value": "मारिग्नानो का युद्ध"
+    }
+   },
+   {
+    "item": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/Q330"
+    },
+    "enwiki": {
+     "xml:lang": "en",
+     "type": "literal",
+     "value": "Battle of Marignano"
+    },
+    "label": {
+     "xml:lang": "zh",
+     "type": "literal",
+     "value": "马里尼亚诺战役"
+    }
+   },
+   {
+    "item": {
+     "type": "uri",
+     "value": "http://www.wikidata.org/entity/Q330"
+    },
+    "enwiki": {
+     "xml:lang": "en",
+     "type": "literal",
+     "value": "Battle of Marignano"
+    },
+    "label": {
+     "xml:lang": "vi",
+     "type": "literal",
+     "value": "Trận Marignano"
+    }
+   }
+  ]
+ }
+}

@@ -1,0 +1,708 @@
+#!/usr/bin/env node
+
+/**
+ * The people and battles of an empire's story (issue #17), taken from
+ * Wikidata. DRY RUN ONLY: the script reads and reports; the write mode is
+ * not built yet, and --apply is refused before anything is read.
+ *
+ * For each ruler of the metadata entry "ruler" (data[id][2] is the title of
+ * its English Wikipedia article) the dry run finds:
+ *
+ *  - the Wikidata item of that title (the enwiki sitelink). A title that is
+ *    a redirect or has no item is reported, not guessed;
+ *  - people: citizens (P27) of that item with a picture (P18), a birth year
+ *    (P569) and the coordinates of their birthplace (P19 -> P625), and the
+ *    year of death (P570) when Wikidata has one. The marker year is the
+ *    birth year;
+ *  - battles: instances of battle (Q178561, also of its subclasses) with the
+ *    ruler's item as participant (P710), a date (P585, else the start P580)
+ *    and coordinates (P625); a picture when there is one.
+ *
+ * The rules:
+ *  - a person needs a picture; a battle may have none;
+ *  - the year (birth or battle) lies within the ruler's lifetime: the first
+ *    and the last year of /metadata/a_ruler_<id> influence. A ruler without
+ *    influence years is skipped;
+ *  - an item needs an English Wikipedia article: its title, with
+ *    underscores, is the marker `_id`, as for every marker;
+ *  - at most MAX_PER_RULER (60) people and battles together per ruler, the
+ *    best known first (number of sitelinks; ties by the lower Q number);
+ *  - names (labels) only in the 18 languages of the app (`ln`), each at most
+ *    200 characters, as getLinked answers them;
+ *  - pictures only from Wikimedia: the Commons file of P18 as its address on
+ *    upload.wikimedia.org, the only host getLinked passes on as `img`.
+ *
+ * What it would do with each item:
+ *  - "complete": a marker with that `_id` exists. It would only get the
+ *    fields it lacks among ln, end, wd, img and coo. The import never sets
+ *    year, type or origin of an existing marker. A marker whose `wd` names
+ *    another item is reported as a conflict and gets no field;
+ *  - "create": a new marker of type "wp" (person) or "wb" (battle) with
+ *    origin "wikidata" and wd "<QID>". /v1/markers without `types` never
+ *    asks for these types (ALL_MARKER_TYPES in marker.dynamo.js), so the
+ *    default map stays as it is;
+ *  - and a link from the ruler ("1:ae|ruler|<id>") to the marker
+ *    ("0:<_id>"), type 'b' (map and media) both ways, unless the ruler
+ *    links the marker already (in any type).
+ *
+ * Years: Wikidata's query service writes dates in XSD 1.1 numbering, where
+ * year 0 is 1 BC; Chronas has no year 0, so a year <= 0 becomes year - 1
+ * (-0099 is 100 BC). Dates of a coarse precision (a century) are taken as
+ * they come.
+ *
+ * Wikidata: the public SPARQL endpoint, several rulers or items per query
+ * (VALUES), at most one request per second, a retry with growing pauses
+ * after 429 and 5xx (Retry-After when it is longer), and the generic
+ * User-Agent "history-map-import/1.0". Every answer is kept on disk
+ * (--cache-dir, default <os tmpdir>/history-map-import/wikidata, one file
+ * per query text), so a rerun sends no query it sent before. Delete the
+ * folder for fresh data.
+ *
+ * DynamoDB, through the model classes: one GetItem of metadata "ruler", a
+ * BatchGet of the a_ruler_<id> items, a BatchGet of the markers named by
+ * the selected items and one GetItem of chronas-links per ruler. No Scan,
+ * no write.
+ *
+ *   AWS_PROFILE=chronas-prod node scripts/maintenance/import-wikidata-story.js
+ *        # dry run over every ruler: counts, the first 20 of each list,
+ *        # and the report reports/<timestamp>-import-wikidata-story.json
+ *        # (reports/ is gitignored)
+ *   AWS_PROFILE=chronas-prod node scripts/maintenance/import-wikidata-story.js --ruler ARA --ruler CAS
+ *        # only these rulers
+ *   AWS_PROFILE=chronas-prod node scripts/maintenance/import-wikidata-story.js --all
+ *        # prints every entry, not the first 20
+ *   ... --cache-dir <dir>   # another folder for the Wikidata answers
+ *   ... --apply             # refused: the write mode is not built
+ *
+ * The tables are in eu-west-1, which the client uses unless AWS_REGION names
+ * another region; prefix the command with AWS_REGION=eu-west-1 then.
+ */
+
+import crypto from 'crypto';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { fileURLToPath, pathToFileURL } from 'url';
+
+import Marker from '../../server/models/dynamo/marker.dynamo.js';
+import Metadata from '../../server/models/dynamo/metadata.dynamo.js';
+import * as linksStore from '../../server/models/dynamo/links-store.js';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..');
+export const REPORT_KIND = 'import-wikidata-story';
+
+export const SPARQL_ENDPOINT = 'https://query.wikidata.org/sparql';
+export const USER_AGENT = 'history-map-import/1.0';
+export const MIN_INTERVAL_MS = 1000;
+export const MAX_RETRIES = 5;
+export const BACKOFF_MS = 2000;
+export const DEFAULT_CACHE_DIR = path.join(os.tmpdir(), 'history-map-import', 'wikidata');
+
+/** The languages of the app, as getLinked passes them on in `ln`. */
+export const APP_LANGUAGES = ['ar', 'ca', 'de', 'el', 'en', 'es', 'fr', 'hi', 'it', 'ja', 'nl', 'pl', 'pt', 'ru', 'sv', 'tr', 'vi', 'zh'];
+export const MAX_NAME_LENGTH = 200;
+const MAX_IMG_LENGTH = 1000;
+const MAX_YEAR = 10000;
+
+/** Most people and battles (together) per ruler. */
+export const MAX_PER_RULER = 60;
+/**
+ * The people query asks only for items with at least this many sitelinks:
+ * the citizens of a large empire with a picture run into the ten thousands,
+ * and only the best known MAX_PER_RULER are kept.
+ */
+export const MIN_PERSON_SITELINKS = 10;
+/** Labels are fetched for this many times MAX_PER_RULER best known items per ruler. */
+const LABEL_POOL_FACTOR = 2;
+
+const TITLE_BATCH = 50;
+const RULER_BATCH = 10;
+const LABEL_BATCH = 100;
+
+export const LINK_TYPE = 'b';
+export const RULER_REF = id => `1:ae|ruler|${id}`;
+export const COMPLETABLE_FIELDS = ['ln', 'end', 'wd', 'img', 'coo'];
+
+const QID = /^Q[1-9][0-9]{0,11}$/;
+const ENTITY_PREFIX = 'http://www.wikidata.org/entity/';
+const FILE_PATH_PREFIX = 'http://commons.wikimedia.org/wiki/Special:FilePath/';
+
+// ---------------------------------------------------------------- queries
+
+const sparqlString = text => `"${String(text).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+const languageList = APP_LANGUAGES.map(l => `"${l}"`).join(',');
+
+export function buildTitleQuery(titles) {
+  return `SELECT ?title ?item WHERE {
+  VALUES ?title { ${titles.map(t => `${sparqlString(t)}@en`).join(' ')} }
+  ?article schema:about ?item ; schema:isPartOf <https://en.wikipedia.org/> ; schema:name ?title .
+}`;
+}
+
+/** rulers: [{ qid, from, to }], from/to in the query service's (XSD) years. */
+export function buildPeopleQuery(rulers, minSitelinks = MIN_PERSON_SITELINKS) {
+  return `SELECT ?ruler ?item ?links ?pic ?birth ?death ?coo WHERE {
+  VALUES (?ruler ?from ?to) { ${rulers.map(r => `(wd:${r.qid} ${r.from} ${r.to})`).join(' ')} }
+  ?item wdt:P27 ?ruler ; wdt:P18 ?pic ; wdt:P569 ?birth ; wikibase:sitelinks ?links .
+  FILTER(?links >= ${minSitelinks})
+  FILTER(YEAR(?birth) >= ?from && YEAR(?birth) <= ?to)
+  OPTIONAL { ?item wdt:P570 ?death }
+  OPTIONAL { ?item wdt:P19/wdt:P625 ?coo }
+}`;
+}
+
+export function buildBattleQuery(rulers) {
+  return `SELECT ?ruler ?item ?links ?date ?start ?coo ?pic WHERE {
+  VALUES (?ruler ?from ?to) { ${rulers.map(r => `(wd:${r.qid} ${r.from} ${r.to})`).join(' ')} }
+  ?item wdt:P710 ?ruler ; wdt:P31/wdt:P279* wd:Q178561 ; wdt:P625 ?coo ; wikibase:sitelinks ?links .
+  OPTIONAL { ?item wdt:P585 ?date }
+  OPTIONAL { ?item wdt:P580 ?start }
+  OPTIONAL { ?item wdt:P18 ?pic }
+}`;
+}
+
+export function buildLabelQuery(qids) {
+  return `SELECT ?item ?label ?enwiki WHERE {
+  VALUES ?item { ${qids.map(q => `wd:${q}`).join(' ')} }
+  OPTIONAL { ?item rdfs:label ?label . FILTER(LANG(?label) IN (${languageList})) }
+  OPTIONAL { ?article schema:about ?item ; schema:isPartOf <https://en.wikipedia.org/> ; schema:name ?enwiki . }
+}`;
+}
+
+// ---------------------------------------------------------------- client
+
+const defaultSleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+/**
+ * A SPARQL client: one request per `minIntervalMs` at most, a retry after
+ * 429, 5xx or a network error (pauses of backoffMs, 2x, 4x ...; a longer
+ * Retry-After wins), answers kept in `cacheDir` (null: no cache).
+ */
+export function createSparqlClient({
+  fetchImpl = globalThis.fetch, sleep = defaultSleep, now = () => Date.now(),
+  cacheDir = DEFAULT_CACHE_DIR, minIntervalMs = MIN_INTERVAL_MS, maxRetries = MAX_RETRIES,
+  backoffMs = BACKOFF_MS, log = () => {}
+} = {}) {
+  let last = -Infinity;
+  const stats = { requests: 0, cacheHits: 0, retries: 0 };
+
+  async function throttle() {
+    const wait = last + minIntervalMs - now();
+    if (wait > 0) await sleep(wait);
+    last = now();
+  }
+
+  async function send(text) {
+    for (let attempt = 0; ; attempt += 1) {
+      await throttle();
+      stats.requests += 1;
+      let response;
+      let failure;
+      try {
+        response = await fetchImpl(SPARQL_ENDPOINT, {
+          method: 'POST',
+          headers: {
+            Accept: 'application/sparql-results+json',
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'User-Agent': USER_AGENT
+          },
+          body: new URLSearchParams({ query: text }).toString()
+        });
+      } catch (e) {
+        failure = `request failed: ${e.message}`;
+      }
+      if (response && response.ok) {
+        const json = await response.json();
+        const bindings = json && json.results && json.results.bindings;
+        if (!Array.isArray(bindings)) throw new Error('Wikidata answered without results.bindings');
+        return bindings;
+      }
+      if (response && response.status !== 429 && response.status < 500) {
+        throw new Error(`Wikidata answered ${response.status}`);
+      }
+      failure = failure || `Wikidata answered ${response.status}`;
+      if (attempt >= maxRetries) throw new Error(`${failure}, gave up after ${maxRetries + 1} attempts`);
+      const retryAfter = response ? Number(response.headers?.get?.('retry-after')) : NaN;
+      const pause = Math.max(backoffMs * (2 ** attempt), Number.isFinite(retryAfter) ? retryAfter * 1000 : 0);
+      stats.retries += 1;
+      log(`${failure}; next attempt in ${Math.round(pause / 1000)} s`);
+      await sleep(pause);
+    }
+  }
+
+  async function query(text) {
+    const file = cacheDir ? path.join(cacheDir, `${crypto.createHash('sha256').update(text).digest('hex')}.json`) : null;
+    if (file && fs.existsSync(file)) {
+      stats.cacheHits += 1;
+      return JSON.parse(fs.readFileSync(file, 'utf8')).bindings;
+    }
+    const bindings = await send(text);
+    if (file) {
+      fs.mkdirSync(cacheDir, { recursive: true });
+      fs.writeFileSync(file, JSON.stringify({ query: text, bindings }));
+    }
+    return bindings;
+  }
+
+  return { query, stats };
+}
+
+// ---------------------------------------------------------------- parsing
+
+const value = (binding, name) => (binding && binding[name] ? binding[name].value : undefined);
+
+export function qidOf(uri) {
+  if (typeof uri !== 'string' || !uri.startsWith(ENTITY_PREFIX)) return null;
+  const id = uri.slice(ENTITY_PREFIX.length);
+  return QID.test(id) ? id : null;
+}
+
+/** The Chronas year of an XSD dateTime of the query service (year 0 is 1 BC there). */
+export function chronasYear(dateTime) {
+  const match = /^([+-]?)(\d{1,6})-\d\d-\d\dT/.exec(String(dateTime || ''));
+  if (!match) return null;
+  const xsd = (match[1] === '-' ? -1 : 1) * Number(match[2]);
+  const year = xsd <= 0 ? xsd - 1 : xsd;
+  return Math.abs(year) <= MAX_YEAR ? year : null;
+}
+
+/** [lon, lat] of an Earth "Point(lon lat)", else null (other globes have a prefix). */
+export function parsePoint(wkt) {
+  const match = /^Point\((-?\d+(?:\.\d+)?(?:[eE]-?\d+)?) (-?\d+(?:\.\d+)?(?:[eE]-?\d+)?)\)$/.exec(String(wkt || ''));
+  if (!match) return null;
+  const [lon, lat] = [Number(match[1]), Number(match[2])];
+  if (!(Math.abs(lon) <= 180 && Math.abs(lat) <= 90)) return null;
+  return [Math.round(lon * 1e5) / 1e5, Math.round(lat * 1e5) / 1e5];
+}
+
+/** The upload.wikimedia.org address of a Commons Special:FilePath URI, else null. */
+export function commonsImageUrl(uri) {
+  if (typeof uri !== 'string' || !uri.startsWith(FILE_PATH_PREFIX)) return null;
+  let name;
+  try {
+    name = decodeURIComponent(uri.slice(FILE_PATH_PREFIX.length)).replace(/ /g, '_');
+  } catch {
+    return null;
+  }
+  if (!name || name.includes('/')) return null;
+  const hash = crypto.createHash('md5').update(name).digest('hex');
+  const url = `https://upload.wikimedia.org/wikipedia/commons/${hash[0]}/${hash.slice(0, 2)}/${encodeURIComponent(name)}`;
+  try {
+    if (new URL(url).href !== url) return null;
+  } catch {
+    return null;
+  }
+  return url.length <= MAX_IMG_LENGTH ? url : null;
+}
+
+/** First and last year of an a_ruler_<id> influence list, else null. */
+export function lifetimeOf(influence) {
+  const entries = Array.isArray(influence) ? influence : [];
+  const years = entries.flatMap(entry => (entry && typeof entry === 'object' ? Object.keys(entry) : []))
+    .map(Number).filter(Number.isInteger);
+  if (years.length === 0) return null;
+  return { from: Math.min(...years), to: Math.max(...years) };
+}
+
+/** The English Wikipedia title of a ruler's wiki field, with spaces. */
+export function titleOf(wiki) {
+  if (typeof wiki !== 'string' || wiki.trim() === '') return null;
+  let title = wiki;
+  if (/%[0-9A-Fa-f]{2}/.test(title)) {
+    try { title = decodeURIComponent(title); } catch { /* keep it */ }
+  }
+  return title.replace(/_/g, ' ').trim();
+}
+
+const firstSorted = values => [...values].filter(v => v !== undefined).sort()[0];
+
+/**
+ * The rows of the people or battle query, grouped by ruler and item. An
+ * item with several values takes the lowest year, the most sitelinks and
+ * the first of the others (sorted), so a rerun gives the same choice.
+ */
+export function groupRows(rows, kind) {
+  const byRuler = new Map();
+  for (const row of rows) {
+    const ruler = qidOf(value(row, 'ruler'));
+    const qid = qidOf(value(row, 'item'));
+    if (!ruler || !qid) continue;
+    if (!byRuler.has(ruler)) byRuler.set(ruler, new Map());
+    const items = byRuler.get(ruler);
+    if (!items.has(qid)) items.set(qid, { qid, kind, sitelinks: 0, years: [], ends: [], coos: [], pics: [] });
+    const item = items.get(qid);
+    item.sitelinks = Math.max(item.sitelinks, Number(value(row, 'links')) || 0);
+    const year = kind === 'person' ? chronasYear(value(row, 'birth'))
+      : chronasYear(value(row, 'date')) ?? chronasYear(value(row, 'start'));
+    if (year !== null) item.years.push(year);
+    const end = kind === 'person' ? chronasYear(value(row, 'death')) : null;
+    if (end !== null) item.ends.push(end);
+    if (value(row, 'coo')) item.coos.push(value(row, 'coo'));
+    if (value(row, 'pic')) item.pics.push(value(row, 'pic'));
+  }
+  const result = new Map();
+  for (const [ruler, items] of byRuler) {
+    result.set(ruler, [...items.values()].map((item) => {
+      const year = item.years.length ? Math.min(...item.years) : null;
+      const end = item.ends.length ? Math.min(...item.ends) : null;
+      const coo = firstSorted(item.coos.map(parsePoint).filter(Boolean).map(c => JSON.stringify(c)));
+      const img = firstSorted(item.pics.map(commonsImageUrl).filter(Boolean));
+      return {
+        qid: item.qid,
+        kind,
+        sitelinks: item.sitelinks,
+        year,
+        end: end !== null && year !== null && end >= year ? end : null,
+        coo: coo ? JSON.parse(coo) : null,
+        img: img || null
+      };
+    }));
+  }
+  return result;
+}
+
+const byFame = (a, b) => (b.sitelinks - a.sitelinks) || (Number(a.qid.slice(1)) - Number(b.qid.slice(1)));
+
+/**
+ * The rules that need no labels: picture (people), year within the
+ * lifetime, coordinates. Returns the kept items, best known first, and the
+ * reasons of the others.
+ */
+export function applyRules(items, lifetime) {
+  const reasons = { noPicture: 0, noYear: 0, outsideLifetime: 0, noCoordinates: 0 };
+  const kept = [];
+  for (const item of items) {
+    if (item.kind === 'person' && !item.img) reasons.noPicture += 1;
+    else if (item.year === null) reasons.noYear += 1;
+    else if (item.year < lifetime.from || item.year > lifetime.to) reasons.outsideLifetime += 1;
+    else if (!item.coo) reasons.noCoordinates += 1;
+    else kept.push(item);
+  }
+  return { kept: kept.sort(byFame), reasons };
+}
+
+/** The labels query's rows as qid -> { ln, enwiki }, app languages only. */
+export function parseLabels(rows) {
+  const result = new Map();
+  for (const row of rows) {
+    const qid = qidOf(value(row, 'item'));
+    if (!qid) continue;
+    if (!result.has(qid)) result.set(qid, { ln: {}, enwiki: null });
+    const entry = result.get(qid);
+    const { label } = row;
+    const lang = label && label['xml:lang'];
+    if (label && APP_LANGUAGES.includes(lang) && typeof label.value === 'string'
+      && label.value.trim() !== '' && label.value.length <= MAX_NAME_LENGTH) {
+      entry.ln[lang] = label.value;
+    }
+    const enwiki = value(row, 'enwiki');
+    if (typeof enwiki === 'string' && enwiki.trim() !== '' && (!entry.enwiki || enwiki < entry.enwiki)) entry.enwiki = enwiki;
+  }
+  return result;
+}
+
+const sortedLn = ln => Object.fromEntries(APP_LANGUAGES.filter(l => ln[l] !== undefined).map(l => [l, ln[l]]));
+const markerIdOf = enwiki => enwiki.replace(/ /g, '_');
+
+/**
+ * The fields an existing marker would get: those of ln, end, wd, img and coo
+ * it lacks and the item has. Never year, type or origin.
+ */
+export function missingFields(marker, item) {
+  const add = {};
+  const absent = field => marker[field] === undefined || marker[field] === null;
+  if (absent('ln') && Object.keys(item.ln).length) add.ln = item.ln;
+  if (absent('end') && item.end !== null) add.end = item.end;
+  if (absent('wd')) add.wd = item.qid;
+  if (absent('img') && item.img) add.img = item.img;
+  if ((absent('coo') || !Array.isArray(marker.coo) || marker.coo.length !== 2) && item.coo) add.coo = item.coo;
+  return add;
+}
+
+export function newMarker(item) {
+  const marker = {
+    _id: item.markerId,
+    name: item.ln.en || item.enwiki,
+    wiki: item.markerId,
+    type: item.kind === 'person' ? 'wp' : 'wb',
+    year: item.year,
+    coo: item.coo,
+    origin: 'wikidata',
+    wd: item.qid,
+    ln: item.ln
+  };
+  if (item.end !== null) marker.end = item.end;
+  if (item.img) marker.img = item.img;
+  return marker;
+}
+
+// ---------------------------------------------------------------- plan
+
+const chunks = (list, size) => {
+  const out = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
+};
+
+const readMetadata = async (models, ids) => (ids.length
+  ? models.Metadata.find({ _id: { $in: ids } }).lean().exec() : []);
+
+const defaultModels = { Marker, Metadata, linksStore };
+
+/**
+ * Everything the import would do, without a write. `rulerIds` limits the
+ * rulers (unknown ones are reported). `models` and `sparql` are replaced in
+ * tests.
+ */
+export async function plan({ rulerIds = null, models = defaultModels, sparql, log = () => {}, maxPerRuler = MAX_PER_RULER } = {}) {
+  const client = sparql || createSparqlClient({ log });
+  const counts = {
+    rulers: 0, unknownRulers: 0, noWikiTitle: 0, noLifetime: 0, noWikidataItem: 0,
+    candidates: 0, noPicture: 0, noYear: 0, outsideLifetime: 0, noCoordinates: 0,
+    noEnglishArticle: 0, beyondTop: 0, selected: 0,
+    create: 0, createPeople: 0, createBattles: 0, complete: 0, completeUnchanged: 0, conflicts: 0,
+    links: 0, alreadyLinked: 0
+  };
+  const skipped = [];
+
+  const [rulerDoc] = await readMetadata(models, ['ruler']);
+  if (!rulerDoc || !rulerDoc.data) throw new Error('metadata "ruler" not found');
+  const { data } = rulerDoc;
+  let ids = Object.keys(data).sort();
+  if (rulerIds && rulerIds.length) {
+    const unknown = rulerIds.filter(id => !Object.prototype.hasOwnProperty.call(data, id));
+    unknown.forEach(id => skipped.push({ id, reason: 'unknownRuler' }));
+    counts.unknownRulers = unknown.length;
+    ids = rulerIds.filter(id => !unknown.includes(id));
+  }
+  counts.rulers = ids.length;
+
+  const rulers = [];
+  for (const id of ids) {
+    const title = titleOf(Array.isArray(data[id]) ? data[id][2] : null);
+    if (!title) {
+      counts.noWikiTitle += 1;
+      skipped.push({ id, reason: 'noWikiTitle' });
+    } else rulers.push({ id, title });
+  }
+
+  log(`Reading the influence years of ${rulers.length} rulers ...`);
+  const influenceDocs = await readMetadata(models, rulers.map(r => `a_ruler_${r.id}`));
+  const influenceById = new Map(influenceDocs.map(doc => [doc._id, doc]));
+  const withLifetime = rulers.filter((ruler) => {
+    const doc = influenceById.get(`a_ruler_${ruler.id}`);
+    ruler.lifetime = lifetimeOf(doc && doc.data && doc.data.influence);
+    if (ruler.lifetime) return true;
+    counts.noLifetime += 1;
+    skipped.push({ id: ruler.id, title: ruler.title, reason: 'noLifetime' });
+    return false;
+  });
+
+  log(`Looking up ${withLifetime.length} Wikidata items ...`);
+  const qidByTitle = new Map();
+  for (const batch of chunks([...new Set(withLifetime.map(r => r.title))], TITLE_BATCH)) {
+    for (const row of await client.query(buildTitleQuery(batch))) {
+      const qid = qidOf(value(row, 'item'));
+      if (qid) qidByTitle.set(value(row, 'title'), qid);
+    }
+  }
+  const found = withLifetime.filter((ruler) => {
+    ruler.qid = qidByTitle.get(ruler.title) || null;
+    if (ruler.qid) return true;
+    counts.noWikidataItem += 1;
+    skipped.push({ id: ruler.id, title: ruler.title, reason: 'noWikidataItem' });
+    return false;
+  });
+
+  // One query per batch of distinct items; rulers that share an item share its rows.
+  const byQid = new Map();
+  for (const ruler of found) {
+    const current = byQid.get(ruler.qid);
+    const from = current ? Math.min(current.from, ruler.lifetime.from) : ruler.lifetime.from;
+    const to = current ? Math.max(current.to, ruler.lifetime.to) : ruler.lifetime.to;
+    byQid.set(ruler.qid, { qid: ruler.qid, from, to });
+  }
+  // XSD years: one more on each side covers the shift of the years <= 0.
+  const windows = [...byQid.values()].map(r => ({ qid: r.qid, from: r.from - 1, to: r.to + 1 }));
+  log(`Querying people and battles of ${windows.length} Wikidata items ...`);
+  const people = new Map();
+  const battles = new Map();
+  for (const batch of chunks(windows, RULER_BATCH)) {
+    for (const [ruler, items] of groupRows(await client.query(buildPeopleQuery(batch)), 'person')) people.set(ruler, items);
+    for (const [ruler, items] of groupRows(await client.query(buildBattleQuery(batch)), 'battle')) battles.set(ruler, items);
+  }
+
+  const pools = new Map();
+  for (const ruler of found) {
+    const items = [...(people.get(ruler.qid) || []), ...(battles.get(ruler.qid) || [])];
+    counts.candidates += items.length;
+    const { kept, reasons } = applyRules(items, ruler.lifetime);
+    Object.entries(reasons).forEach(([reason, n]) => { counts[reason] += n; });
+    ruler.kept = kept.length;
+    pools.set(ruler.id, kept);
+  }
+
+  const labelQids = [...new Set([...pools.values()].flatMap(kept => kept.slice(0, maxPerRuler * LABEL_POOL_FACTOR).map(i => i.qid)))].sort();
+  log(`Fetching names of ${labelQids.length} items ...`);
+  const labels = new Map();
+  for (const batch of chunks(labelQids, LABEL_BATCH)) {
+    for (const [qid, entry] of parseLabels(await client.query(buildLabelQuery(batch)))) labels.set(qid, entry);
+  }
+
+  const selectedByRuler = new Map();
+  for (const ruler of found) {
+    const kept = pools.get(ruler.id);
+    const pool = kept.slice(0, maxPerRuler * LABEL_POOL_FACTOR);
+    counts.beyondTop += kept.length - pool.length;
+    const withArticle = [];
+    for (const item of pool) {
+      const entry = labels.get(item.qid);
+      if (!entry || !entry.enwiki) {
+        counts.noEnglishArticle += 1;
+        continue;
+      }
+      withArticle.push({ ...item, enwiki: entry.enwiki, markerId: markerIdOf(entry.enwiki), ln: sortedLn(entry.ln) });
+    }
+    counts.beyondTop += Math.max(0, withArticle.length - maxPerRuler);
+    const selected = withArticle.slice(0, maxPerRuler);
+    counts.selected += selected.length;
+    selectedByRuler.set(ruler.id, selected);
+  }
+
+  const markerIds = [...new Set([...selectedByRuler.values()].flat().map(i => i.markerId))].sort();
+  log(`Reading ${markerIds.length} markers ...`);
+  const existing = new Map();
+  if (markerIds.length) {
+    for (const marker of await models.Marker.find({ _id: { $in: markerIds } }).lean().exec()) existing.set(marker._id, marker);
+  }
+
+  const creates = new Map();
+  const completes = new Map();
+  const conflicts = new Map();
+  const links = [];
+  const rulerReports = [];
+  for (const ruler of found) {
+    const selected = selectedByRuler.get(ruler.id);
+    const linked = await models.linksStore.getLinked(RULER_REF(ruler.id));
+    const linkedIds = new Set((linked.markers || []).map(entry => entry[0]));
+    let rulerLinks = 0;
+    for (const item of selected) {
+      const marker = existing.get(item.markerId);
+      if (!marker) {
+        if (creates.has(item.markerId)) creates.get(item.markerId).rulers.push(ruler.id);
+        else creates.set(item.markerId, { marker: newMarker(item), sitelinks: item.sitelinks, rulers: [ruler.id] });
+      } else if (marker.wd !== undefined && marker.wd !== null && marker.wd !== item.qid) {
+        if (!conflicts.has(item.markerId)) conflicts.set(item.markerId, { _id: item.markerId, wd: marker.wd, wikidata: item.qid });
+      } else if (!completes.has(item.markerId)) {
+        const add = missingFields(marker, item);
+        completes.set(item.markerId, { _id: item.markerId, type: marker.type, wd: item.qid, fields: Object.keys(add), add });
+      }
+      if (linkedIds.has(item.markerId)) counts.alreadyLinked += 1;
+      else {
+        rulerLinks += 1;
+        links.push({ ruler: ruler.id, source: RULER_REF(ruler.id), target: `0:${item.markerId}`, type1: LINK_TYPE, type2: LINK_TYPE });
+      }
+    }
+    rulerReports.push({
+      id: ruler.id, title: ruler.title, qid: ruler.qid, from: ruler.lifetime.from, to: ruler.lifetime.to,
+      kept: ruler.kept, selected: selected.length, links: rulerLinks
+    });
+  }
+
+  const createList = [...creates.values()];
+  const completeList = [...completes.values()];
+  counts.create = createList.length;
+  counts.createPeople = createList.filter(c => c.marker.type === 'wp').length;
+  counts.createBattles = createList.filter(c => c.marker.type === 'wb').length;
+  counts.complete = completeList.filter(c => c.fields.length).length;
+  counts.completeUnchanged = completeList.length - counts.complete;
+  counts.conflicts = conflicts.size;
+  counts.links = links.length;
+  return {
+    counts,
+    rulers: rulerReports,
+    skipped,
+    creates: createList,
+    completes: completeList,
+    conflicts: [...conflicts.values()],
+    links,
+    wikidata: client.stats ? { ...client.stats } : undefined
+  };
+}
+
+// ---------------------------------------------------------------- output
+
+export function printPlan(p, { all = false, log = console.log } = {}) {
+  const c = p.counts;
+  const first = list => (all ? list : list.slice(0, 20));
+  const more = list => (!all && list.length > 20 ? `  ... and ${list.length - 20} more (--all lists them)` : null);
+  log(`Rulers: ${c.rulers} (${c.unknownRulers} unknown, ${c.noWikiTitle} without a wiki title, ${c.noLifetime} without influence years, ${c.noWikidataItem} without a Wikidata item).`);
+  log(`Candidates: ${c.candidates}; left out: ${c.noPicture} without a picture, ${c.noYear} without a year, ${c.outsideLifetime} outside the ruler's lifetime, ${c.noCoordinates} without coordinates, ${c.noEnglishArticle} without an English article, ${c.beyondTop} beyond the best known ${MAX_PER_RULER}.`);
+  log(`Selected: ${c.selected}. Create: ${c.create} (${c.createPeople} wp, ${c.createBattles} wb). Complete: ${c.complete} (${c.completeUnchanged} have every field already, ${c.conflicts} conflicts). Links to add: ${c.links} (${c.alreadyLinked} linked already).`);
+  if (p.wikidata) log(`Wikidata: ${p.wikidata.requests} requests, ${p.wikidata.cacheHits} from the cache, ${p.wikidata.retries} retries.`);
+  const section = (title, list, line) => {
+    if (!list.length) return;
+    log(`\n${title}:`);
+    first(list).forEach(entry => log(`  ${line(entry)}`));
+    const rest = more(list);
+    if (rest) log(rest);
+  };
+  section('Create', p.creates, ({ marker, rulers }) => `${marker.type} ${marker._id} (${marker.wd}, ${marker.year}${marker.end !== undefined ? `-${marker.end}` : ''}) for ${rulers.join(', ')}`);
+  section('Complete', p.completes.filter(e => e.fields.length), e => `${e._id} (${e.type}, ${e.wd}): ${e.fields.join(', ')}`);
+  section('Conflicts (wd of the marker differs; left as it is)', p.conflicts, e => `${e._id}: marker ${e.wd}, Wikidata ${e.wikidata}`);
+  section('Links', p.links, l => `${l.source} -> ${l.target} (${l.type1})`);
+  section('Skipped rulers', p.skipped, s => `${s.id}${s.title ? ` (${s.title})` : ''}: ${s.reason}`);
+}
+
+export function writeReport(p, { root = path.join(ROOT, 'reports'), now = new Date() } = {}) {
+  fs.mkdirSync(root, { recursive: true });
+  const file = path.join(root, `${now.toISOString().replace(/[:.]/g, '-')}-${REPORT_KIND}.json`);
+  fs.writeFileSync(file, `${JSON.stringify({ kind: REPORT_KIND, createdAt: now.toISOString(), dryRun: true, ...p }, null, 1)}\n`, { flag: 'wx' });
+  return file;
+}
+
+export const APPLY_REFUSED = 'The write mode is not built yet: this script only does a dry run (issue #17). Nothing was read or written.';
+
+function parseArgs(argv) {
+  const options = { apply: false, all: false, rulers: [], cacheDir: DEFAULT_CACHE_DIR };
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === '--apply') options.apply = true;
+    else if (arg === '--all') options.all = true;
+    else if (arg === '--ruler' || arg === '--cache-dir') {
+      const next = argv[i + 1];
+      if (!next || next.startsWith('--')) throw new Error(`${arg} needs a value`);
+      if (arg === '--ruler') options.rulers.push(next);
+      else options.cacheDir = next;
+      i += 1;
+    } else throw new Error(`unknown argument ${arg}`);
+  }
+  return options;
+}
+
+export async function main(argv = process.argv.slice(2), log = console.log, {
+  error = console.error, models, sparql, reportRoot, now
+} = {}) {
+  // Checked before the other arguments and before anything is read.
+  if (argv.includes('--apply')) {
+    error(APPLY_REFUSED);
+    return false;
+  }
+  const options = parseArgs(argv);
+  const client = sparql || createSparqlClient({ cacheDir: options.cacheDir, log });
+  const p = await plan({ rulerIds: options.rulers, models, sparql: client, log });
+  printPlan(p, { all: options.all, log });
+  const file = writeReport(p, { root: reportRoot, now });
+  log(`\nReport: ${file}`);
+  log('DRY RUN: nothing written. The write mode is not built yet.');
+  return true;
+}
+
+const isMain = () => {
+  const script = process.argv[1];
+  return script && [pathToFileURL(fs.realpathSync(script)).href, pathToFileURL(script).href].includes(import.meta.url);
+};
+
+if (isMain()) {
+  main().then((ok) => { if (!ok) process.exitCode = 1; }).catch((e) => { console.error(e.message); process.exitCode = 1; });
+}
