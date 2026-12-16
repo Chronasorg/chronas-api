@@ -6,10 +6,10 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 import {
-  APP_LANGUAGES, APPLY_REFUSED, COMPLETABLE_FIELDS, MAX_PER_RULER, MIN_PERSON_SITELINKS, USER_AGENT,
+  APP_LANGUAGES, APPLY_REFUSED, COMPLETABLE_FIELDS, LINK_ITEM_WARN_BYTES, MAX_PER_RULER, MIN_PERSON_SITELINKS, USER_AGENT,
   applyRules, buildBattleQuery, buildLabelQuery, buildPeopleQuery, buildTitleQuery,
   chronasYear, commonsImageUrl, createSparqlClient, groupRows, lifetimeOf, main,
-  missingFields, parseLabels, parsePoint, plan, sparqlString, titleOf
+  missingFields, parseLabels, parsePoint, plan, printPlan, sparqlString, titleOf
 } from '../../../scripts/maintenance/import-wikidata-story.js';
 import MarkerDynamo from '../../models/dynamo/marker.dynamo.js';
 import MetadataDynamo from '../../models/dynamo/metadata.dynamo.js';
@@ -250,9 +250,17 @@ describe('## import-wikidata-story: dry run of the Wikidata import (#17)', () =>
       expect(p.counts).to.include({ selected: 4, create: 2, createPeople: 1, createBattles: 1, complete: 1, completeUnchanged: 1, links: 3, alreadyLinked: 1 });
       expect(p.counts).to.include({ candidatesPeople: 2, candidatesBattles: 2, selectedPeople: 2, selectedBattles: 2, beyondTopPeople: 0, beyondTopBattles: 0 });
       expect(p.rulers).to.deep.equal([{
-        id: 'ARA', title: 'Crown of Aragon', qid: 'Q200', from: 1162, to: 1716, kept: 4, selected: 4, links: 3,
-        keptPeople: 2, keptBattles: 2, selectedPeople: 2, selectedBattles: 2
+        id: 'ARA', title: 'Crown of Aragon', qid: 'Q200', from: 1162, to: 1716, kept: 4, selected: 4, ambiguous: 0, links: 3,
+        keptPeople: 2, keptBattles: 2, selectedPeople: 2, selectedBattles: 2,
+        linksBefore: 1, linksAfter: 4,
+        linkItemBytes: Buffer.byteLength(JSON.stringify({
+          entityRef: '1:ae|ruler|ARA',
+          markers: [['Battle_of_Muret', 'a'], ['Peter_II_of_Aragon', 'b'], ['James_I_of_Aragon', 'b'], ['Battle_of_Las_Navas_de_Tolosa', 'b']],
+          metadata: []
+        }))
       }]);
+      expect(p.ambiguous).to.deep.equal([]);
+      expect(p.counts).to.include({ ambiguous: 0, largeLinkItems: 0 });
     });
 
     it('never gives an existing marker a year, a type or an origin', async () => {
@@ -310,13 +318,84 @@ describe('## import-wikidata-story: dry run of the Wikidata import (#17)', () =>
       expect(wds('wb')).to.have.length(MAX_PER_RULER);
       expect(wds('wb')[0]).to.equal('Q2064');
       expect(wds('wb')[59]).to.equal('Q2005');
-      // People first, then battles.
-      expect(p.links.map(l => l.target).slice(59, 61)).to.deep.equal(['0:Item_Q1010', '0:Item_Q2064']);
+      // One list, the best known first, whatever the kind: here every battle.
+      expect(p.links.map(l => l.target)[0]).to.equal('0:Item_Q2064');
+      expect(p.links.map(l => l.target).slice(59, 61)).to.deep.equal(['0:Item_Q2005', '0:Item_Q1069']);
       expect(p.counts).to.include({
         candidates: 135, candidatesPeople: 70, candidatesBattles: 65, beyondTop: 15, beyondTopPeople: 10, beyondTopBattles: 5,
         selected: 120, selectedPeople: 60, selectedBattles: 60, createPeople: 60, createBattles: 60, fullPeopleQueries: 0
       });
       expect(p.rulers[0]).to.include({ kept: 135, selected: 120, keptPeople: 70, keptBattles: 65, selectedPeople: 60, selectedBattles: 60 });
+    });
+
+    it('orders a ruler\'s people and battles together, the best known first', async () => {
+      const people = [personRow('Q200', 'Q11', { links: 40 }), personRow('Q200', 'Q12', { links: 10 })];
+      const battles = [battleRow('Q200', 'Q21', { links: 30 }), battleRow('Q200', 'Q22', { links: 5 })];
+      const labels = ['Q11', 'Q12', 'Q21', 'Q22'].flatMap(qid => labelRows(qid, `Item ${qid}`));
+      const models = fakeModels({ rulers: { ARA }, influence: { ARA: [1100, 1300] } });
+      const p = await plan({ models, sparql: fakeSparql({ titles: { 'Crown of Aragon': 'Q200' }, people, battles, labels }) });
+      expect(p.links.map(l => l.target)).to.deep.equal(['0:Item_Q11', '0:Item_Q21', '0:Item_Q12', '0:Item_Q22']);
+      expect(p.creates.map(c => c.marker.wd)).to.deep.equal(['Q11', 'Q21', 'Q12', 'Q22']);
+    });
+
+    it('leaves out an item that Wikidata gives as a person and as a battle', async () => {
+      const models = fakeModels({ rulers: { ARA, CAS: ['Castile', 'rgb(4,5,6)', 'Crown_of_Castile', 'c.png'] }, influence: { ARA: [1100, 1300], CAS: [1100, 1300] } });
+      const sparql = fakeSparql({
+        titles: { 'Crown of Aragon': 'Q200', 'Crown of Castile': 'Q300' },
+        // Q11 is a person of Aragon and a battle of Aragon and of Castile.
+        people: [personRow('Q200', 'Q11', { links: 40 }), personRow('Q200', 'Q12', { links: 30 })],
+        battles: [battleRow('Q200', 'Q11', { links: 40 }), battleRow('Q300', 'Q11', { links: 40 })],
+        labels: [...labelRows('Q11', 'Both'), ...labelRows('Q12', 'Person')]
+      });
+      const p = await plan({ models, sparql });
+      expect(p.creates.map(c => c.marker._id)).to.deep.equal(['Person']);
+      expect(p.creates[0].rulers).to.deep.equal(['ARA']);
+      expect(p.links.map(l => `${l.ruler} ${l.target}`)).to.deep.equal(['ARA 0:Person']);
+      expect(p.ambiguous).to.deep.equal([{ _id: 'Both', qids: ['Q11'], kinds: ['person', 'battle'], reason: 'bothKinds', rulers: ['ARA', 'CAS'] }]);
+      expect(p.counts).to.include({ ambiguous: 3, create: 1, links: 1 });
+      expect(p.rulers.map(r => [r.id, r.selected, r.ambiguous, r.links])).to.deep.equal([['ARA', 3, 2, 1], ['CAS', 1, 1, 0]]);
+      const read = models.calls.find(c => c[0] === 'Marker.read');
+      expect(read[1], 'no read of a left out marker').to.deep.equal(['Person']);
+    });
+
+    it('leaves out an article that two items name, also for an existing marker without wd', async () => {
+      const models = fakeModels({
+        rulers: { ARA },
+        influence: { ARA: [1100, 1300] },
+        markers: [{ _id: 'Old', name: 'Old', type: 'p', year: 1200 }]
+      });
+      const sparql = fakeSparql({
+        titles: { 'Crown of Aragon': 'Q200' },
+        people: [personRow('Q200', 'Q11', { links: 40 }), personRow('Q200', 'Q12', { links: 30 }), personRow('Q200', 'Q13', { links: 20 })],
+        battles: [battleRow('Q200', 'Q21', { links: 35 }), battleRow('Q200', 'Q22', { links: 25 })],
+        labels: [...labelRows('Q11', 'Same'), ...labelRows('Q21', 'Same'), ...labelRows('Q12', 'Old'), ...labelRows('Q22', 'Old'), ...labelRows('Q13', 'Fine')]
+      });
+      const p = await plan({ models, sparql });
+      expect(p.creates.map(c => c.marker._id)).to.deep.equal(['Fine']);
+      expect(p.completes).to.deep.equal([]);
+      expect(p.links.map(l => l.target)).to.deep.equal(['0:Fine']);
+      expect(p.ambiguous).to.deep.equal([
+        { _id: 'Same', qids: ['Q11', 'Q21'], kinds: ['person', 'battle'], reason: 'sameArticle', rulers: ['ARA'] },
+        { _id: 'Old', qids: ['Q12', 'Q22'], kinds: ['person', 'battle'], reason: 'sameArticle', rulers: ['ARA'] }
+      ]);
+      expect(p.counts).to.include({ ambiguous: 4, create: 1, complete: 0, completeUnchanged: 0, links: 1 });
+    });
+
+    it('reports a ruler whose links item would grow past the warning size', async () => {
+      const many = Array.from({ length: 6000 }, (_, i) => [`Some_long_existing_marker_name_number_${i}`, 'a']);
+      const models = fakeModels({
+        rulers: { ARA },
+        influence: { ARA: [1100, 1300] },
+        links: { '1:ae|ruler|ARA': { markers: many, metadata: [['e_x', 'e']] } }
+      });
+      const sparql = fakeSparql({ titles: { 'Crown of Aragon': 'Q200' }, people: [personRow('Q200', 'Q11')], labels: labelRows('Q11', 'Someone') });
+      const p = await plan({ models, sparql });
+      expect(p.rulers[0]).to.include({ linksBefore: 6001, linksAfter: 6002 });
+      expect(p.rulers[0].linkItemBytes).to.be.above(LINK_ITEM_WARN_BYTES);
+      expect(p.counts).to.include({ largeLinkItems: 1, links: 1 });
+      const out = [];
+      printPlan(p, { log: line => out.push(line) });
+      expect(out.join('\n')).to.include('ARA: ').and.include('6001 -> 6002 links');
     });
 
     it('takes every person when there are fewer than 60, however many battles there are', async () => {
@@ -337,7 +416,9 @@ describe('## import-wikidata-story: dry run of the Wikidata import (#17)', () =>
       const sparql = fakeSparql({ titles: { 'Crown of Aragon': 'Q200' }, people: [little], battles, labels });
       const p = await plan({ models, sparql });
       expect(p.counts).to.include({ fullPeopleQueries: 1, selectedPeople: 1, selectedBattles: 60 });
-      expect(p.creates[0].marker.wd).to.equal('Q12');
+      // The least known of all, so the last of the ruler's list.
+      expect(p.creates.find(c => c.marker.type === 'wp').marker.wd).to.equal('Q12');
+      expect(p.creates[60].marker.wd).to.equal('Q12');
     });
 
     it('finds 60 with an English article beyond the first names fetched', async () => {

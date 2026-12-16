@@ -35,8 +35,13 @@
  *  - at most MAX_PER_RULER (60) people and, counted separately, at most
  *    MAX_PER_RULER (60) battles per ruler, each kind the best known first
  *    (number of sitelinks; ties by the lower Q number). Many people never
- *    keep a battle out, nor many battles a person. The selection lists the
- *    people first, then the battles;
+ *    keep a battle out, nor many battles a person. A ruler's selection is
+ *    then one list, the best known first, whatever the kind;
+ *  - an identity Wikidata gives two ways is left out and reported
+ *    ("ambiguous"), never guessed: an item that is both a person and a
+ *    battle (it would be a wp and a wb marker at once), and an English
+ *    article that two items name (one marker `_id`, two `wd`). Their places
+ *    stay empty; they are not filled with the next item;
  *  - names (labels) only in the 18 languages of the app (`ln`), each at most
  *    200 characters, as getLinked answers them;
  *  - pictures only from Wikimedia: the Commons file of P18 as its address on
@@ -74,6 +79,14 @@
  * (findByIdsComplete: a key DynamoDB leaves unprocessed fails the run, so it
  * never passes for a missing entry) and one GetItem of chronas-links per
  * ruler. No Scan, no write.
+ *
+ * Each ruler's report gives the links of its chronas-links item before and
+ * after the import and the estimated size of that item (JSON length);
+ * rulers whose item would exceed LINK_ITEM_WARN_BYTES are listed, as
+ * DynamoDB refuses an item over 400 KB. The write mode must write a
+ * ruler's new links in one update of its item, not one read and put per
+ * link (links-store addLink), which would rewrite the growing item up to
+ * 2 * MAX_PER_RULER times.
  *
  *   AWS_PROFILE=chronas-prod node scripts/maintenance/import-wikidata-story.js
  *        # dry run over every ruler: counts, the first 20 of each list,
@@ -131,6 +144,8 @@ export const KINDS = ['person', 'battle'];
  * not MAX_PER_RULER with this many gets the query again without it.
  */
 export const MIN_PERSON_SITELINKS = 10;
+/** A ruler's chronas-links item above this estimated size is reported (DynamoDB's limit is 400 KB). */
+export const LINK_ITEM_WARN_BYTES = 300000;
 /** Labels are fetched for this many times MAX_PER_RULER best known items per ruler and kind. */
 const LABEL_POOL_FACTOR = 2;
 
@@ -582,6 +597,7 @@ export async function plan({ rulerIds = null, models = defaultModels, sparql, lo
     noEnglishArticle: 0, beyondTop: 0, selected: 0, fullPeopleQueries: 0,
     candidatesPeople: 0, candidatesBattles: 0, beyondTopPeople: 0, beyondTopBattles: 0,
     selectedPeople: 0, selectedBattles: 0,
+    ambiguous: 0, largeLinkItems: 0,
     create: 0, createPeople: 0, createBattles: 0, complete: 0, completeUnchanged: 0, conflicts: 0,
     links: 0, alreadyLinked: 0
   };
@@ -710,11 +726,29 @@ export async function plan({ rulerIds = null, models = defaultModels, sparql, lo
       ruler.kept += kept.length;
       ruler.byKind[kind] = { kept: kept.length, selected: selected.length };
     }
-    // People first, then battles, each the best known first.
-    selectedByRuler.set(ruler.id, KINDS.flatMap(kind => entry[kind].selected));
+    // One list per ruler, the best known first, whatever the kind.
+    selectedByRuler.set(ruler.id, KINDS.flatMap(kind => entry[kind].selected).sort(byFame));
   }
 
-  const markerIds = [...new Set([...selectedByRuler.values()].flat().map(i => i.markerId))].sort();
+  // Identities Wikidata gives two ways are left out: an item of both kinds,
+  // an article (marker _id) of two items, and (never from qidOf) a bad id.
+  const kindsOf = new Map();
+  const qidsOf = new Map();
+  for (const item of [...selectedByRuler.values()].flat()) {
+    if (!kindsOf.has(item.qid)) kindsOf.set(item.qid, new Set());
+    kindsOf.get(item.qid).add(item.kind);
+    if (!qidsOf.has(item.markerId)) qidsOf.set(item.markerId, new Set());
+    qidsOf.get(item.markerId).add(item.qid);
+  }
+  const ambiguous = new Map();
+  for (const [markerId, qids] of qidsOf) {
+    const kinds = new Set([...qids].flatMap(qid => [...kindsOf.get(qid)]));
+    const reason = [...qids].some(qid => !QID.test(qid)) ? 'invalidQid'
+      : qids.size > 1 ? 'sameArticle' : kinds.size > 1 ? 'bothKinds' : null;
+    if (reason) ambiguous.set(markerId, { _id: markerId, qids: [...qids].sort(), kinds: KINDS.filter(k => kinds.has(k)), reason, rulers: [] });
+  }
+
+  const markerIds = [...qidsOf.keys()].filter(id => !ambiguous.has(id)).sort();
   log(`Reading ${markerIds.length} markers ...`);
   const existing = new Map((await readMarkers(models, markerIds)).map(marker => [marker._id, marker]));
 
@@ -727,11 +761,21 @@ export async function plan({ rulerIds = null, models = defaultModels, sparql, lo
     const selected = selectedByRuler.get(ruler.id);
     const linked = await models.linksStore.getLinked(RULER_REF(ruler.id));
     const linkedIds = new Set((linked.markers || []).map(entry => entry[0]));
+    const newEntries = [];
     let rulerLinks = 0;
+    let rulerAmbiguous = 0;
     for (const item of selected) {
+      if (ambiguous.has(item.markerId)) {
+        const entry = ambiguous.get(item.markerId);
+        if (!entry.rulers.includes(ruler.id)) entry.rulers.push(ruler.id);
+        rulerAmbiguous += 1;
+        counts.ambiguous += 1;
+        continue;
+      }
       const marker = existing.get(item.markerId);
       if (!marker) {
-        if (creates.has(item.markerId)) creates.get(item.markerId).rulers.push(ruler.id);
+        const create = creates.get(item.markerId);
+        if (create) { if (!create.rulers.includes(ruler.id)) create.rulers.push(ruler.id); }
         else creates.set(item.markerId, { marker: newMarker(item), sitelinks: item.sitelinks, rulers: [ruler.id] });
       } else if (marker.wd !== undefined && marker.wd !== null && marker.wd !== item.qid) {
         // Another item's marker: no field and no link.
@@ -744,14 +788,22 @@ export async function plan({ rulerIds = null, models = defaultModels, sparql, lo
       if (linkedIds.has(item.markerId)) counts.alreadyLinked += 1;
       else {
         rulerLinks += 1;
+        linkedIds.add(item.markerId);
+        newEntries.push([item.markerId, LINK_TYPE]);
         links.push({ ruler: ruler.id, source: RULER_REF(ruler.id), target: `0:${item.markerId}`, type1: LINK_TYPE, type2: LINK_TYPE });
       }
     }
+    const before = (linked.markers || []).length + (linked.metadata || []).length;
+    const linkItemBytes = Buffer.byteLength(JSON.stringify({
+      entityRef: RULER_REF(ruler.id), markers: [...(linked.markers || []), ...newEntries], metadata: linked.metadata || []
+    }));
+    if (linkItemBytes > LINK_ITEM_WARN_BYTES) counts.largeLinkItems += 1;
     rulerReports.push({
       id: ruler.id, title: ruler.title, qid: ruler.qid, from: ruler.lifetime.from, to: ruler.lifetime.to,
-      kept: ruler.kept, selected: selected.length, links: rulerLinks,
+      kept: ruler.kept, selected: selected.length, ambiguous: rulerAmbiguous, links: rulerLinks,
       keptPeople: ruler.byKind.person.kept, keptBattles: ruler.byKind.battle.kept,
-      selectedPeople: ruler.byKind.person.selected, selectedBattles: ruler.byKind.battle.selected
+      selectedPeople: ruler.byKind.person.selected, selectedBattles: ruler.byKind.battle.selected,
+      linksBefore: before, linksAfter: before + rulerLinks, linkItemBytes
     });
   }
 
@@ -771,6 +823,7 @@ export async function plan({ rulerIds = null, models = defaultModels, sparql, lo
     creates: createList,
     completes: completeList,
     conflicts: [...conflicts.values()],
+    ambiguous: [...ambiguous.values()],
     links,
     wikidata: client.stats ? { ...client.stats } : undefined
   };
@@ -784,7 +837,7 @@ export function printPlan(p, { all = false, log = console.log } = {}) {
   const more = list => (!all && list.length > 20 ? `  ... and ${list.length - 20} more (--all lists them)` : null);
   log(`Rulers: ${c.rulers} (${c.unknownRulers} unknown, ${c.noWikiTitle} without a wiki title, ${c.noLifetime} without influence years, ${c.noWikidataItem} without a Wikidata item).`);
   log(`Candidates: ${c.candidates} (${c.candidatesPeople} people, ${c.candidatesBattles} battles); left out: ${c.noPicture} without a picture, ${c.noYear} without a year, ${c.outsideLifetime} outside the ruler's lifetime, ${c.noCoordinates} without coordinates, ${c.noEnglishArticle} without an English article, ${c.beyondTop} beyond the best known ${MAX_PER_RULER} people or ${MAX_PER_RULER} battles of a ruler (${c.beyondTopPeople} people, ${c.beyondTopBattles} battles). People read without the sitelink cutoff for ${c.fullPeopleQueries} Wikidata items.`);
-  log(`Selected: ${c.selected} (${c.selectedPeople} people, ${c.selectedBattles} battles). Create: ${c.create} (${c.createPeople} wp, ${c.createBattles} wb). Complete: ${c.complete} (${c.completeUnchanged} have every field already, ${c.conflicts} conflicts). Links to add: ${c.links} (${c.alreadyLinked} linked already).`);
+  log(`Selected: ${c.selected} (${c.selectedPeople} people, ${c.selectedBattles} battles). Create: ${c.create} (${c.createPeople} wp, ${c.createBattles} wb). Complete: ${c.complete} (${c.completeUnchanged} have every field already, ${c.conflicts} conflicts). Links to add: ${c.links} (${c.alreadyLinked} linked already). Ambiguous, left out: ${c.ambiguous}. Link items over ${LINK_ITEM_WARN_BYTES} bytes: ${c.largeLinkItems}.`);
   if (p.wikidata) log(`Wikidata: ${p.wikidata.requests} requests, ${p.wikidata.cacheHits} from the cache, ${p.wikidata.retries} retries.`);
   const section = (title, list, line) => {
     if (!list.length) return;
@@ -796,6 +849,8 @@ export function printPlan(p, { all = false, log = console.log } = {}) {
   section('Create', p.creates, ({ marker, rulers }) => `${marker.type} ${marker._id} (${marker.wd}, ${marker.year}${marker.end !== undefined ? `-${marker.end}` : ''}) for ${rulers.join(', ')}`);
   section('Complete', p.completes.filter(e => e.fields.length), e => `${e._id} (${e.type}, ${e.wd}): ${e.fields.join(', ')}`);
   section('Conflicts (wd of the marker differs; left as it is)', p.conflicts, e => `${e._id}: marker ${e.wd}, Wikidata ${e.wikidata}`);
+  section('Ambiguous (left out)', p.ambiguous || [], e => `${e._id}: ${e.reason} (${e.qids.join(', ')}; ${e.kinds.join(', ')}) for ${e.rulers.join(', ')}`);
+  section(`Link items over ${LINK_ITEM_WARN_BYTES} bytes (DynamoDB limit 400 KB)`, p.rulers.filter(r => r.linkItemBytes > LINK_ITEM_WARN_BYTES), r => `${r.id}: ${r.linkItemBytes} bytes, ${r.linksBefore} -> ${r.linksAfter} links`);
   section('Links', p.links, l => `${l.source} -> ${l.target} (${l.type1})`);
   section('Skipped rulers', p.skipped, s => `${s.id}${s.title ? ` (${s.title})` : ''}: ${s.reason}`);
 }
