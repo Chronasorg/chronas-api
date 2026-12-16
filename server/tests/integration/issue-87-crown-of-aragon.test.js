@@ -52,6 +52,8 @@ const WARS = [
 ];
 const MARKER_ITEMS = [
   { _id: 'James_I_of_Aragon', name: 'James I of Aragon', type: 'p', year: 1208, coo: [0, 41] },
+  { _id: 'Pere_II', name: 'Pere II', type: 'p', year: 1196, coo: [0, 41] },
+  { _id: 'Alfons_IV', name: 'Alfons IV', type: 'p', year: 1299, coo: [0, 41] },
   { _id: 'Ramiro_I', name: 'Ramiro I', type: 'p', year: 1035, coo: [0, 42] },
   { _id: 'Battle_of_Fontenoy', name: 'Battle of Fontenoy', type: 'b', year: 1745, coo: [3, 50] }
 ];
@@ -60,11 +62,14 @@ const NEW_REF = `1:ae|ruler|${NEW}`;
 const LINK_ITEMS = [
   {
     entityRef: REF,
-    markers: [['James_I_of_Aragon', 'a'], ['Ramiro_I', 'a'], ['Battle_of_Fontenoy', 'a'], ['Missing_Marker', 'a']],
+    markers: [['James_I_of_Aragon', 'a'], ['Pere_II', 'a'], ['Alfons_IV'], ['Ramiro_I', 'a'], ['Battle_of_Fontenoy', 'a'], ['Missing_Marker', 'a']],
     metadata: [['e_Granada_War', 'e'], ['ae|culture|aragonese', 'a']]
   },
   // James I lists ARA as media ('e'); ARA lists him on the map ('a'): both are kept.
   { entityRef: '0:James_I_of_Aragon', markers: [], metadata: [['ae|ruler|ARA', 'e']] },
+  // Links added before 2026-12-09 may have no type, on either side.
+  { entityRef: '0:Pere_II', markers: [], metadata: [['ae|ruler|ARA']] },
+  { entityRef: '0:Alfons_IV', markers: [], metadata: [['ae|ruler|ARA', 'a']] },
   { entityRef: '0:Ramiro_I', markers: [], metadata: [['ae|ruler|ARA', 'a']] },
   { entityRef: '0:Battle_of_Fontenoy', markers: [], metadata: [['ae|ruler|ARA', 'a']] },
   // Only ARA's side of the link is stored.
@@ -154,8 +159,10 @@ describe('issue #87: Crown of Aragon', function () {
     expect(p.years[0]).to.deep.equal({ year: FIRST_YEAR, provinces: ['Aragón', 'Barcelona'] });
     expect(p.years.find(y => y.year === 1421).provinces).to.deep.equal(['Aragón', 'Barcelona', 'Sardinia']);
     expect(p.links).to.deep.equal([
-      { ref: '0:James_I_of_Aragon', typeAtOld: 'a', typeAtRef: 'e' },
-      { ref: '1:e_Granada_War', typeAtOld: 'e', typeAtRef: null }
+      { ref: '0:Alfons_IV', typeAtOld: null, refSide: true, typeAtRef: 'a' },
+      { ref: '0:James_I_of_Aragon', typeAtOld: 'a', refSide: true, typeAtRef: 'e' },
+      { ref: '0:Pere_II', typeAtOld: 'a', refSide: true, typeAtRef: null },
+      { ref: '1:e_Granada_War', typeAtOld: 'e', refSide: false, typeAtRef: null }
     ]);
     expect(p.wars.map(w => w._id)).to.deep.equal(['e_Granada_War']);
     expect((await read()).ruler).to.deep.equal(before.ruler);
@@ -183,7 +190,10 @@ describe('issue #87: Crown of Aragon', function () {
     expect(oldLinks.markers.map(([id]) => id)).to.have.members(['Ramiro_I', 'Battle_of_Fontenoy', 'Missing_Marker']);
     expect(oldLinks.metadata).to.deep.equal([['ae|culture|aragonese', 'a']]);
     const newLinks = await r.links(NEW_REF);
-    expect(newLinks.markers).to.deep.equal([['James_I_of_Aragon', 'a']]);
+    expect(newLinks.markers).to.have.deep.members([['James_I_of_Aragon', 'a'], ['Pere_II', 'a'], ['Alfons_IV']]);
+    // A side without a type moves without one.
+    expect((await r.links('0:Pere_II')).metadata).to.deep.equal([[`ae|ruler|${NEW}`]]);
+    expect((await r.links('0:Alfons_IV')).metadata).to.deep.equal([[`ae|ruler|${NEW}`, 'a']]);
     expect(newLinks.metadata).to.deep.equal([['e_Granada_War', 'e']]);
     expect((await r.links('0:James_I_of_Aragon')).metadata).to.deep.equal([[`ae|ruler|${NEW}`, 'e']]);
     // Stored on ARA's side only: the new ruler's side only.
@@ -237,6 +247,8 @@ describe('issue #87: Crown of Aragon', function () {
     expect((await r.links('0:James_I_of_Aragon')).metadata).to.deep.equal([['ae|ruler|ARA', 'e']]);
     // A link stored on ARA's side only is again on ARA's side only.
     expect((await r.links('1:e_Granada_War')).metadata).to.deep.equal([]);
+    expect((await r.links('0:Pere_II')).metadata).to.deep.equal([['ae|ruler|ARA']]);
+    expect((await r.links('0:Alfons_IV')).metadata).to.deep.equal([['ae|ruler|ARA', 'a']]);
     const newLinks = await r.links(NEW_REF);
     expect([...newLinks.markers, ...newLinks.metadata]).to.deep.equal([]);
   });
@@ -259,6 +271,8 @@ describe('issue #87: Crown of Aragon', function () {
     const file = path.join(backups, 'other.json');
     fs.writeFileSync(file, JSON.stringify({ kind: 'decode-marker-names', years: [], links: [], wars: [] }));
     expect(() => readBackup(file)).to.throw(/not a backup/);
+    fs.writeFileSync(file, JSON.stringify({ kind: 'issue-87-crown-of-aragon', old: OLD, new: NEW, years: [], links: [{ ref: '0:X', typeAtOld: 'a', typeAtRef: null }], wars: [] }));
+    expect(() => readBackup(file)).to.throw(/without refSide/);
   });
 
   describe('main', () => {

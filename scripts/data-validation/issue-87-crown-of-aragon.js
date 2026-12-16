@@ -19,9 +19,10 @@
  * puts it in place of ARA in every province of 1138–1516. ARA stays the
  * Kingdom of Aragon for 1036–1137. What follows is what PUT /v1/areas/replace
  * does for the same range: the items linked to ARA whose year is in the range
- * are linked to the new ruler instead (each side keeps its link type, and a
- * link stored on ARA's side only stays one-sided), and wars in the range get it as participant. Markers, the province
- * metadata and ARA's own entry are not changed. No revisions are written.
+ * are linked to the new ruler instead (each side keeps its link type, also
+ * none, and a link stored on ARA's side only stays one-sided), and wars in
+ * the range get it as participant. Markers, the province metadata and ARA's
+ * own entry are not changed. No revisions are written.
  *
  * Every read and write goes through the models (AWS credentials):
  *
@@ -36,7 +37,9 @@
  * A run that stopped is continued by running it again. The plan refuses to
  * write when the data no longer fits the rule: ARA renamed, the new id in use
  * with another entry, a year in the range without an area or with Barcelona
- * under another ruler, or ARA in Barcelona just before the range.
+ * under another ruler, or ARA in Barcelona just before the range. After a
+ * run that stopped, a revert takes the backup of that first run: a second
+ * plan reads the links half moved.
  *
  * EDGE_BACKUP_DIR replaces infra/backups; inside a git work tree it must be
  * gitignored. --distribution-id <id> as in the other scripts.
@@ -163,10 +166,14 @@ async function linkedYears(oldLinks, { MetadataDynamo, MarkerDynamo }) {
   return yearOf;
 }
 
-/** How `ref` lists ARA (its side of the link), or undefined. */
-async function typeAt(linksStore, ref, linkId) {
+/**
+ * `ref`'s side of the link: whether it lists `linkId`, and with which type.
+ * Links added before 2026-12-09 may have none: such an entry is a side too.
+ */
+async function sideAt(linksStore, ref, linkId) {
   const { metadata } = await linksStore.getLinked(ref);
-  return metadata.find(([id]) => id === linkId)?.[1];
+  const entry = metadata.find(([id]) => id === linkId);
+  return { refSide: Boolean(entry), typeAtRef: entry?.[1] ?? null };
 }
 
 /**
@@ -191,8 +198,8 @@ export async function plan({ loadModels = defaultModels } = {}) {
   const moves = planLinks(oldLinks, await linkedYears(oldLinks, models));
   const links = [];
   for (const { ref, typeAtOld } of moves) {
-    // null: the item does not list ARA (the link is stored on ARA's side only).
-    links.push({ ref, typeAtOld, typeAtRef: (await typeAt(linksStore, ref, OLD_LINK_ID)) ?? null });
+    // refSide false: the link is stored on ARA's side only.
+    links.push({ ref, typeAtOld: typeAtOld ?? null, ...(await sideAt(linksStore, ref, OLD_LINK_ID)) });
   }
 
   const found = await MetadataDynamo.findBySubtypeBetweenYears('ew', FIRST_YEAR, LAST_YEAR);
@@ -210,7 +217,8 @@ export function printPlan(p, log = console.log) {
   const names = [...new Set(p.years.flatMap(y => y.provinces))].sort();
   if (names.length) log(`  provinces: ${names.join(', ')}`);
   log(`Links moved to ${NEW}: ${p.links.length}`);
-  for (const l of p.links) log(`  ${l.ref} (${l.typeAtRef ?? '-'}/${l.typeAtOld})`);
+  const type = t => t ?? 'untyped';
+  for (const l of p.links) log(`  ${l.ref} (${l.refSide ? type(l.typeAtRef) : 'one-sided'}/${type(l.typeAtOld)})`);
   log(`Wars with ${OLD} as participant: ${p.wars.length}`);
   for (const w of p.wars) log(`  ${w._id} ${w.year} ${JSON.stringify(w.participants)}`);
   for (const c of p.conflicts) log(`  REFUSED: ${c}`);
@@ -275,10 +283,11 @@ async function setRuler(AreaDynamo, year, provinces, from, to) {
 
 /**
  * Moves ref's link from one ruler to the other. The ruler's side always
- * exists and keeps typeAtOld; the item's side keeps typeAtRef, or stays
- * absent when it is null. Returns false when ref is linked to neither.
+ * exists and keeps typeAtOld; the item's side exists when refSide and keeps
+ * typeAtRef. A null type is written as none, as it was stored. Returns false
+ * when ref is linked to neither.
  */
-async function moveLink(linksStore, { ref, typeAtOld, typeAtRef }, from, to) {
+async function moveLink(linksStore, { ref, typeAtOld, typeAtRef, refSide }, from, to) {
   // Whether `owner`'s links list `target` ("0:<id>" in markers, "1:<id>" in metadata).
   const lists = async (owner, target) => {
     const slot = target.startsWith('0:') ? 'markers' : 'metadata';
@@ -286,8 +295,9 @@ async function moveLink(linksStore, { ref, typeAtOld, typeAtRef }, from, to) {
   };
   if (!(await lists(ref, from)) && !(await lists(from, ref))) return (await lists(ref, to)) || (await lists(to, ref));
   // Adding first: a failure in between leaves the item linked to both, never to neither.
-  await linksStore.setLinkSide(to, ref, typeAtOld);
-  if (typeAtRef) await linksStore.setLinkSide(ref, to, typeAtRef);
+  // The document client drops an undefined list element, so [id, undefined] is stored as [id].
+  await linksStore.setLinkSide(to, ref, typeAtOld ?? undefined);
+  if (refSide) await linksStore.setLinkSide(ref, to, typeAtRef ?? undefined);
   await linksStore.removeLinkSide(ref, from);
   await linksStore.removeLinkSide(from, ref);
   return true;
@@ -345,6 +355,7 @@ export function readBackup(file) {
   const backup = JSON.parse(fs.readFileSync(file, 'utf8'));
   if (backup?.kind !== BACKUP_KIND || backup.old !== OLD || backup.new !== NEW) throw new Error(`${file} is not a backup of ${BACKUP_KIND}`);
   for (const key of ['years', 'links', 'wars']) if (!Array.isArray(backup[key])) throw new Error(`${file} has no ${key}`);
+  if (backup.links.some(l => typeof l.refSide !== 'boolean')) throw new Error(`${file} has links without refSide`);
   return backup;
 }
 
