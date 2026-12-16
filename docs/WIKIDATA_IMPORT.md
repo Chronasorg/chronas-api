@@ -167,13 +167,16 @@ run again (from the cache only, see above), writes its report, then:
 
 1. reads every links item it will change again (ConsistentRead) and writes the
    backup `infra/backups/<timestamp>-import-wikidata-story-backup.json` (0600,
-   gitignored; `EDGE_BACKUP_DIR` replaces the folder). Without a backup it writes
-   nothing;
+   gitignored; `EDGE_BACKUP_DIR` replaces the folder), then reads it back as
+   `--revert` would. Without a backup that `--revert` takes it writes nothing;
 2. puts each new marker with `attribute_not_exists(_id)` (never overwrites);
 3. completes existing markers with one conditional UpdateItem each (only fields
    still absent, `wd` still the planned one);
 4. writes each marker's links item, then each ruler's, once each, on the condition
-   that it is unchanged since the backup;
+   that it is unchanged since the backup (every attribute, both lists compared in
+   full). Each marker's item is written in one transaction with the check that the
+   marker still exists with the `wd` it was written or read with; the ruler's item
+   follows without that check;
 5. invalidates `/v1/markers*` and `/v1/metadata*` on CloudFront `E1KTIK2H0W8J2Q`
    (`--distribution-id <id>` or `CLOUDFRONT_DISTRIBUTION_ID` for another), also after
    a run that stopped at an error. It prints `invalidation <id>`.
@@ -208,20 +211,24 @@ diff <(jq -S '[.[]._id] | sort' "$CHECK/before-1805.json") <(jq -S '[.[]._id] | 
 api 'markers?limit=10000' | jq -e 'type == "array" and length > 0
        and ([.. | objects | select(.type == "wp" or .type == "wb")] | length == 0)'
 
-# the sample ruler links the new entries, as many as the report created for it
+# the sample ruler links what the apply runs planned for it: every report of an apply
+# run of this import ("dryRun": false; leave out the reports of an import you reverted)
 api 'metadata/links/getLinked?source=1:ae%7Cruler%7CARA' > "$CHECK/after-ARA.json"
-LINKED=$(jq -e '[(.map + .media)[] | .properties | select(.origin == "wikidata")] | unique_by(.w) | length' "$CHECK/after-ARA.json")
-PLANNED=$(jq -e '[.creates[] | select(.rulers | index("ARA"))] | length' "$REPORT")
-test "$LINKED" -gt 0 && test "$LINKED" -eq "$PLANNED" && echo OK
-# (fewer only by the creates the apply run reported as skipped)
+jq -s '[.[] | select(.dryRun == false) | .links[] | select(.source == "1:ae|ruler|ARA") | .target[2:]] | unique' \
+  reports/*-import-wikidata-story.json > "$CHECK/planned-ARA.json"
+jq --slurpfile planned "$CHECK/planned-ARA.json" '$planned[0] - [(.map + .media)[] | .properties.w]' "$CHECK/after-ARA.json"
+# prints [] or only markers the apply runs printed as "skipped ... <id>"
 # with the new fields
 jq -e '[(.map + .media)[] | .properties | select(.origin == "wikidata")] | unique_by(.w) | .[:3]
        | map({n, w, y, t, end, wd, origin, img, ln: ((.ln // {}) | keys)})
        | (length > 0) and all(.[]; (.wd | test("^Q[0-9]+$")) and (.t == "wp" or .t == "wb"))' \
   "$CHECK/after-ARA.json"
 
-# the new types are there when asked for
-api 'markers?types=wp,wb&year=1805' | jq -e 'type == "array" and length > 0'
+# the new types are there when asked for, in the year of a marker an apply run created
+# (take another if the run printed that one as skipped)
+YEAR=$(jq -se '[.[] | select(.dryRun == false) | .creates[].marker.year][0] // error("no marker created")' \
+  reports/*-import-wikidata-story.json)
+api "markers?types=wp,wb&year=$YEAR" | jq -e 'type == "array" and length > 0'
 ```
 
 chronas.org calls getLinked only for epics (`1:e_...`), so before the frontend's story
@@ -246,10 +253,15 @@ There is no revert dry run (`--revert` without `--confirm` is refused); the `jq`
 shows what a backup names. The revert checks the whole backup first, then removes
 each link side it added while it still has type `b` (an entry the item had before gets
 its old type back), each added field while it still has the imported value, and each
-new marker while it is exactly as created and no link names it. What it leaves is
-listed (after the newer backups were reverted, what they removed already is not there
-to remove). It invalidates as the write mode. Afterwards a dry run shows the plan of
-before the import again.
+new marker while it is exactly as created and its own links item is empty (a
+one-sided link that only another item holds is not seen; getLinked leaves out a
+marker that is gone). What it leaves is listed (after the newer backups were
+reverted, what they removed already is not there to remove). It invalidates as the
+write mode. Afterwards a dry run shows the plan of before the import again.
+
+A backup is trusted input: its checks (also that no marker or link is listed twice)
+catch a damaged or edited file, they do not authenticate it. Revert only the files the
+write runs wrote, unchanged.
 
 ## Cost (eu-west-1, on demand)
 
@@ -261,7 +273,8 @@ entries**. A complete new marker (18 names, a long Commons file name) measures a
 | --- | --- | --- |
 | Marker put, `chronas-markers` | 1 WRU | |
 | The same item in `GSI-TypeYear` (projects all attributes; `type` and `year` set) | 1 WRU | |
-| The marker's links item, written once | 1 WRU | 2 × 1 RRU (ConsistentRead: backup, before the write) |
+| The marker's links item, written once in a transaction | 2 WRU | 2 × 1 RRU (ConsistentRead: backup, before the write) |
+| The check of the marker in that transaction (ConditionCheck) | 2 WRU | |
 | The dry run's BatchGet of the marker (`findByIdsComplete`: ConsistentRead) | | 1 RRU |
 
 A completed marker costs about the same (UpdateItem on the larger of before/after,
@@ -269,12 +282,14 @@ plus its `GSI-TypeYear` copy). Each ruler's links item is written once: 1 WRU pe
 (300 at 300 KB), plus two consistent reads of 1 RRU per 4 KB. For 1,777 rulers that is
 some 10,000–30,000 units.
 
-- **Once**: about 0.66 million WRU and 0.66 million RRU at about $0.71 and $0.14 per
-  million: **about $0.56** (up to about $0.85 if the entries average over 1 KB). The
-  earlier estimate of $0.30 left out the GSI copy and the markers' links items.
+- **Once**: about 1.3 million WRU and 0.66 million RRU at about $0.71 and $0.14 per
+  million: **about $1.00** (up to about $1.40 if the entries average over 1 KB). The
+  transaction that ties each marker's links item to the check of the marker doubles
+  the cost of that write and adds the check (about $0.45 of it); the earlier estimate
+  of $0.30 left out the GSI copy and the markers' links items.
 - **A dry run** alone: about 0.2 million RRU (one strongly consistent read per marker),
   about 3 cents.
-- **A revert**: about as much as the write run.
+- **A revert**: about as much as the write run without the transactions (about $0.55).
 - **Storage**: about 1.8 KB per entry (marker, its GSI copy, its links item, the
   ruler's entry, with DynamoDB's 100 bytes per item): about 0.4 GB, **about $0.11 a
   month** at $0.283 per GB-month, plus PITR (enabled on every table) on the table
@@ -286,5 +301,5 @@ some 10,000–30,000 units.
 
 Prices as listed for eu-west-1 (on demand, Standard table class); check
 <https://aws.amazon.com/dynamodb/pricing/on-demand/> before the run. The dry run's
-counts give the real numbers: WRU ≈ 3 × (`Create` + changed `Complete`) + Σ ruler
-item KB.
+counts give the real numbers: WRU ≈ 2 × (`Create` + changed `Complete`) + 4 × `Links
+to add` + Σ ruler item KB.

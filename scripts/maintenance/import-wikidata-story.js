@@ -136,8 +136,9 @@
  * 'b' (an entry the item had before is set back to its old type; one read
  * and one conditional write per links item), each added field while it
  * still has the imported value (removed, or set back to the value read),
- * and each new marker while it is exactly as created and no link names it
- * any more. What is left is reported. It invalidates as the write mode.
+ * and each new marker while it is exactly as created and its own links
+ * item is empty (a one-sided link that only another item holds is not seen;
+ * getLinked leaves out a marker that is gone). What is left is reported. It invalidates as the write mode.
  * Each run of an import (also a continuation of a stopped one) writes a
  * backup of its own, which names only what that run planned: keep every
  * backup and revert them one by one, the latest run first.
@@ -171,7 +172,7 @@ import os from 'os';
 import path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { isDeepStrictEqual } from 'util';
-import { DeleteCommand, GetCommand, PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { DeleteCommand, GetCommand, PutCommand, TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 
 import Marker from '../../server/models/dynamo/marker.dynamo.js';
 import Metadata from '../../server/models/dynamo/metadata.dynamo.js';
@@ -976,16 +977,22 @@ const slotOf = ref => (ref.startsWith('0:') ? 'markers' : 'metadata');
 const entryOf = (item, ref) => ((item && item[slotOf(ref)]) || []).find(entry => entry[0] === ref.substring(2)) || null;
 const isPlainObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const snapshotOf = item => ({ markers: item.markers, metadata: item.metadata });
-const linkItemSize = (ref, snapshot) => Buffer.byteLength(JSON.stringify({ entityRef: ref, ...snapshot }));
+/** The item writeLinkItem puts for `ref`: what it read (`raw`, also attributes it does not change) with `snapshot`'s lists. */
+const linkItemOf = (ref, raw, snapshot) => ({ ...(raw || {}), entityRef: ref, markers: snapshot.markers, metadata: snapshot.metadata });
+const linkItemSize = (ref, raw, snapshot) => Buffer.byteLength(JSON.stringify(linkItemOf(ref, raw, snapshot)));
 
-/** `snapshot` with `other` listed as `type`: set in place, else added at the end. */
+/**
+ * `snapshot` with `other` listed as `type` (undefined: [id], as links added
+ * before 2026-12-09 are): set in place, else added at the end.
+ */
 function withEntry(snapshot, other, type) {
   const slot = slotOf(other);
   const id = other.substring(2);
   const list = [...snapshot[slot]];
-  const i = list.findIndex(entry => entry[0] === id);
-  if (i === -1) list.push([id, type]);
-  else list[i] = [id, type];
+  const entry = type === undefined ? [id] : [id, type];
+  const i = list.findIndex(e => e[0] === id);
+  if (i === -1) list.push(entry);
+  else list[i] = entry;
   return { ...snapshot, [slot]: list };
 }
 
@@ -1020,11 +1027,13 @@ async function readLinkItem(client, ref) {
  * Writes `after` as the links item of `ref` while the item is still `before`
  * (a readLinkItem result): a consistent read must find it as it was, and the
  * put (or the delete of an item left empty) is conditional on its existence
- * and the lengths of its two lists, so an entry added or removed in between
- * fails the write. The whole item is written once, not once per entry.
- * @returns {Promise<'written'|'unchanged'|'changed'>}
+ * and on each attribute it had (both lists compared in full), so any change
+ * in between fails the write. The whole item is written once, not once per
+ * entry. With `guard` (the ConditionCheck of a marker), the write and that
+ * check are one transaction: the marker is linked only while it is as checked.
+ * @returns {Promise<'written'|'unchanged'|'changed'|'marker'>} 'marker': the guard failed
  */
-async function writeLinkItem(client, ref, before, after) {
+async function writeLinkItem(client, ref, before, after, guard = null) {
   if (isDeepStrictEqual(snapshotOf(before), after)) return 'unchanged';
   const current = await readLinkItem(client, ref);
   if (current.exists !== before.exists || !isDeepStrictEqual(snapshotOf(current), snapshotOf(before))) return 'changed';
@@ -1032,12 +1041,16 @@ async function writeLinkItem(client, ref, before, after) {
   const values = {};
   const conditions = [current.exists ? 'attribute_exists(#ref)' : 'attribute_not_exists(#ref)'];
   if (current.exists) {
-    SLOTS.forEach((slot, i) => {
-      names[`#s${i}`] = slot;
-      if (current.raw[slot] === undefined) conditions.push(`attribute_not_exists(#s${i})`);
-      else {
-        conditions.push(`size(#s${i}) = :n${i}`);
-        values[`:n${i}`] = current.raw[slot].length;
+    const fields = [...new Set([...SLOTS, ...Object.keys(current.raw)])].filter(field => field !== 'entityRef');
+    fields.forEach((field, i) => {
+      names[`#s${i}`] = field;
+      if (current.raw[field] === undefined) conditions.push(`attribute_not_exists(#s${i})`);
+      else if (current.raw[field] === null) {
+        conditions.push(`attribute_type(#s${i}, :null)`);
+        values[':null'] = 'NULL';
+      } else {
+        conditions.push(`#s${i} = :o${i}`);
+        values[`:o${i}`] = current.raw[field];
       }
     });
   }
@@ -1046,16 +1059,35 @@ async function writeLinkItem(client, ref, before, after) {
     ExpressionAttributeNames: names,
     ...(Object.keys(values).length ? { ExpressionAttributeValues: values } : {})
   };
-  const command = !after.markers.length && !after.metadata.length
-    ? new DeleteCommand({ TableName: linksStore.LINKS_TABLE, Key: { entityRef: ref }, ...condition })
-    : new PutCommand({ TableName: linksStore.LINKS_TABLE, Item: { ...(current.raw || {}), entityRef: ref, markers: after.markers, metadata: after.metadata }, ...condition });
+  const empty = !after.markers.length && !after.metadata.length;
+  const write = empty
+    ? { Delete: { TableName: linksStore.LINKS_TABLE, Key: { entityRef: ref }, ...condition } }
+    : { Put: { TableName: linksStore.LINKS_TABLE, Item: linkItemOf(ref, current.raw, after), ...condition } };
   try {
-    await client.send(command);
+    if (guard) await client.send(new TransactWriteCommand({ TransactItems: [{ ConditionCheck: guard }, write] }));
+    else await client.send(empty ? new DeleteCommand(write.Delete) : new PutCommand(write.Put));
     return 'written';
   } catch (error) {
-    if (!isConditionFailure(error)) throw error;
-    return 'changed';
+    if (isConditionFailure(error)) return 'changed';
+    if (error?.name !== 'TransactionCanceledException') throw error;
+    const [marker, item] = error.CancellationReasons || [];
+    if (marker?.Code === 'ConditionalCheckFailed') return 'marker';
+    if (item?.Code === 'ConditionalCheckFailed') return 'changed';
+    throw error;
   }
+}
+
+/** The ConditionCheck that `id` exists with the wd it was seen with (absent, null or a QID). */
+function markerGuard(id, wd) {
+  const names = { '#id': '_id', '#wd': 'wd' };
+  if (wd === undefined) return { TableName: Marker.tableName, Key: { _id: id }, ConditionExpression: 'attribute_exists(#id) AND attribute_not_exists(#wd)', ExpressionAttributeNames: names };
+  return {
+    TableName: Marker.tableName,
+    Key: { _id: id },
+    ConditionExpression: wd === null ? 'attribute_exists(#id) AND attribute_type(#wd, :wd)' : 'attribute_exists(#id) AND #wd = :wd',
+    ExpressionAttributeNames: names,
+    ExpressionAttributeValues: { ':wd': wd === null ? 'NULL' : wd }
+  };
 }
 
 /**
@@ -1157,10 +1189,13 @@ function refusalOf(p) {
  * nothing when the backup fails or a links item would be over
  * LINK_ITEM_MAX_BYTES. A marker whose condition fails is skipped and
  * reported; a marker is linked only while it exists with no wd or the
- * planned one. The links: each marker's item first, then each ruler's item,
- * each written once (writeLinkItem), so a stopped run leaves at most a
- * marker that names its ruler, which the next run completes. Any other
- * error stops the run and is returned with what was done.
+ * planned one, checked in one transaction with the write of the marker's
+ * links item (the ruler's item follows without that check). The backup is
+ * read back as --revert reads it before the first write. The links: each
+ * marker's item first, then each ruler's item, each written once
+ * (writeLinkItem), so a stopped run leaves at most a marker that names its
+ * ruler, which the next run completes. Any other error stops the run and is
+ * returned with what was done.
  * @returns {Promise<{ created: number, completed: number, linked: number, linkItems: number,
  *   already: string[], skipped: { _id: string, step: string }[], backup: string|null, error: Error|null }>}
  */
@@ -1191,7 +1226,7 @@ export async function apply(p, { client = getDocClient(), log = console.log, bac
     final.set(link.source, withEntry(final.get(link.source), link.target, link.type1));
     final.set(link.target, withEntry(final.get(link.target), link.source, link.type2));
   }
-  const tooLarge = [...final].filter(([ref, item]) => linkItemSize(ref, item) > LINK_ITEM_MAX_BYTES).map(([ref]) => ref);
+  const tooLarge = [...final].filter(([ref, item]) => linkItemSize(ref, linkItems.get(ref).raw, item) > LINK_ITEM_MAX_BYTES).map(([ref]) => ref);
   if (tooLarge.length) return { ...result, error: new Error(`Refusing to write anything: the links item of ${tooLarge.join(', ')} would be over ${LINK_ITEM_MAX_BYTES} bytes`) };
 
   try {
@@ -1206,10 +1241,17 @@ export async function apply(p, { client = getDocClient(), log = console.log, bac
     return { ...result, error: new Error(`No backup, nothing written: ${error.message}`) };
   }
   log(`Backup: ${result.backup}`);
+  // --revert must take it: checked as the revert will, before the first write.
+  try {
+    readBackup(result.backup);
+  } catch (error) {
+    return { ...result, error: new Error(`The backup would not revert, nothing written: ${error.message}`) };
+  }
 
   const readById = new Map(p.read.markers.map(m => [m._id, m]));
   const qidOf = new Map([...p.creates.map(({ marker }) => [marker._id, marker.wd]), ...p.completes.map(c => [c._id, c.wd])]);
-  const confirmed = new Set();
+  // The wd each marker to link was seen with: written by this run, or read again.
+  const seenWd = new Map();
   const noLink = new Set();
   const summary = () => `${result.created} markers created, ${result.completed} completed, ${result.linked} links added (${result.linkItems} links items written), ${result.already.length} written already, ${result.skipped.length} skipped`;
   const skip = (id, step, reason) => {
@@ -1225,23 +1267,26 @@ export async function apply(p, { client = getDocClient(), log = console.log, bac
         noLink.add(marker._id);
         skip(marker._id, 'create', 'a marker with this _id exists that the import did not create (no link either)');
       }
-      if (outcome !== 'skipped') confirmed.add(marker._id);
+      if (outcome !== 'skipped') seenWd.set(marker._id, marker.wd);
     }
     for (const c of completes) {
       const outcome = await completeMarker(client, readById.get(c._id), c.add, c.wd);
       if (outcome === 'written') result.completed += 1;
       else if (outcome === 'already') result.already.push(c._id);
       else skip(c._id, 'complete', `the marker changed since it was read or is gone (${c.fields.join(', ')} not set)`);
-      if (outcome !== 'skipped') confirmed.add(c._id);
+      if (outcome !== 'skipped') seenWd.set(c._id, c.wd);
     }
     // Any other marker is read again: linked only while it exists and has no wd or the planned one.
     for (const id of new Set(links.map(link => link.target.substring(2)))) {
-      if (confirmed.has(id) || noLink.has(id)) continue;
+      if (seenWd.has(id) || noLink.has(id)) continue;
       const marker = await readMarker(client, id);
       const wd = marker?.wd;
       if (!marker) skip(id, 'link', 'the marker is gone (no link)');
       else if (wd !== undefined && wd !== null && wd !== qidOf.get(id)) skip(id, 'link', `the marker has wd ${wd} now, not ${qidOf.get(id)} (no link)`);
-      else continue;
+      else {
+        seenWd.set(id, wd);
+        continue;
+      }
       noLink.add(id);
     }
 
@@ -1249,11 +1294,15 @@ export async function apply(p, { client = getDocClient(), log = console.log, bac
     const markerFailed = new Set();
     for (const [ref, list] of byRef(links.filter(link => !noLink.has(link.target.substring(2))), 'target')) {
       const after = list.reduce((item, link) => withEntry(item, link.source, link.type2), snapshotOf(linkItems.get(ref)));
-      const outcome = await writeLinkItem(client, ref, linkItems.get(ref), after);
+      // One transaction with the check that the marker is still as seen.
+      const outcome = await writeLinkItem(client, ref, linkItems.get(ref), after, markerGuard(ref.substring(2), seenWd.get(ref.substring(2))));
       if (outcome === 'written') result.linkItems += 1;
       else if (outcome === 'changed') {
         markerFailed.add(ref);
         skip(ref, 'link', `its links item changed since the backup (${list.length} links not added; run the import again)`);
+      } else if (outcome === 'marker') {
+        markerFailed.add(ref);
+        skip(ref.substring(2), 'link', 'the marker is gone or its wd changed just before the link (no link)');
       }
     }
     for (const [ref, list] of byRef(links.filter(link => !noLink.has(link.target.substring(2)) && !markerFailed.has(link.target)), 'source')) {
@@ -1273,8 +1322,11 @@ export async function apply(p, { client = getDocClient(), log = console.log, bac
   return result;
 }
 
-// What a backup may hold: the values this import writes, and what it read.
-const isEntryList = list => Array.isArray(list) && list.every(e => Array.isArray(e) && e.length === 2 && typeof e[0] === 'string' && typeof e[1] === 'string');
+// What a backup may hold: the values this import writes, and what it read
+// (link entries [id, type], or [id] as links added before 2026-12-09 are).
+const isEntry = e => Array.isArray(e) && typeof e[0] === 'string' && (e.length === 1 || (e.length === 2 && typeof e[1] === 'string'));
+const isEntryList = list => Array.isArray(list) && list.every(isEntry);
+const isUnique = list => new Set(list).size === list.length;
 const isLinkSnapshot = item => isPlainObject(item) && isEntryList(item.markers) && isEntryList(item.metadata);
 const isYear = year => Number.isInteger(year) && Math.abs(year) <= MAX_YEAR;
 const IMPORTED = {
@@ -1287,7 +1339,12 @@ const IMPORTED = {
 // The value read before: absent or null (missingFields), for coo also anything but a pair.
 const wasMissing = (field, value) => value === undefined || value === null || (field === 'coo' && !(Array.isArray(value) && value.length === 2));
 
-/** Reads a backup of this script for these tables and checks every entry before the first write. */
+/**
+ * Reads a backup of this script for these tables and checks every entry
+ * before the first write. A backup is trusted input (the write mode writes
+ * it 0600 into a gitignored folder): the checks catch a damaged or edited
+ * file, they do not authenticate it.
+ */
 function readBackup(file) {
   let backup;
   try {
@@ -1318,6 +1375,9 @@ function readBackup(file) {
       || fields.some(f => !COMPLETABLE_FIELDS.includes(f) || !IMPORTED[f](c.add[f]) || !wasMissing(f, read[f]))
       || (Object.hasOwn(c.add, 'wd') && c.add.wd !== c.wd)) throw bad('the completed marker', c);
   }
+  if (!isUnique(backup.creates.map(c => c._id)) || !isUnique(backup.completes.map(c => c?._id))
+    || backup.creates.some(c => readById.has(c._id))) throw new Error(`${file}: a marker is listed twice`);
+  if (!isUnique(backup.addLinks.map(l => `${l?.source} ${l?.target}`))) throw new Error(`${file}: a link is listed twice`);
   for (const l of backup.addLinks) {
     if (typeof l?.source !== 'string' || !l.source.startsWith(RULER_REF('')) || typeof l.target !== 'string' || !l.target.startsWith('0:') || l.type1 !== LINK_TYPE || l.type2 !== LINK_TYPE) throw bad('the link', l);
     for (const ref of [l.source, l.target]) {
@@ -1354,7 +1414,9 @@ async function revertField(client, id, field, imported, before) {
 /**
  * Deletes a new marker while it is exactly as the import created it: a
  * consistent read must find it unchanged and its links item empty, and the
- * delete is conditional on each of its fields (lists and maps: their size).
+ * delete is conditional on each of its fields, lists and maps compared in
+ * full. (An attribute another writer adds between that read and the delete
+ * is not seen: DynamoDB cannot name it in a condition.)
  * @returns {Promise<string|null>} why it was left, or null
  */
 async function deleteCreated(client, created) {
@@ -1366,11 +1428,10 @@ async function deleteCreated(client, created) {
   const names = { '#id': '_id' };
   const values = {};
   const conditions = ['attribute_exists(#id)'];
-  Object.entries(created).filter(([field, value]) => field !== '_id' && value !== null).forEach(([field, value], i) => {
+  Object.entries(created).filter(([field]) => field !== '_id').forEach(([field, value], i) => {
     names[`#a${i}`] = field;
-    const isScalar = ['string', 'number', 'boolean'].includes(typeof value);
-    values[`:a${i}`] = isScalar ? value : Object.keys(value).length;
-    conditions.push(isScalar ? `#a${i} = :a${i}` : `size(#a${i}) = :a${i}`);
+    values[`:a${i}`] = value === null ? 'NULL' : value;
+    conditions.push(value === null ? `attribute_type(#a${i}, :a${i})` : `#a${i} = :a${i}`);
   });
   try {
     await client.send(new DeleteCommand({
@@ -1392,7 +1453,7 @@ async function deleteCreated(client, created) {
  * the import's ('b'; an entry the item had before is set back, one read and
  * one conditional write per links item), the added fields (only where the
  * value is still the imported one) and the new markers (only while they
- * are as created, with no link left). An error stops the revert and is
+ * are as created, with their own links item empty). An error stops the revert and is
  * returned with what was done.
  */
 export async function revert(file, { client = getDocClient(), log = console.log } = {}) {

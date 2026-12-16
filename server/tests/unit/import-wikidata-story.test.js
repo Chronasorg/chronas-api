@@ -14,7 +14,7 @@ import {
 import { isDeepStrictEqual } from 'util';
 import dynalite from 'dynalite';
 import { CreateTableCommand, DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, ScanCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, ScanCommand, TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 
 import MarkerDynamo from '../../models/dynamo/marker.dynamo.js';
 import MetadataDynamo from '../../models/dynamo/metadata.dynamo.js';
@@ -783,36 +783,38 @@ describe('## import-wikidata-story: dry run of the Wikidata import (#17)', () =>
   });
 });
 
+const LINKS = 'chronas-links';
+const sizeOf = value => (Array.isArray(value) ? value.length : value && typeof value === 'object' ? Object.keys(value).length : typeof value === 'string' ? value.length : undefined);
+/** Whether `item` (absent: undefined) meets the condition of a write's `input`, as DynamoDB evaluates the script's conditions. */
+function conditionHolds(item, input) {
+  const n = k => input.ExpressionAttributeNames[k];
+  const v = k => input.ExpressionAttributeValues[k];
+  return !input.ConditionExpression || input.ConditionExpression.split(' AND ').every((part) => {
+    let m = /^attribute_not_exists\((#\w+)\)$/.exec(part);
+    if (m) return !item || item[n(m[1])] === undefined;
+    m = /^attribute_exists\((#\w+)\)$/.exec(part);
+    if (m) return Boolean(item) && item[n(m[1])] !== undefined;
+    m = /^attribute_type\((#\w+), (:\w+)\)$/.exec(part);
+    if (m) return Boolean(item) && v(m[2]) === 'NULL' && item[n(m[1])] === null;
+    m = /^size\((#\w+)\) = (:\w+)$/.exec(part);
+    if (m) return Boolean(item) && sizeOf(item[n(m[1])]) === v(m[2]);
+    m = /^(#\w+) = (:\w+)$/.exec(part);
+    if (m) return Boolean(item) && isDeepStrictEqual(item[n(m[1])], v(m[2]));
+    throw new Error(`unknown condition ${part}`);
+  });
+}
+const conditionFailed = () => Object.assign(new Error('The conditional request failed'), { name: 'ConditionalCheckFailedException' });
 /**
  * The write mode, against an in-memory markers table and links table (a
  * fake DynamoDB client that evaluates the script's conditions, also
- * size()) and an in-memory links store for the plan's reads. Every write
- * goes through `beforeWrite`, which can fail it or change the tables first,
- * as another writer would. No AWS call.
+ * size(), and transactions) and an in-memory links store for the plan's
+ * reads. Every write (each action of a transaction) goes through
+ * `beforeWrite`, which can fail it or change the tables first, as another
+ * writer would. No AWS call.
  */
-const LINKS = 'chronas-links';
 function memoryDb({ markers = [], links = {} } = {}) {
   const table = new Map(markers.map(m => [m._id, structuredClone(m)]));
   const items = new Map(Object.entries(links).map(([ref, item]) => [ref, { entityRef: ref, ...structuredClone(item) }]));
-  const conditionFailed = () => Object.assign(new Error('The conditional request failed'), { name: 'ConditionalCheckFailedException' });
-  const sizeOf = value => (Array.isArray(value) ? value.length : value && typeof value === 'object' ? Object.keys(value).length : typeof value === 'string' ? value.length : undefined);
-  const check = (item, input) => {
-    const n = k => input.ExpressionAttributeNames[k];
-    const v = k => input.ExpressionAttributeValues[k];
-    return !input.ConditionExpression || input.ConditionExpression.split(' AND ').every((part) => {
-      let m = /^attribute_not_exists\((#\w+)\)$/.exec(part);
-      if (m) return !item || item[n(m[1])] === undefined;
-      m = /^attribute_exists\((#\w+)\)$/.exec(part);
-      if (m) return Boolean(item) && item[n(m[1])] !== undefined;
-      m = /^attribute_type\((#\w+), (:\w+)\)$/.exec(part);
-      if (m) return Boolean(item) && v(m[2]) === 'NULL' && item[n(m[1])] === null;
-      m = /^size\((#\w+)\) = (:\w+)$/.exec(part);
-      if (m) return Boolean(item) && sizeOf(item[n(m[1])]) === v(m[2]);
-      m = /^(#\w+) = (:\w+)$/.exec(part);
-      if (m) return Boolean(item) && isDeepStrictEqual(item[n(m[1])], v(m[2]));
-      throw new Error(`unknown condition ${part}`);
-    });
-  };
   const db = {
     table,
     items,
@@ -829,11 +831,29 @@ function memoryDb({ markers = [], links = {} } = {}) {
           const item = store.get(input.Key[key]);
           return { Item: item ? structuredClone(item) : undefined };
         }
+        if (command instanceof TransactWriteCommand) {
+          const actions = input.TransactItems.map((action) => {
+            const [op, opInput] = Object.entries(action)[0];
+            const opKey = opInput.TableName === LINKS ? 'entityRef' : '_id';
+            return { op, input: opInput, store: opInput.TableName === LINKS ? items : table, id: op === 'Put' ? opInput.Item[opKey] : opInput.Key[opKey] };
+          });
+          for (const a of actions) {
+            if (db.beforeWrite) await db.beforeWrite(a.op === 'ConditionCheck' ? 'ConditionCheck' : `${a.op}Command`, a.id, a.input.TableName);
+            db.writes.push([a.op === 'ConditionCheck' ? 'ConditionCheck' : `${a.op}Command`, a.input]);
+          }
+          const reasons = actions.map(a => ({ Code: conditionHolds(a.store.get(a.id), a.input) ? 'None' : 'ConditionalCheckFailed' }));
+          if (reasons.some(r => r.Code !== 'None')) throw Object.assign(new Error('Transaction cancelled'), { name: 'TransactionCanceledException', CancellationReasons: reasons });
+          for (const a of actions) {
+            if (a.op === 'Put') a.store.set(a.id, structuredClone(a.input.Item));
+            else if (a.op === 'Delete') a.store.delete(a.id);
+          }
+          return {};
+        }
         const id = command instanceof PutCommand ? input.Item[key] : input.Key[key];
         if (db.beforeWrite) await db.beforeWrite(command.constructor.name, id, input.TableName);
         db.writes.push([command.constructor.name, input]);
         const item = store.get(id);
-        if (!check(item, input)) throw conditionFailed();
+        if (!conditionHolds(item, input)) throw conditionFailed();
         if (command instanceof PutCommand) store.set(id, structuredClone(input.Item));
         else if (command instanceof DeleteCommand) store.delete(id);
         else if (command instanceof UpdateCommand) {
@@ -1089,11 +1109,18 @@ describe('## import-wikidata-story: write mode, backup and revert (#17)', () => 
     expect(linkWrites.map(([name, input]) => [name, input.Item.entityRef])).to.deep.equal([
       ['PutCommand', '0:Peter_II_of_Aragon'], ['PutCommand', '0:James_I_of_Aragon'], ['PutCommand', '0:Battle_of_Las_Navas_de_Tolosa'], ['PutCommand', '1:ae|ruler|ARA']
     ]);
+    // On each attribute as read, the lists compared in full.
     expect(linkWrites.map(([, input]) => input.ConditionExpression)).to.deep.equal([
-      'attribute_exists(#ref) AND size(#s0) = :n0 AND size(#s1) = :n1', 'attribute_not_exists(#ref)', 'attribute_not_exists(#ref)',
-      'attribute_exists(#ref) AND size(#s0) = :n0 AND size(#s1) = :n1'
+      'attribute_exists(#ref) AND #s0 = :o0 AND #s1 = :o1', 'attribute_not_exists(#ref)', 'attribute_not_exists(#ref)',
+      'attribute_exists(#ref) AND #s0 = :o0 AND #s1 = :o1'
     ]);
-    expect(linkWrites[3][1].ExpressionAttributeValues).to.deep.equal({ ':n0': 1, ':n1': 1 });
+    expect(linkWrites[3][1].ExpressionAttributeValues).to.deep.equal({ ':o0': INITIAL.links['1:ae|ruler|ARA'].markers, ':o1': INITIAL.links['1:ae|ruler|ARA'].metadata });
+    // Each marker's links item in one transaction with the check of the marker's wd.
+    expect(db.writes.filter(([name]) => name === 'ConditionCheck').map(([, input]) => [input.Key._id, input.ConditionExpression, input.ExpressionAttributeValues])).to.deep.equal([
+      ['Peter_II_of_Aragon', 'attribute_exists(#id) AND #wd = :wd', { ':wd': 'Q11' }],
+      ['James_I_of_Aragon', 'attribute_exists(#id) AND #wd = :wd', { ':wd': 'Q12' }],
+      ['Battle_of_Las_Navas_de_Tolosa', 'attribute_exists(#id) AND #wd = :wd', { ':wd': 'Q2' }]
+    ]);
     expect(db.state().links['1:ae|ruler|ARA']).to.deep.equal({
       markers: [['Battle_of_Muret', 'a'], ['Peter_II_of_Aragon', 'b'], ['James_I_of_Aragon', 'b'], ['Battle_of_Las_Navas_de_Tolosa', 'b']],
       metadata: [['e_x', 'e']]
@@ -1224,11 +1251,12 @@ describe('## import-wikidata-story: write mode, backup and revert (#17)', () => 
     expect(invalidations).to.deep.equal([[['markers', 'metadata'], { distributionId: 'EDIST' }]]);
     const deletes = db.writesTo(MarkerDynamo.tableName).filter(([name]) => name === 'DeleteCommand').map(([, input]) => input);
     expect(deletes.map(d => d.Key._id)).to.deep.equal(['James_I_of_Aragon', 'Battle_of_Las_Navas_de_Tolosa']);
-    // On every field as created: scalars by value, lists and maps by size.
+    // On every field as created, lists and maps compared in full.
     const [james] = deletes;
     expect(james.ConditionExpression.split(' AND ')).to.have.length(Object.keys(james.ExpressionAttributeNames).length);
     expect(Object.values(james.ExpressionAttributeNames)).to.include.members(['_id', 'name', 'type', 'year', 'origin', 'wd', 'ln', 'coo', 'img']);
-    expect(james.ConditionExpression).to.include('size(#a');
+    expect(james.ConditionExpression).to.not.include('size(');
+    expect(Object.values(james.ExpressionAttributeValues)).to.deep.include({ ca: 'Jaume I', en: 'James I of Aragon' }).and.to.deep.include([1, 2]);
   });
 
   it('--revert leaves a new marker that is not the import\'s any more and a link whose type changed', async () => {
@@ -1282,10 +1310,33 @@ describe('## import-wikidata-story: write mode, backup and revert (#17)', () => 
         linksStore: { getLinked: async ref => ({ markers: [], metadata: [], ...(await get(LINKS, { entityRef: ref })) }) }
       };
       let failRuler = true;
+      // dynalite has no transactions and compares no list or map in a
+      // condition (DynamoDB does: EQ is supported for all data types,
+      // including lists and maps). Such a write is checked here, against a
+      // consistent read of dynalite's item, and sent without its condition;
+      // every other write goes to dynalite as it is.
+      const keyOf = input => (input.TableName === LINKS ? 'entityRef' : '_id');
+      const itemOf = async input => get(input.TableName, { [keyOf(input)]: input.Item ? input.Item[keyOf(input)] : input.Key[keyOf(input)] });
+      const unconditioned = input => Object.fromEntries(Object.entries(input).filter(([k]) => !['ConditionExpression', 'ExpressionAttributeNames', 'ExpressionAttributeValues'].includes(k)));
+      const comparesDocuments = input => Object.values(input.ExpressionAttributeValues || {}).some(v => v !== null && typeof v === 'object');
+      const send = async (command) => {
+        if (failRuler && command instanceof PutCommand && command.input.Item.entityRef === '1:ae|ruler|ARA') throw new Error('connection lost');
+        if (!(command instanceof PutCommand || command instanceof DeleteCommand) || !comparesDocuments(command.input)) return doc.send(command);
+        if (!conditionHolds(await itemOf(command.input), command.input)) throw conditionFailed();
+        return doc.send(new command.constructor(unconditioned(command.input)));
+      };
       const client = {
         send: async (command) => {
-          if (failRuler && command instanceof PutCommand && command.input.Item.entityRef === '1:ae|ruler|ARA') throw new Error('connection lost');
-          return doc.send(command);
+          if (!(command instanceof TransactWriteCommand)) return send(command);
+          const actions = command.input.TransactItems.map(action => Object.entries(action)[0]);
+          const reasons = [];
+          for (const [, input] of actions) reasons.push({ Code: conditionHolds(await itemOf(input), input) ? 'None' : 'ConditionalCheckFailed' });
+          if (reasons.some(r => r.Code !== 'None')) throw Object.assign(new Error('Transaction cancelled'), { name: 'TransactionCanceledException', CancellationReasons: reasons });
+          for (const [op, input] of actions) {
+            if (op === 'Put') await send(new PutCommand(unconditioned(input)));
+            else if (op === 'Delete') await send(new DeleteCommand(unconditioned(input)));
+          }
+          return {};
         }
       };
       const options = second => ({ error: () => {}, models, sparql: sparql(), client, reportRoot: path.join(dir, 'reports'), backupRoot: path.join(dir, 'backups'), now: new Date(Date.UTC(2026, 11, 16, 14, 0, second)), invalidate: async () => true });
@@ -1313,6 +1364,101 @@ describe('## import-wikidata-story: write mode, backup and revert (#17)', () => 
     }
   });
 
+  it('applies and reverts links items with legacy entries [id] (links added before 2026-12-09), and reads its backup back before the first write', async () => {
+    const LEGACY = {
+      ...INITIAL,
+      links: {
+        '1:ae|ruler|ARA': { markers: [['Battle_of_Muret', 'a'], ['Alfons_IV']], metadata: [['e_x', 'e']] },
+        '0:Peter_II_of_Aragon': { markers: [], metadata: [['ae|ruler|ARA']] }
+      }
+    };
+    const db = memoryDb(LEGACY);
+    expect(await run(db, APPLY)).to.equal(true);
+    expect(db.state().links['0:Peter_II_of_Aragon']).to.deep.equal({ markers: [], metadata: [['ae|ruler|ARA', 'b']] });
+    expect(db.state().links['1:ae|ruler|ARA'].markers.slice(0, 2)).to.deep.equal([['Battle_of_Muret', 'a'], ['Alfons_IV']]);
+    expect(await run(db, ['--revert', backups()[0], '--confirm'])).to.equal(true);
+    // Peter's entry is [id] again, not [id, undefined].
+    expect(db.state()).to.deep.equal(memoryDb(LEGACY).state());
+
+    // An entry --revert would refuse: nothing is written.
+    const odd = memoryDb({ ...INITIAL, links: { ...INITIAL.links, '1:ae|ruler|ARA': { markers: [['Battle_of_Muret', 'a', 'x']], metadata: [] } } });
+    const p = await plan({ models: modelsOf(odd), sparql: sparql() });
+    const result = await apply(p, { client: odd.client, log: () => {}, backupRoot: path.join(dir, 'backups') });
+    expect(result.error.message).to.match(/^The backup would not revert, nothing written: .*the links item of "1:ae\|ruler\|ARA" as read is missing or not a links item/);
+    expect(odd.writes).to.deep.equal([]);
+  });
+
+  it('never overwrites a links item in which an entry was replaced or retyped since it was read (the same lengths), in the write mode and in the revert', async () => {
+    const db = memoryDb(INITIAL);
+    db.beforeWrite = async (name, id) => {
+      if (id === '1:ae|ruler|ARA' && db.beforeWrite) {
+        db.beforeWrite = null;
+        db.items.get('1:ae|ruler|ARA').metadata[0] = ['e_y', 'e'];
+      }
+    };
+    const lines = [];
+    expect(await run(db, APPLY, lines)).to.equal(true);
+    expect(lines.join('\n')).to.include('skipped link 1:ae|ruler|ARA: its links item changed since the backup');
+    expect(db.state().links['1:ae|ruler|ARA']).to.deep.equal({ markers: [['Battle_of_Muret', 'a']], metadata: [['e_y', 'e']] });
+
+    const done = memoryDb(INITIAL);
+    await run(done, APPLY);
+    const file = backups().at(-1);
+    done.beforeWrite = async (name, id) => {
+      if (id === '1:ae|ruler|ARA' && done.beforeWrite) {
+        done.beforeWrite = null;
+        done.items.get('1:ae|ruler|ARA').markers[0] = ['Battle_of_Muret', 'e'];
+      }
+    };
+    const result = await revert(file, { client: done.client, log: () => {} });
+    expect(result.left).to.include('links item 1:ae|ruler|ARA');
+    expect(done.state().links['1:ae|ruler|ARA'].markers).to.have.length(4);
+    expect(done.state().links['1:ae|ruler|ARA'].markers[0]).to.deep.equal(['Battle_of_Muret', 'e']);
+  });
+
+  it('links no marker that is gone or got another wd between its write and its links item (one transaction)', async () => {
+    const db = memoryDb(INITIAL);
+    const p = await plan({ models: modelsOf(db), sparql: sparql() });
+    db.beforeWrite = async (name, id) => { if (name === 'ConditionCheck' && id === 'James_I_of_Aragon') db.table.get(id).wd = 'Q99'; };
+    const lines = [];
+    const result = await apply(p, { client: db.client, log: l => lines.push(l), backupRoot: path.join(dir, 'backups') });
+    expect(result).to.include({ created: 2, linked: 2, error: null });
+    expect(result.skipped).to.deep.equal([{ _id: 'James_I_of_Aragon', step: 'link' }]);
+    expect(lines.join('\n')).to.include('skipped link James_I_of_Aragon: the marker is gone or its wd changed just before the link');
+    expect(db.state().links).to.not.have.property('0:James_I_of_Aragon');
+    expect(db.state().links['1:ae|ruler|ARA'].markers.map(e => e[0])).to.deep.equal(['Battle_of_Muret', 'Peter_II_of_Aragon', 'Battle_of_Las_Navas_de_Tolosa']);
+  });
+
+  it('measures a links item as it is written, with the attributes it keeps', async () => {
+    const db = memoryDb(INITIAL);
+    const p = await plan({ models: modelsOf(db), sparql: sparql() });
+    db.items.get('1:ae|ruler|ARA').note = 'x'.repeat(LINK_ITEM_MAX_BYTES);
+    const result = await apply(p, { client: db.client, log: () => {}, backupRoot: path.join(dir, 'backups') });
+    expect(result.error.message).to.equal('Refusing to write anything: the links item of 1:ae|ruler|ARA would be over 390000 bytes');
+    expect(db.writes).to.deep.equal([]);
+
+    const kept = memoryDb(INITIAL);
+    kept.items.get('1:ae|ruler|ARA').note = 'kept';
+    expect(await run(kept, APPLY)).to.equal(true);
+    expect(kept.items.get('1:ae|ruler|ARA')).to.include({ note: 'kept' });
+    const [, put] = kept.writesTo(LINKS).find(([, input]) => input.Item?.entityRef === '1:ae|ruler|ARA');
+    expect(put.ConditionExpression).to.equal('attribute_exists(#ref) AND #s0 = :o0 AND #s1 = :o1 AND #s2 = :o2');
+    expect(put.ExpressionAttributeNames['#s2']).to.equal('note');
+  });
+
+  it('--revert keeps a new marker whose list or map changed (the same size) between its read and the delete', async () => {
+    const db = memoryDb(INITIAL);
+    await run(db, APPLY);
+    db.beforeWrite = async (name, id) => {
+      if (name === 'DeleteCommand' && id === 'James_I_of_Aragon') db.table.get(id).ln = { ca: 'Jaume I', en: 'James the Conqueror' };
+    };
+    const lines = [];
+    const result = await revert(backups()[0], { client: db.client, log: l => lines.push(l) });
+    expect(result).to.include({ deleted: 1, error: null });
+    expect(lines.join('\n')).to.include('left James_I_of_Aragon: changed during the revert');
+    expect(db.table.get('James_I_of_Aragon').ln.en).to.equal('James the Conqueror');
+  });
+
   it('--revert refuses a file that is not a backup of this import, before any write', async () => {
     const db = memoryDb(INITIAL);
     await run(db, APPLY);
@@ -1330,7 +1476,10 @@ describe('## import-wikidata-story: write mode, backup and revert (#17)', () => 
       [{ ...backup, markers: ['x'] }, /the markers as read are not a list of markers/],
       [{ ...backup, markers: [{ ...PETER, end: 5 }] }, /the completed marker "Peter_II_of_Aragon"/],
       [{ ...backup, completes: [{ ...backup.completes[0], add: { ...PETER_ADD, img: 'https://example.org/x.jpg' } }] }, /the completed marker "Peter_II_of_Aragon"/],
-      [{ ...backup, completes: [{ ...backup.completes[0], add: { ...PETER_ADD, wd: 'Q12' } }] }, /the completed marker "Peter_II_of_Aragon"/]
+      [{ ...backup, completes: [{ ...backup.completes[0], add: { ...PETER_ADD, wd: 'Q12' } }] }, /the completed marker "Peter_II_of_Aragon"/],
+      // Damaged: an action listed twice.
+      [{ ...backup, creates: [...backup.creates, backup.creates[0]] }, /a marker is listed twice/],
+      [{ ...backup, addLinks: [...backup.addLinks, backup.addLinks[0]] }, /a link is listed twice/]
     ];
     const writes = db.writes.length;
     for (const [content, message] of cases) {
