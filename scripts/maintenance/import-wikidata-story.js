@@ -153,6 +153,9 @@
  *
  * The tables are in eu-west-1, which the client uses unless AWS_REGION names
  * another region; prefix the command with AWS_REGION=eu-west-1 then.
+ *
+ * Runbook (checks before and after, undo, cost): docs/WIKIDATA_IMPORT.md.
+ * Run it only once the API that knows the types wp and wb is live.
  */
 
 import crypto from 'crypto';
