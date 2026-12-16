@@ -6,6 +6,7 @@ import * as linksStore from '../models/dynamo/links-store.js';
 import APIError from '../helpers/APIError.js';
 import passError, { logLateError } from '../helpers/pass-error.js';
 import { publicCacheControl } from '../helpers/edge-cache.js';
+import { hasParticipant, renameParticipant } from '../helpers/war-participants.js';
 import { MAX_YEAR } from '../helpers/read-params.js';
 import { config } from '../../config/config.js';
 
@@ -109,17 +110,12 @@ async function moveLinksAndParticipants({ typeDim, toReplace, replaceWith, start
   // War participants are rulers: a culture or religion with the same key as a
   // ruler must not rename it.
   if (typeDim !== 'ruler') return;
-  const has = (war, name) => [0, 1].some(side => Array.isArray(war.data?.participants?.[side]) && war.data.participants[side].includes(name));
   const wars = await Metadata.findBySubtypeBetweenYears('ew', +start + 1, +end - 1);
-  for (const found of wars.filter(war => has(war, toReplace))) {
+  for (const found of wars.filter(war => hasParticipant(war, toReplace))) {
     // The index can lag behind the table: change what the table holds now.
     const war = await Metadata.findById(found._id).exec();
-    if (!war || !has(war, toReplace)) continue;
-    for (const side of [0, 1]) {
-      const names = war.data.participants[side];
-      const at = Array.isArray(names) ? names.indexOf(toReplace) : -1;
-      if (at !== -1) names[at] = replaceWith;
-    }
+    if (!war || !hasParticipant(war, toReplace)) continue;
+    renameParticipant(war, toReplace, replaceWith);
     war.markModified('data');
     await war.save();
   }
