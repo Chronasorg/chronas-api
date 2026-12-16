@@ -244,10 +244,10 @@ describe('## import-wikidata-story: dry run of the Wikidata import (#17)', () =>
       ]);
       expect(p.completes).to.deep.equal([
         {
-          _id: 'Peter_II_of_Aragon', type: 'p', wd: 'Q11', fields: ['ln', 'end', 'wd', 'img'],
+          _id: 'Peter_II_of_Aragon', type: 'p', year: 1178, cooBefore: [-0.88, 41.65], wd: 'Q11', fields: ['ln', 'end', 'wd', 'img'],
           add: { ln: { en: 'Peter II of Aragon', es: 'Pedro II de Aragón' }, end: 1213, wd: 'Q11', img: commonsImageUrl(pic('Q11.jpg').value) }
         },
-        { _id: 'Battle_of_Muret', type: 'b', wd: 'Q1', fields: [], add: {} }
+        { _id: 'Battle_of_Muret', type: 'b', year: 1213, cooBefore: [1.27, 43.46], wd: 'Q1', fields: [], add: {} }
       ]);
       expect(p.links).to.deep.equal(['Peter_II_of_Aragon', 'James_I_of_Aragon', 'Battle_of_Las_Navas_de_Tolosa'].map(id => ({
         ruler: 'ARA', source: '1:ae|ruler|ARA', target: `0:${id}`, type1: 'b', type2: 'b'
@@ -283,6 +283,11 @@ describe('## import-wikidata-story: dry run of the Wikidata import (#17)', () =>
       expect(p.creates).to.deep.equal([]);
       expect(p.completes[0].fields).to.deep.equal(['ln', 'end', 'wd', 'img', 'coo']);
       expect(p.completes[0].add).to.not.have.any.keys('year', 'type', 'origin', 'name');
+      expect(p.completes[0]).to.include({ year: null, cooBefore: null });
+      const out = [];
+      printPlan(p, { log: line => out.push(line) });
+      expect(out.join('\n')).to.include('Existing markers that get coordinates (check each; they may show on the map there): 1')
+        .and.include(`  Someone (undefined, year null): null -> ${JSON.stringify(p.completes[0].add.coo)}`);
       expect(Object.keys(missingFields({}, { qid: 'Q1', ln: { en: 'x' }, end: 2, img: 'i', coo: [1, 2], year: 1 }))).to.deep.equal(COMPLETABLE_FIELDS);
     });
 
@@ -638,6 +643,18 @@ describe('## import-wikidata-story: dry run of the Wikidata import (#17)', () =>
       expect(n).to.equal(2);
       expect(rerun.stats).to.include({ requests: 1, cacheHits: 1 });
     });
+
+    it('offline: answers from the cache only and fails a query it has no answer for, without a request', async () => {
+      let n = 0;
+      const fetchImpl = async () => { n += 1; return ok([{ x: n }]); };
+      await createSparqlClient({ fetchImpl, sleep, now, cacheDir }).query('SELECT 1');
+      const offline = createSparqlClient({ fetchImpl, sleep, now, cacheDir, offline: true });
+      expect(await offline.query('SELECT 1')).to.deep.equal([{ x: 1 }]);
+      const error = await offline.query('SELECT 2').catch(e => e);
+      expect(error.message).to.match(/^No cached Wikidata answer/);
+      expect(n).to.equal(1);
+      expect(offline.stats).to.include({ requests: 0, cacheHits: 1 });
+    });
   });
 
   describe('findByIdsComplete of the models', () => {
@@ -732,6 +749,16 @@ describe('## import-wikidata-story: dry run of the Wikidata import (#17)', () =>
         const error = await main(argv, () => {}, { models: untouchable, sparql: noQueries, reportRoot, client: untouchableClient }).catch(e => e);
         expect(error.message).to.equal(message);
       }
+    });
+
+    it('sends no Wikidata query in the write mode or with --offline, only in a plain dry run', async () => {
+      const seen = [];
+      const createSparql = (opts) => { seen.push(opts.offline); throw new Error('stop'); };
+      for (const argv of [['--apply', '--confirm'], ['--offline'], []]) {
+        const error = await main(argv, () => {}, { models: untouchable, reportRoot, client: untouchableClient, createSparql }).catch(e => e);
+        expect(error.message).to.equal('stop');
+      }
+      expect(seen).to.deep.equal([true, true, false]);
     });
 
     it('refuses an unknown argument', async () => {

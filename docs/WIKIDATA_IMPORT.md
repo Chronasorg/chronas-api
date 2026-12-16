@@ -57,61 +57,113 @@ header in the Ruler tab of the chronas.org drawer.
 
 ## Before
 
-1. **The API of this change is live.** The import needs the API code that knows `wp`/`wb`
-   (merged to `master`, `deploy-prod.yml` green, `curl -s https://api.chronas.org/v1/version`
-   shows the version of that deploy). The code before it answers `wp`/`wb` markers to
-   `/v1/markers` requests without a year (a Scan of all types) and passes none of
-   the new fields to getLinked.
-2. Credentials for `chronas-prod`; the tables are in eu-west-1: in a shell whose
-   `AWS_REGION` names another region, prefix every command with `AWS_REGION=eu-west-1`.
-3. Note the numbers to compare afterwards:
+1. **One shell for the whole import**, in a clean checkout of `origin/master` (the
+   commit that is live, see 2.). Every command below goes through these functions.
+   Each check below fails with a non-zero exit (and prints `OK` when it passes): stop
+   at the first that fails.
 
    ```bash
-   # the map: number of markers of a year, and no wp/wb among them (expect 0)
-   curl -s 'https://api.chronas.org/v1/markers?year=1805' | jq 'length'
-   curl -s 'https://api.chronas.org/v1/markers?year=1805' \
-     | jq '[.. | objects | select(.type == "wp" or .type == "wb")] | length'
+   # Production only: eu-west-1, the profile chronas-prod, and none of the overrides
+   # the DynamoDB client honours (DYNAMODB_ENDPOINT, DYNAMODB_TABLE_PREFIX, `region`,
+   # key variables of another account).
+   prod() {
+     env -u DYNAMODB_ENDPOINT -u DYNAMODB_TABLE_PREFIX -u region -u AWS_DEFAULT_REGION \
+       -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN \
+       AWS_PROFILE=chronas-prod AWS_REGION=eu-west-1 "$@"
+   }
+   # One Wikidata cache that survives a reboot, for the dry run and the write run.
+   CACHE="$HOME/history-map-import/wikidata"
+   imp() { prod node scripts/maintenance/import-wikidata-story.js --cache-dir "$CACHE" "$@"; }
+   # Fails on 4xx/5xx and on a network error (curl -s alone does not).
+   api() { curl --fail-with-body --show-error --silent "https://api.chronas.org/v1/$1"; }
+   CHECK=reports/wikidata-check; mkdir -p "$CHECK"
+
+   # The account is production.
+   test "$(prod aws sts get-caller-identity --query Account --output text)" = 937826731833 && echo OK
+   ```
+
+2. **The API of this change is live.** The import needs the API code that knows `wp`/`wb`:
+   the code before it answers `wp`/`wb` markers to `/v1/markers` requests without a
+   year (a Scan of all types) and passes none of the new fields to getLinked. Before
+   the import no `wp`/`wb` marker exists, so no HTTP answer can tell the two versions
+   apart: check the deployed commit.
+
+   ```bash
+   git fetch origin
+   LIVE=$(api version | jq -er '.commit | select(test("^[0-9a-f]{7}$"))')
+   # the live commit is origin/master, and origin/master is this checkout
+   test "$LIVE" = "$(git rev-parse origin/master | cut -c1-7)" && echo OK
+   test "$(git rev-parse HEAD)" = "$(git rev-parse origin/master)" && echo OK
+   # it has the no-year filter and the opt-in types
+   git grep -qF "OPT_IN_MARKER_TYPES.includes(m.type)" "$LIVE" -- server/models/dynamo/marker.dynamo.js && echo OK
+   git grep -qF "export const OPT_IN_MARKER_TYPES = ['wp', 'wb']" "$LIVE" -- server/models/dynamo/marker.dynamo.js && echo OK
+   ```
+
+   `deploy-prod.yml` must be green for that commit (it rolls back a failed deploy, and
+   then `/v1/version` shows the commit before).
+3. Save the answers to compare afterwards (`jq -e` prints `true`, and fails when the
+   answer is not as expected):
+
+   ```bash
+   # the map: the markers of a year, none of them wp/wb
+   api 'markers?year=1805' > "$CHECK/before-1805.json"
+   jq -e 'type == "array" and length > 0
+          and ([.. | objects | select(.type == "wp" or .type == "wb")] | length == 0)' "$CHECK/before-1805.json"
    # what a sample ruler links today
-   curl -s 'https://api.chronas.org/v1/metadata/links/getLinked?source=1:ae%7Cruler%7CARA' \
-     | jq '{map: (.map | length), media: (.media | length)}'
+   api 'metadata/links/getLinked?source=1:ae%7Cruler%7CARA' > "$CHECK/before-ARA.json"
+   jq -e '(.map | type == "array") and (.media | type == "array")' "$CHECK/before-ARA.json"
    ```
 
 4. **Dry run of a sample**, then of every ruler (nothing is written; the report goes
    to the gitignored `reports/<timestamp>-import-wikidata-story.json`):
 
    ```bash
-   AWS_PROFILE=chronas-prod node scripts/maintenance/import-wikidata-story.js --ruler ARA --ruler CAS
-   AWS_PROFILE=chronas-prod node scripts/maintenance/import-wikidata-story.js
-   AWS_PROFILE=chronas-prod node scripts/maintenance/import-wikidata-story.js --all   # every entry, not the first 20
+   imp --ruler ARA --ruler CAS
+   imp --all          # every ruler; --all prints every entry, not the first 20 of each list
+   REPORT=$(ls -t reports/*-import-wikidata-story.json | head -1)
    ```
 
-   The Wikidata answers are kept in `<os tmpdir>/history-map-import/wikidata`
-   (`--cache-dir <dir>` for another folder), so a second run sends no query again and
-   the write run uses the same data as the dry run you checked. Delete the folder for
-   fresh data. The first full run takes a while (at most one query per second).
+   The Wikidata answers are kept in `$CACHE`, one file per query, so a second run
+   sends no query again. The write run (`--apply`) and `--offline` send **no** query:
+   a query whose answer is not in the cache stops the run before anything is written,
+   so the write run uses exactly the data of the dry run you checked (a ruler or
+   marker that changed in the table since then can change a query; then do the dry
+   run again). Delete the folder for fresh data. The first full run takes a while (at
+   most one query per second).
 
 5. Check the dry run:
    - the counts lines: `Rulers`, `Candidates`, `Selected`, `Create` (wp/wb),
      `Complete` (conflicts), `Links to add`, `Ambiguous`. `Link items over 300000
      bytes` must say `0 over 390000` (the write mode refuses anything else);
    - a sample of rulers in the report, e.g.
-     `jq '.rulers[] | select(.id == "ARA")' reports/<file>.json` and
-     `jq '[.rulers[] | select(.selected > 0)] | length' reports/<file>.json`;
+     `jq '.rulers[] | select(.id == "ARA")' "$REPORT"` and
+     `jq '[.rulers[] | select(.selected > 0)] | length' "$REPORT"`;
      look at the people and battles of two or three rulers you know (`.creates`,
      `.completes`, `.links`);
-   - existing markers that get coordinates (they may then show on the map at
-     their place):
-     `jq '[.completes[] | select(.fields | index("coo"))] | length' reports/<file>.json`;
+   - **existing markers that get coordinates.** They keep their type and year, so
+     with a coordinate they may show on today's map at that place. The dry run lists
+     each of them (`Existing markers that get coordinates`); the same from the report:
+
+     ```bash
+     jq '[.completes[] | select(.fields | index("coo"))
+          | {_id, type, year, before: .cooBefore, coo: .add.coo}]' "$REPORT"
+     ```
+
+     Apply only when this list is empty or you checked **every** entry (the place
+     fits that marker and its year). If one is wrong, do not apply: give the marker
+     its right `coo` in Chronas first (the import leaves a marker with a coordinate
+     pair alone) or correct the item in Wikidata and delete `$CACHE`, then do the dry
+     run again;
    - `Conflicts` and `Ambiguous` are left out; nothing to do unless they look wrong.
 
 ## Apply
 
 ```bash
-AWS_PROFILE=chronas-prod node scripts/maintenance/import-wikidata-story.js --apply --confirm
+imp --apply --confirm
 ```
 
 `--apply` without `--confirm` is refused before anything is read. The run does the dry
-run again, writes its report, then:
+run again (from the cache only, see above), writes its report, then:
 
 1. reads every links item it will change again (ConsistentRead) and writes the
    backup `infra/backups/<timestamp>-import-wikidata-story-backup.json` (0600,
@@ -124,55 +176,80 @@ run again, writes its report, then:
    that it is unchanged since the backup;
 5. invalidates `/v1/markers*` and `/v1/metadata*` on CloudFront `E1KTIK2H0W8J2Q`
    (`--distribution-id <id>` or `CLOUDFRONT_DISTRIBUTION_ID` for another), also after
-   a run that stopped at an error.
+   a run that stopped at an error. It prints `invalidation <id>`.
 
-It prints `Revert with: --revert <backup> --confirm`; keep that file. Anything skipped
-(a marker that appeared or changed since it was read) is reported. A stopped run is
-continued by running the same command again: the next dry run finds what was written.
+It prints `Revert with: --revert <backup> --confirm`; **keep every backup file**. Anything
+skipped (a marker that appeared or changed since it was read) is reported. A stopped run
+is continued by running the same command again: the next dry run finds what was
+written. Each run writes a backup of its own (see Undo).
 
 ## After
 
+First wait until CloudFront has completed the invalidation (until then it may answer
+the cached responses of before the import, which would pass the map checks for the
+wrong reason):
+
 ```bash
-# a dry run again (the same cache): Create 0, Links to add 0, every complete unchanged
-AWS_PROFILE=chronas-prod node scripts/maintenance/import-wikidata-story.js
-
-# the map unchanged: the same number as before, and 0 wp/wb
-curl -s 'https://api.chronas.org/v1/markers?year=1805' | jq 'length'
-curl -s 'https://api.chronas.org/v1/markers?year=1805' \
-  | jq '[.. | objects | select(.type == "wp" or .type == "wb")] | length'
-
-# the sample ruler links the new entries, with the new fields
-curl -s 'https://api.chronas.org/v1/metadata/links/getLinked?source=1:ae%7Cruler%7CARA' \
-  | jq '[(.map + .media)[] | .properties | select(.origin == "wikidata")] | unique_by(.w) | length'
-curl -s 'https://api.chronas.org/v1/metadata/links/getLinked?source=1:ae%7Cruler%7CARA' \
-  | jq '[(.map + .media)[] | .properties | select(.wd)] | unique_by(.w) | .[:3]
-        | map({n, w, y, t, end, wd, origin, img, ln: (.ln | keys)})'
-
-# the new types are there when asked for
-curl -s 'https://api.chronas.org/v1/markers?types=wp,wb&year=1805' | jq 'length'
+prod aws cloudfront wait invalidation-completed --distribution-id E1KTIK2H0W8J2Q --id <invalidation id>
 ```
 
-The invalidation needs 10–100 s after the script ends. chronas.org calls getLinked
-only for epics (`1:e_...`), so before the frontend's story change the site looks the
-same. The DynamoDB read alarms may fire during the run.
+```bash
+# a dry run again (the same cache, no query): Create 0, Links to add 0, every complete unchanged
+imp --offline
+
+# the map unchanged: the same markers as before, and 0 wp/wb
+api 'markers?year=1805' > "$CHECK/after-1805.json"
+jq -e 'type == "array" and length > 0
+       and ([.. | objects | select(.type == "wp" or .type == "wb")] | length == 0)' "$CHECK/after-1805.json"
+diff <(jq -S '[.[]._id] | sort' "$CHECK/before-1805.json") <(jq -S '[.[]._id] | sort' "$CHECK/after-1805.json") && echo OK
+# (a difference may only be markers of the reviewed coordinates list, or edits made meanwhile)
+
+# the request without a year (the one the old code answered with wp/wb): none of them
+api 'markers?limit=10000' | jq -e 'type == "array" and length > 0
+       and ([.. | objects | select(.type == "wp" or .type == "wb")] | length == 0)'
+
+# the sample ruler links the new entries, as many as the report created for it
+api 'metadata/links/getLinked?source=1:ae%7Cruler%7CARA' > "$CHECK/after-ARA.json"
+LINKED=$(jq -e '[(.map + .media)[] | .properties | select(.origin == "wikidata")] | unique_by(.w) | length' "$CHECK/after-ARA.json")
+PLANNED=$(jq -e '[.creates[] | select(.rulers | index("ARA"))] | length' "$REPORT")
+test "$LINKED" -gt 0 && test "$LINKED" -eq "$PLANNED" && echo OK
+# (fewer only by the creates the apply run reported as skipped)
+# with the new fields
+jq -e '[(.map + .media)[] | .properties | select(.origin == "wikidata")] | unique_by(.w) | .[:3]
+       | map({n, w, y, t, end, wd, origin, img, ln: ((.ln // {}) | keys)})
+       | (length > 0) and all(.[]; (.wd | test("^Q[0-9]+$")) and (.t == "wp" or .t == "wb"))' \
+  "$CHECK/after-ARA.json"
+
+# the new types are there when asked for
+api 'markers?types=wp,wb&year=1805' | jq -e 'type == "array" and length > 0'
+```
+
+chronas.org calls getLinked only for epics (`1:e_...`), so before the frontend's story
+change the site looks the same. The DynamoDB read alarms may fire during the run.
 
 ## Undo
 
+Every run (also a continuation of a stopped one) has its own backup, which names only
+what that run planned: a marker the first run planned to create but found created by
+someone else, and a later run completed, is in the later backup only. Revert **every**
+backup of the import, the latest first:
+
 ```bash
+ls -r infra/backups/*-import-wikidata-story-backup.json          # newest first
 jq '{creates: (.creates | length), completes: (.completes | length), addLinks: (.addLinks | length)}' \
   infra/backups/<timestamp>-import-wikidata-story-backup.json
-AWS_PROFILE=chronas-prod node scripts/maintenance/import-wikidata-story.js \
-  --revert infra/backups/<timestamp>-import-wikidata-story-backup.json --confirm
+imp --revert infra/backups/<newest>-import-wikidata-story-backup.json --confirm
+# then the next older one, down to the first run's
 ```
 
 There is no revert dry run (`--revert` without `--confirm` is refused); the `jq` line
-shows what the backup names. The revert checks the whole backup first, then removes
+shows what a backup names. The revert checks the whole backup first, then removes
 each link side it added while it still has type `b` (an entry the item had before gets
 its old type back), each added field while it still has the imported value, and each
 new marker while it is exactly as created and no link names it. What it leaves is
-listed. Use the backup of the **first** run of an import that stopped and was
-continued: it names what the later runs wrote too. It invalidates as the write mode.
-Afterwards a dry run shows the plan of before the import again.
+listed (after the newer backups were reverted, what they removed already is not there
+to remove). It invalidates as the write mode. Afterwards a dry run shows the plan of
+before the import again.
 
 ## Cost (eu-west-1, on demand)
 
@@ -185,17 +262,18 @@ entries**. A complete new marker (18 names, a long Commons file name) measures a
 | Marker put, `chronas-markers` | 1 WRU | |
 | The same item in `GSI-TypeYear` (projects all attributes; `type` and `year` set) | 1 WRU | |
 | The marker's links item, written once | 1 WRU | 2 × 1 RRU (ConsistentRead: backup, before the write) |
-| The dry run's BatchGet of the marker | | 0.5 RRU |
+| The dry run's BatchGet of the marker (`findByIdsComplete`: ConsistentRead) | | 1 RRU |
 
 A completed marker costs about the same (UpdateItem on the larger of before/after,
 plus its `GSI-TypeYear` copy). Each ruler's links item is written once: 1 WRU per KB
 (300 at 300 KB), plus two consistent reads of 1 RRU per 4 KB. For 1,777 rulers that is
 some 10,000–30,000 units.
 
-- **Once**: about 0.66 million WRU and 0.55 million RRU at about $0.71 and $0.14 per
-  million: **about $0.55** (up to about $0.85 if the entries average over 1 KB). The
+- **Once**: about 0.66 million WRU and 0.66 million RRU at about $0.71 and $0.14 per
+  million: **about $0.56** (up to about $0.85 if the entries average over 1 KB). The
   earlier estimate of $0.30 left out the GSI copy and the markers' links items.
-- **A dry run** alone: about 0.1 million RRU, about 2 cents.
+- **A dry run** alone: about 0.2 million RRU (one strongly consistent read per marker),
+  about 3 cents.
 - **A revert**: about as much as the write run.
 - **Storage**: about 1.8 KB per entry (marker, its GSI copy, its links item, the
   ruler's entry, with DynamoDB's 100 bytes per item): about 0.4 GB, **about $0.11 a

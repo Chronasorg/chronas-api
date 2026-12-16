@@ -74,7 +74,11 @@
  * User-Agent "history-map-import/1.0". Every answer is kept on disk
  * (--cache-dir, default <os tmpdir>/history-map-import/wikidata, one file
  * per query text), so a rerun sends no query it sent before. Delete the
- * folder for fresh data.
+ * folder for fresh data. --offline, and always --apply, sends no query: a
+ * query whose answer is not in the cache stops the run (before any write, as
+ * the write mode plans first), so a write run uses exactly the answers of
+ * the dry run that was checked. Give the dry run and the write run the same
+ * --cache-dir, one that survives a reboot.
  *
  * DynamoDB, through the model classes: a BatchGet of metadata "ruler", one
  * of the a_ruler_<id> items, one of the markers named by the selected items
@@ -133,9 +137,10 @@
  * and one conditional write per links item), each added field while it
  * still has the imported value (removed, or set back to the value read),
  * and each new marker while it is exactly as created and no link names it
- * any more. What is left is reported. The backup of the first run of a
- * stopped import names everything the later runs wrote too. It invalidates
- * as the write mode.
+ * any more. What is left is reported. It invalidates as the write mode.
+ * Each run of an import (also a continuation of a stopped one) writes a
+ * backup of its own, which names only what that run planned: keep every
+ * backup and revert them one by one, the latest run first.
  *
  *   AWS_PROFILE=chronas-prod node scripts/maintenance/import-wikidata-story.js
  *        # dry run over every ruler: counts, the first 20 of each list,
@@ -146,13 +151,15 @@
  *   AWS_PROFILE=chronas-prod node scripts/maintenance/import-wikidata-story.js --all
  *        # prints every entry, not the first 20
  *   ... --cache-dir <dir>   # another folder for the Wikidata answers
+ *   ... --offline           # answers from the cache only (--apply always is)
  *   ... --apply             # refused: needs --confirm as well
  *   AWS_PROFILE=chronas-prod node scripts/maintenance/import-wikidata-story.js --apply --confirm
  *        # dry run, report, backup, writes, invalidation
  *   AWS_PROFILE=chronas-prod node scripts/maintenance/import-wikidata-story.js --revert <backup> --confirm
  *
- * The tables are in eu-west-1, which the client uses unless AWS_REGION names
- * another region; prefix the command with AWS_REGION=eu-west-1 then.
+ * The DynamoDB client reads AWS_REGION (else `region`, else eu-west-1),
+ * DYNAMODB_ENDPOINT and DYNAMODB_TABLE_PREFIX: for production set
+ * AWS_REGION=eu-west-1 and unset the other three (the runbook shows how).
  *
  * Runbook (checks before and after, undo, cost): docs/WIKIDATA_IMPORT.md.
  * Run it only once the API that knows the types wp and wb is live.
@@ -314,12 +321,13 @@ async function readCapped(response, maxBytes) {
  * 429, 5xx, a network error or a request (answer included) open longer than
  * `timeoutMs` (pauses of backoffMs, 2x, 4x ...; a longer Retry-After wins).
  * An answer larger than `maxResponseBytes` or not JSON fails at once.
- * Answers are kept in `cacheDir` (null: no cache).
+ * Answers are kept in `cacheDir` (null: no cache). `offline`: no request
+ * at all; a query not in the cache fails.
  */
 export function createSparqlClient({
   fetchImpl = globalThis.fetch, sleep = defaultSleep, now = () => Date.now(),
   cacheDir = DEFAULT_CACHE_DIR, minIntervalMs = MIN_INTERVAL_MS, maxRetries = MAX_RETRIES,
-  backoffMs = BACKOFF_MS, timeoutMs = TIMEOUT_MS, maxResponseBytes = MAX_RESPONSE_BYTES, log = () => {}
+  backoffMs = BACKOFF_MS, timeoutMs = TIMEOUT_MS, maxResponseBytes = MAX_RESPONSE_BYTES, offline = false, log = () => {}
 } = {}) {
   let last = -Infinity;
   const stats = { requests: 0, cacheHits: 0, retries: 0 };
@@ -389,6 +397,9 @@ export function createSparqlClient({
     if (file && fs.existsSync(file)) {
       stats.cacheHits += 1;
       return JSON.parse(fs.readFileSync(file, 'utf8')).bindings;
+    }
+    if (offline) {
+      throw new Error(`No cached Wikidata answer for a query in ${cacheDir || '(no cache)'}; --offline and --apply send no query. Run the dry run with the same --cache-dir first.`);
     }
     const bindings = await send(text);
     if (file) {
@@ -853,7 +864,9 @@ export async function plan({ rulerIds = null, models = defaultModels, sparql, lo
         continue;
       } else if (!completes.has(item.markerId)) {
         const add = missingFields(marker, item);
-        completes.set(item.markerId, { _id: item.markerId, type: marker.type, wd: item.qid, fields: Object.keys(add), add });
+        completes.set(item.markerId, {
+          _id: item.markerId, type: marker.type, year: marker.year ?? null, cooBefore: marker.coo ?? null, wd: item.qid, fields: Object.keys(add), add
+        });
       }
       if (linkedIds.has(item.markerId)) counts.alreadyLinked += 1;
       else {
@@ -925,6 +938,12 @@ export function printPlan(p, { all = false, log = console.log } = {}) {
   };
   section('Create', p.creates, ({ marker, rulers }) => `${marker.type} ${marker._id} (${marker.wd}, ${marker.year}${marker.end !== undefined ? `-${marker.end}` : ''}) for ${rulers.join(', ')}`);
   section('Complete', p.completes.filter(e => e.fields.length), e => `${e._id} (${e.type}, ${e.wd}): ${e.fields.join(', ')}`);
+  // An existing marker that gets coordinates may then show on the map: always listed in full.
+  const cooCompletes = p.completes.filter(e => e.fields.includes('coo'));
+  if (cooCompletes.length) {
+    log(`\nExisting markers that get coordinates (check each; they may show on the map there): ${cooCompletes.length}`);
+    cooCompletes.forEach(e => log(`  ${e._id} (${e.type}, year ${e.year}): ${JSON.stringify(e.cooBefore)} -> ${JSON.stringify(e.add.coo)}`));
+  }
   section('Conflicts (wd of the marker differs; left as it is)', p.conflicts, e => `${e._id}: marker ${e.wd}, Wikidata ${e.wikidata}`);
   section('Ambiguous (left out)', p.ambiguous || [], e => `${e._id}: ${e.reason} (${e.qids.join(', ')}; ${e.kinds.join(', ')}) for ${e.rulers.join(', ')}`);
   section(`Link items over ${LINK_ITEM_WARN_BYTES} bytes (DynamoDB limit 400 KB)`, p.rulers.filter(r => r.linkItemBytes > LINK_ITEM_WARN_BYTES), r => `${r.id}: ${r.linkItemBytes} bytes, ${r.linksBefore} -> ${r.linksAfter} links`);
@@ -1432,12 +1451,13 @@ export async function revert(file, { client = getDocClient(), log = console.log 
 }
 
 function parseArgs(argv) {
-  const options = { apply: false, confirm: false, revert: null, all: false, rulers: [], cacheDir: DEFAULT_CACHE_DIR };
+  const options = { apply: false, confirm: false, revert: null, all: false, offline: false, rulers: [], cacheDir: DEFAULT_CACHE_DIR };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--apply') options.apply = true;
     else if (arg === '--confirm') options.confirm = true;
     else if (arg === '--all') options.all = true;
+    else if (arg === '--offline') options.offline = true;
     else if (arg === '--ruler' || arg === '--cache-dir' || arg === '--revert') {
       const next = argv[i + 1];
       if (!next || next.startsWith('--')) throw new Error(`${arg} needs a value`);
@@ -1454,7 +1474,8 @@ function parseArgs(argv) {
 }
 
 export async function main(argv = process.argv.slice(2), log = console.log, {
-  error = console.error, models, sparql, reportRoot, now, client, backupRoot, invalidate = invalidateAfterDirectWrites
+  error = console.error, models, sparql, reportRoot, now, client, backupRoot, invalidate = invalidateAfterDirectWrites,
+  createSparql = createSparqlClient
 } = {}) {
   // Checked before the other arguments and before anything is read.
   if (argv.includes('--apply') && !argv.includes('--confirm')) {
@@ -1476,7 +1497,8 @@ export async function main(argv = process.argv.slice(2), log = console.log, {
     return invalidated && !result.error;
   }
 
-  const sparqlClient = sparql || createSparqlClient({ cacheDir: options.cacheDir, log });
+  // The write mode uses only the answers its dry run saw (the cache): no query.
+  const sparqlClient = sparql || createSparql({ cacheDir: options.cacheDir, offline: options.offline || options.apply, log });
   const p = await plan({ rulerIds: options.rulers, models, sparql: sparqlClient, log });
   printPlan(p, { all: options.all, log });
   const file = writeReport(p, { root: reportRoot, now, dryRun: !options.apply });
@@ -1493,7 +1515,7 @@ export async function main(argv = process.argv.slice(2), log = console.log, {
   if (result.backup && (result.created || result.completed || result.linkItems || result.already.length || result.error)) {
     ok = (await invalidate(RESOURCES, { distributionId })) && ok;
   }
-  if (result.backup) log(`Revert with: --revert ${result.backup} --confirm`);
+  if (result.backup) log(`Revert with: --revert ${result.backup} --confirm (keep this file; with several runs, revert the latest first).`);
   return ok;
 }
 
