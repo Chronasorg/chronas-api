@@ -6,13 +6,15 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 import {
-  APP_LANGUAGES, APPLY_NEEDS_CONFIRM, BACKUP_KIND, COMPLETABLE_FIELDS, REVERT_NEEDS_CONFIRM, apply, revert, LINK_ITEM_WARN_BYTES, MAX_PER_RULER, MIN_PERSON_SITELINKS, USER_AGENT,
+  APP_LANGUAGES, APPLY_NEEDS_CONFIRM, BACKUP_KIND, COMPLETABLE_FIELDS, REVERT_NEEDS_CONFIRM, apply, revert, LINK_ITEM_MAX_BYTES, LINK_ITEM_WARN_BYTES, MAX_PER_RULER, MIN_PERSON_SITELINKS, USER_AGENT,
   applyRules, buildBattleQuery, buildLabelQuery, buildPeopleQuery, buildTitleQuery,
   chronasYear, commonsImageUrl, createSparqlClient, groupRows, lifetimeOf, main,
   missingFields, parseLabels, parsePoint, plan, printPlan, sparqlString, titleOf
 } from '../../../scripts/maintenance/import-wikidata-story.js';
 import { isDeepStrictEqual } from 'util';
-import { DeleteCommand, GetCommand, PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import dynalite from 'dynalite';
+import { CreateTableCommand, DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import { DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, ScanCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 
 import MarkerDynamo from '../../models/dynamo/marker.dynamo.js';
 import MetadataDynamo from '../../models/dynamo/metadata.dynamo.js';
@@ -755,14 +757,18 @@ describe('## import-wikidata-story: dry run of the Wikidata import (#17)', () =>
 });
 
 /**
- * The write mode, against an in-memory markers table (a fake DynamoDB
- * client that evaluates the script's conditions) and an in-memory links
- * store with the semantics of links-store.js. No AWS call.
+ * The write mode, against an in-memory markers table and links table (a
+ * fake DynamoDB client that evaluates the script's conditions, also
+ * size()) and an in-memory links store for the plan's reads. Every write
+ * goes through `beforeWrite`, which can fail it or change the tables first,
+ * as another writer would. No AWS call.
  */
+const LINKS = 'chronas-links';
 function memoryDb({ markers = [], links = {} } = {}) {
   const table = new Map(markers.map(m => [m._id, structuredClone(m)]));
-  const items = new Map(Object.entries(links).map(([ref, item]) => [ref, structuredClone(item)]));
+  const items = new Map(Object.entries(links).map(([ref, item]) => [ref, { entityRef: ref, ...structuredClone(item) }]));
   const conditionFailed = () => Object.assign(new Error('The conditional request failed'), { name: 'ConditionalCheckFailedException' });
+  const sizeOf = value => (Array.isArray(value) ? value.length : value && typeof value === 'object' ? Object.keys(value).length : typeof value === 'string' ? value.length : undefined);
   const check = (item, input) => {
     const n = k => input.ExpressionAttributeNames[k];
     const v = k => input.ExpressionAttributeValues[k];
@@ -773,6 +779,8 @@ function memoryDb({ markers = [], links = {} } = {}) {
       if (m) return Boolean(item) && item[n(m[1])] !== undefined;
       m = /^attribute_type\((#\w+), (:\w+)\)$/.exec(part);
       if (m) return Boolean(item) && v(m[2]) === 'NULL' && item[n(m[1])] === null;
+      m = /^size\((#\w+)\) = (:\w+)$/.exec(part);
+      if (m) return Boolean(item) && sizeOf(item[n(m[1])]) === v(m[2]);
       m = /^(#\w+) = (:\w+)$/.exec(part);
       if (m) return Boolean(item) && isDeepStrictEqual(item[n(m[1])], v(m[2]));
       throw new Error(`unknown condition ${part}`);
@@ -782,21 +790,25 @@ function memoryDb({ markers = [], links = {} } = {}) {
     table,
     items,
     writes: [],
+    reads: [],
     beforeWrite: null,
     client: {
       async send(command) {
         const { input } = command;
+        const store = input.TableName === LINKS ? items : table;
+        const key = input.TableName === LINKS ? 'entityRef' : '_id';
         if (command instanceof GetCommand) {
-          const item = table.get(input.Key._id);
+          db.reads.push([input.TableName, input.Key[key], input.ConsistentRead]);
+          const item = store.get(input.Key[key]);
           return { Item: item ? structuredClone(item) : undefined };
         }
-        const id = command instanceof PutCommand ? input.Item._id : input.Key._id;
-        if (db.beforeWrite) await db.beforeWrite(command.constructor.name, id);
+        const id = command instanceof PutCommand ? input.Item[key] : input.Key[key];
+        if (db.beforeWrite) await db.beforeWrite(command.constructor.name, id, input.TableName);
         db.writes.push([command.constructor.name, input]);
-        const item = table.get(id);
+        const item = store.get(id);
         if (!check(item, input)) throw conditionFailed();
-        if (command instanceof PutCommand) table.set(id, structuredClone(input.Item));
-        else if (command instanceof DeleteCommand) table.delete(id);
+        if (command instanceof PutCommand) store.set(id, structuredClone(input.Item));
+        else if (command instanceof DeleteCommand) store.delete(id);
         else if (command instanceof UpdateCommand) {
           const next = structuredClone(item || { _id: id });
           const [, verb, list] = /^(SET|REMOVE) (.*)$/.exec(input.UpdateExpression);
@@ -805,49 +817,24 @@ function memoryDb({ markers = [], links = {} } = {}) {
             if (verb === 'SET') next[input.ExpressionAttributeNames[name]] = structuredClone(input.ExpressionAttributeValues[value]);
             else delete next[input.ExpressionAttributeNames[name]];
           }
-          table.set(id, next);
+          store.set(id, next);
         } else throw new Error(`unexpected command ${command.constructor.name}`);
         return {};
       }
     },
     linksStore: {
-      calls: [],
       async getLinked(ref) {
         const item = items.get(ref);
         return item ? structuredClone({ markers: item.markers || [], metadata: item.metadata || [] }) : { markers: [], metadata: [] };
-      },
-      async addLink(source, target, sourceType, targetType) {
-        db.linksStore.calls.push(['addLink', source, target, sourceType, targetType]);
-        if (db.beforeWrite) await db.beforeWrite('addLink', target);
-        upsert(source, target, sourceType);
-        upsert(target, source, targetType);
-      },
-      async setLinkSide(ref, other, type) {
-        db.linksStore.calls.push(['setLinkSide', ref, other, type]);
-        upsert(ref, other, type);
-      },
-      async removeLinkSide(ref, other) {
-        db.linksStore.calls.push(['removeLinkSide', ref, other]);
-        const item = items.get(ref);
-        if (!item) return;
-        const slot = other.startsWith('0:') ? 'markers' : 'metadata';
-        item[slot] = item[slot].filter(entry => entry[0] !== other.slice(2));
-        if (!item.markers.length && !item.metadata.length) items.delete(ref);
       }
     },
+    /** The writes to one table: [command name, input]. */
+    writesTo: name => db.writes.filter(([, input]) => input.TableName === name),
     state: () => ({
       markers: Object.fromEntries([...table].sort(([a], [b]) => a.localeCompare(b))),
-      links: Object.fromEntries([...items].sort(([a], [b]) => a.localeCompare(b)))
+      links: Object.fromEntries([...items].sort(([a], [b]) => a.localeCompare(b)).map(([ref, item]) => [ref, Object.fromEntries(Object.entries(item).filter(([k]) => k !== 'entityRef'))]))
     })
   };
-  function upsert(ref, other, type) {
-    const item = items.get(ref) || { markers: [], metadata: [] };
-    const slot = other.startsWith('0:') ? 'markers' : 'metadata';
-    const i = item[slot].findIndex(entry => entry[0] === other.slice(2));
-    if (i === -1) item[slot].push([other.slice(2), type]);
-    else item[slot][i] = [other.slice(2), type];
-    items.set(ref, item);
-  }
   return db;
 }
 
@@ -927,10 +914,12 @@ describe('## import-wikidata-story: write mode, backup and revert (#17)', () => 
     expect(backup).to.include({ kind: BACKUP_KIND, markersTable: MarkerDynamo.tableName, linksTable: 'chronas-links' });
     expect(backup.markers).to.deep.equal([PETER]);
     expect(backup.completes).to.deep.equal([{ _id: 'Peter_II_of_Aragon', wd: 'Q11', add: PETER_ADD }]);
-    expect(backup.creates).to.deep.equal([
-      { _id: 'James_I_of_Aragon', type: 'wp', wd: 'Q12' },
-      { _id: 'Battle_of_Las_Navas_de_Tolosa', type: 'wb', wd: 'Q2' }
+    // The new markers in full: the revert deletes one only while it is as created.
+    expect(backup.creates.map(m => [m._id, m.type, m.wd, m.origin])).to.deep.equal([
+      ['James_I_of_Aragon', 'wp', 'Q12', 'wikidata'],
+      ['Battle_of_Las_Navas_de_Tolosa', 'wb', 'Q2', 'wikidata']
     ]);
+    expect(backup.creates[0]).to.have.property('name', 'James I of Aragon');
     expect(backup.links).to.deep.equal({
       '1:ae|ruler|ARA': INITIAL.links['1:ae|ruler|ARA'],
       '0:Peter_II_of_Aragon': INITIAL.links['0:Peter_II_of_Aragon'],
@@ -938,6 +927,22 @@ describe('## import-wikidata-story: write mode, backup and revert (#17)', () => 
       '0:Battle_of_Las_Navas_de_Tolosa': { markers: [], metadata: [] }
     });
     expect(backup.addLinks.map(l => [l.source, l.target, l.type1, l.type2])).to.deep.equal(NEW_LINKS.map(c => c.slice(1)));
+    // The links items of the backup were read again, with ConsistentRead, before the first write.
+    expect(db.reads.filter(([table]) => table === LINKS).every(([, , consistent]) => consistent === true)).to.equal(true);
+  });
+
+  it('backs up the links items as they are at the write, not as the plan read them', async () => {
+    const db = memoryDb(INITIAL);
+    const p = await plan({ models: modelsOf(db), sparql: sparql() });
+    // Another writer links Peter as 'a' after the plan.
+    db.items.get('1:ae|ruler|ARA').markers.push(['Peter_II_of_Aragon', 'a']);
+    const result = await apply(p, { client: db.client, log: () => {}, backupRoot: path.join(dir, 'backups') });
+    expect(result).to.include({ linked: 2, error: null });
+    const backup = JSON.parse(fs.readFileSync(backups()[0], 'utf8'));
+    expect(backup.links['1:ae|ruler|ARA'].markers).to.deep.equal([['Battle_of_Muret', 'a'], ['Peter_II_of_Aragon', 'a']]);
+    // The ruler lists Peter by now: neither side of that link is touched.
+    expect(db.state().links['1:ae|ruler|ARA'].markers).to.deep.include(['Peter_II_of_Aragon', 'a']);
+    expect(db.state().links['0:Peter_II_of_Aragon']).to.deep.equal(INITIAL.links['0:Peter_II_of_Aragon']);
   });
 
   it('writes nothing when the backup cannot be written', async () => {
@@ -951,7 +956,6 @@ describe('## import-wikidata-story: write mode, backup and revert (#17)', () => 
     expect(ok).to.equal(false);
     expect(errors[0]).to.match(/^No backup, nothing written: /);
     expect(db.writes).to.deep.equal([]);
-    expect(db.linksStore.calls).to.deep.equal([]);
     expect(db.state()).to.deep.equal(memoryDb(INITIAL).state());
     expect(invalidations).to.deep.equal([]);
   });
@@ -959,7 +963,7 @@ describe('## import-wikidata-story: write mode, backup and revert (#17)', () => 
   it('creates the new markers with a conditional put and every field', async () => {
     const db = memoryDb(INITIAL);
     await run(db, APPLY);
-    const puts = db.writes.filter(([name]) => name === 'PutCommand').map(([, input]) => input);
+    const puts = db.writesTo(MarkerDynamo.tableName).filter(([name]) => name === 'PutCommand').map(([, input]) => input);
     expect(puts.map(p => p.ConditionExpression)).to.deep.equal(['attribute_not_exists(#id)', 'attribute_not_exists(#id)']);
     expect(puts[0].ExpressionAttributeNames).to.deep.equal({ '#id': '_id' });
     expect(puts[0].Item).to.deep.equal({
@@ -976,12 +980,13 @@ describe('## import-wikidata-story: write mode, backup and revert (#17)', () => 
     const other = { _id: 'Battle_of_Las_Navas_de_Tolosa', name: 'Navas', type: 'b', year: 1212 };
     db.table.set(other._id, structuredClone(other));
     const lines = [];
-    const result = await apply(p, { client: db.client, models: modelsOf(db), log: l => lines.push(l), backupRoot: path.join(dir, 'backups') });
+    const result = await apply(p, { client: db.client, log: l => lines.push(l), backupRoot: path.join(dir, 'backups') });
     expect(result.error).to.equal(null);
     expect(result).to.include({ created: 1, completed: 1, linked: 2 });
     expect(result.skipped).to.deep.equal([{ _id: 'Battle_of_Las_Navas_de_Tolosa', step: 'create' }]);
     expect(db.table.get(other._id)).to.deep.equal(other);
-    expect(db.linksStore.calls).to.deep.equal(NEW_LINKS.slice(0, 2));
+    expect(db.state().links['1:ae|ruler|ARA'].markers.map(e => e[0])).to.deep.equal(['Battle_of_Muret', 'Peter_II_of_Aragon', 'James_I_of_Aragon']);
+    expect(db.items.has('0:Battle_of_Las_Navas_de_Tolosa')).to.equal(false);
     expect(lines.join('\n')).to.include('skipped create Battle_of_Las_Navas_de_Tolosa');
   });
 
@@ -1015,17 +1020,53 @@ describe('## import-wikidata-story: write mode, backup and revert (#17)', () => 
     const p = await plan({ models: modelsOf(db), sparql: sparql() });
     db.table.get('Peter_II_of_Aragon').img = 'https://upload.wikimedia.org/other.jpg';
     const lines = [];
-    const result = await apply(p, { client: db.client, models: modelsOf(db), log: l => lines.push(l), backupRoot: path.join(dir, 'backups') });
+    const result = await apply(p, { client: db.client, log: l => lines.push(l), backupRoot: path.join(dir, 'backups') });
     expect(result.skipped).to.deep.equal([{ _id: 'Peter_II_of_Aragon', step: 'complete' }]);
     expect(result).to.include({ created: 2, completed: 0, linked: 3 });
     expect(db.table.get('Peter_II_of_Aragon')).to.deep.equal({ ...PETER, img: 'https://upload.wikimedia.org/other.jpg' });
     expect(lines.join('\n')).to.include('skipped complete Peter_II_of_Aragon: the marker changed since it was read or is gone (ln, end, wd, img not set)');
   });
 
-  it('adds the links with addLink(ruler, marker, b, b) only where the ruler does not link the marker yet', async () => {
+  it('links no marker that is gone or has another wd by now, also one with no field to complete', async () => {
+    for (const [i, change] of ['gone', 'otherWd'].entries()) {
+      // Peter has every field already, so the import only links him.
+      const db = memoryDb({ ...INITIAL, markers: [{ ...PETER, ...PETER_ADD }, MURET] });
+      const p = await plan({ models: modelsOf(db), sparql: sparql() });
+      expect(p.completes.find(c => c._id === 'Peter_II_of_Aragon').fields).to.deep.equal([]);
+      if (change === 'gone') db.table.delete('Peter_II_of_Aragon');
+      else db.table.get('Peter_II_of_Aragon').wd = 'Q99';
+      const lines = [];
+      const result = await apply(p, { client: db.client, log: l => lines.push(l), backupRoot: path.join(dir, 'backups'), now: new Date(Date.UTC(2026, 11, 16, 13, 0, i)) });
+      expect(result).to.include({ linked: 2, error: null });
+      expect(result.skipped).to.deep.equal([{ _id: 'Peter_II_of_Aragon', step: 'link' }]);
+      expect(lines.join('\n')).to.include(change === 'gone' ? 'the marker is gone (no link)' : 'the marker has wd Q99 now, not Q11 (no link)');
+      expect(db.state().links['1:ae|ruler|ARA'].markers.map(e => e[0])).to.not.include('Peter_II_of_Aragon');
+      expect(db.state().links['0:Peter_II_of_Aragon']).to.deep.equal(INITIAL.links['0:Peter_II_of_Aragon']);
+    }
+  });
+
+  it('a completion that fails because the wd changed to another item links the marker not', async () => {
+    const db = memoryDb(INITIAL);
+    const p = await plan({ models: modelsOf(db), sparql: sparql() });
+    db.table.get('Peter_II_of_Aragon').wd = 'Q99';
+    const result = await apply(p, { client: db.client, log: () => {}, backupRoot: path.join(dir, 'backups') });
+    expect(result.skipped).to.deep.equal([{ _id: 'Peter_II_of_Aragon', step: 'complete' }, { _id: 'Peter_II_of_Aragon', step: 'link' }]);
+    expect(result).to.include({ completed: 0, linked: 2 });
+    expect(db.state().links['1:ae|ruler|ARA'].markers.map(e => e[0])).to.not.include('Peter_II_of_Aragon');
+  });
+
+  it('adds each link both ways (type b) where the ruler does not list the marker yet, each links item written once, the ruler\'s last', async () => {
     const db = memoryDb(INITIAL);
     await run(db, APPLY);
-    expect(db.linksStore.calls).to.deep.equal(NEW_LINKS);
+    const linkWrites = db.writesTo(LINKS);
+    expect(linkWrites.map(([name, input]) => [name, input.Item.entityRef])).to.deep.equal([
+      ['PutCommand', '0:Peter_II_of_Aragon'], ['PutCommand', '0:James_I_of_Aragon'], ['PutCommand', '0:Battle_of_Las_Navas_de_Tolosa'], ['PutCommand', '1:ae|ruler|ARA']
+    ]);
+    expect(linkWrites.map(([, input]) => input.ConditionExpression)).to.deep.equal([
+      'attribute_exists(#ref) AND size(#s0) = :n0 AND size(#s1) = :n1', 'attribute_not_exists(#ref)', 'attribute_not_exists(#ref)',
+      'attribute_exists(#ref) AND size(#s0) = :n0 AND size(#s1) = :n1'
+    ]);
+    expect(linkWrites[3][1].ExpressionAttributeValues).to.deep.equal({ ':n0': 1, ':n1': 1 });
     expect(db.state().links['1:ae|ruler|ARA']).to.deep.equal({
       markers: [['Battle_of_Muret', 'a'], ['Peter_II_of_Aragon', 'b'], ['James_I_of_Aragon', 'b'], ['Battle_of_Las_Navas_de_Tolosa', 'b']],
       metadata: [['e_x', 'e']]
@@ -1076,14 +1117,67 @@ describe('## import-wikidata-story: write mode, backup and revert (#17)', () => 
     expect(db.state()).to.deep.equal(memoryDb(INITIAL).state());
   });
 
+  it('a run that stopped after the markers\' links items leaves no link that only the ruler names, and the next run adds the ruler\'s side', async () => {
+    const whole = memoryDb(INITIAL);
+    await run(whole, APPLY);
+    const db = memoryDb(INITIAL);
+    db.beforeWrite = async (name, id) => { if (id === '1:ae|ruler|ARA') throw new Error('connection lost'); };
+    expect(await run(db, APPLY)).to.equal(false);
+    expect(db.state().links['1:ae|ruler|ARA']).to.deep.equal(INITIAL.links['1:ae|ruler|ARA']);
+    expect(db.state().links['0:James_I_of_Aragon']).to.deep.equal({ markers: [], metadata: [['ae|ruler|ARA', 'b']] });
+    db.beforeWrite = null;
+    const lines = [];
+    expect(await run(db, APPLY, lines)).to.equal(true);
+    expect(lines.join('\n')).to.include('3 links added (1 links items written)');
+    expect(db.state()).to.deep.equal(whole.state());
+    expect(await run(db, ['--revert', backups()[1], '--confirm'])).to.equal(true);
+    expect(db.state()).to.deep.equal(memoryDb(INITIAL).state());
+  });
+
+  it('never overwrites a links item that changed since the backup; the next run adds what is missing', async () => {
+    const db = memoryDb(INITIAL);
+    // Another writer adds an entry to the ruler's item just before the import's put.
+    db.beforeWrite = async (name, id) => {
+      if (id === '1:ae|ruler|ARA' && db.beforeWrite) {
+        db.beforeWrite = null;
+        db.items.get('1:ae|ruler|ARA').metadata.push(['e_y', 'e']);
+      }
+    };
+    const lines = [];
+    expect(await run(db, APPLY, lines)).to.equal(true);
+    expect(lines.join('\n')).to.include('skipped link 1:ae|ruler|ARA: its links item changed since the backup (3 links not added');
+    expect(db.state().links['1:ae|ruler|ARA']).to.deep.equal({ markers: [['Battle_of_Muret', 'a']], metadata: [['e_x', 'e'], ['e_y', 'e']] });
+    expect(await run(db, APPLY)).to.equal(true);
+    expect(db.state().links['1:ae|ruler|ARA'].markers.map(e => e[0])).to.deep.equal(['Battle_of_Muret', 'Peter_II_of_Aragon', 'James_I_of_Aragon', 'Battle_of_Las_Navas_de_Tolosa']);
+    expect(db.state().links['1:ae|ruler|ARA'].metadata).to.deep.equal([['e_x', 'e'], ['e_y', 'e']]);
+  });
+
+  it('refuses before any write a plan in which a links item would be over LINK_ITEM_MAX_BYTES', async () => {
+    const big = [['x'.repeat(LINK_ITEM_MAX_BYTES), 'a']];
+    // Known to the plan already: refused from the plan.
+    const known = memoryDb({ ...INITIAL, links: { ...INITIAL.links, '1:ae|ruler|ARA': { markers: big, metadata: [] } } });
+    const p = await plan({ models: modelsOf(known), sparql: sparql() });
+    expect(p.counts.tooLargeLinkItems).to.equal(1);
+    let result = await apply(p, { client: known.client, log: () => {}, backupRoot: path.join(dir, 'backups') });
+    expect(result.error.message).to.match(/^Refusing to write anything: the links item of ARA would be over 390000 bytes/);
+    // Grown since the plan: refused from the items read again.
+    const grown = memoryDb(INITIAL);
+    const q = await plan({ models: modelsOf(grown), sparql: sparql() });
+    grown.items.get('1:ae|ruler|ARA').markers.push(...big);
+    result = await apply(q, { client: grown.client, log: () => {}, backupRoot: path.join(dir, 'backups') });
+    expect(result.error.message).to.equal('Refusing to write anything: the links item of 1:ae|ruler|ARA would be over 390000 bytes');
+    expect(known.writes.concat(grown.writes)).to.deep.equal([]);
+    expect(backups()).to.deep.equal([]);
+  });
+
   it('a put whose answer was lost (sent twice) counts as written already', async () => {
     const db = memoryDb(INITIAL);
     const p = await plan({ models: modelsOf(db), sparql: sparql() });
     db.table.set('James_I_of_Aragon', structuredClone(p.creates[0].marker));
-    const result = await apply(p, { client: db.client, models: modelsOf(db), log: () => {}, backupRoot: path.join(dir, 'backups') });
+    const result = await apply(p, { client: db.client, log: () => {}, backupRoot: path.join(dir, 'backups') });
     expect(result.already).to.deep.equal(['James_I_of_Aragon']);
     expect(result.skipped).to.deep.equal([]);
-    expect(db.linksStore.calls).to.deep.equal(NEW_LINKS);
+    expect(result.linked).to.equal(3);
   });
 
   it('--revert removes the new markers and their links, and the added fields only where they are still the imported value', async () => {
@@ -1101,8 +1195,13 @@ describe('## import-wikidata-story: write mode, backup and revert (#17)', () => 
     expect(db.state().links['0:Peter_II_of_Aragon']).to.deep.equal({ markers: [], metadata: [['ae|ruler|ARA', 'a']] });
     expect(lines.join('\n')).to.include('left Peter_II_of_Aragon.end').and.to.include('6 link entries removed or set back, 3 fields removed or set back, 2 markers deleted, 1 left as they are.');
     expect(invalidations).to.deep.equal([[['markers', 'metadata'], { distributionId: 'EDIST' }]]);
-    const deletes = db.writes.filter(([name]) => name === 'DeleteCommand').map(([, input]) => input);
-    expect(deletes.map(d => d.ConditionExpression)).to.deep.equal(['#origin = :origin AND #wd = :wd', '#origin = :origin AND #wd = :wd']);
+    const deletes = db.writesTo(MarkerDynamo.tableName).filter(([name]) => name === 'DeleteCommand').map(([, input]) => input);
+    expect(deletes.map(d => d.Key._id)).to.deep.equal(['James_I_of_Aragon', 'Battle_of_Las_Navas_de_Tolosa']);
+    // On every field as created: scalars by value, lists and maps by size.
+    const [james] = deletes;
+    expect(james.ConditionExpression.split(' AND ')).to.have.length(Object.keys(james.ExpressionAttributeNames).length);
+    expect(Object.values(james.ExpressionAttributeNames)).to.include.members(['_id', 'name', 'type', 'year', 'origin', 'wd', 'ln', 'coo', 'img']);
+    expect(james.ConditionExpression).to.include('size(#a');
   });
 
   it('--revert leaves a new marker that is not the import\'s any more and a link whose type changed', async () => {
@@ -1111,11 +1210,80 @@ describe('## import-wikidata-story: write mode, backup and revert (#17)', () => 
     db.table.get('James_I_of_Aragon').wd = 'Q99';
     db.items.get('1:ae|ruler|ARA').markers.find(e => e[0] === 'Battle_of_Las_Navas_de_Tolosa')[1] = 'a';
     const lines = [];
-    const result = await revert(backups()[0], { client: db.client, models: modelsOf(db), log: l => lines.push(l) });
+    const result = await revert(backups()[0], { client: db.client, log: l => lines.push(l) });
     expect(result.error).to.equal(null);
-    expect(result.left).to.deep.equal(['link 1:ae|ruler|ARA -> 0:Battle_of_Las_Navas_de_Tolosa', 'James_I_of_Aragon']);
+    expect(result.left).to.deep.equal(['link 1:ae|ruler|ARA -> 0:Battle_of_Las_Navas_de_Tolosa', 'James_I_of_Aragon', 'Battle_of_Las_Navas_de_Tolosa']);
+    expect(lines.join('\n')).to.include('left Battle_of_Las_Navas_de_Tolosa: a link of it was left');
     expect(db.table.has('James_I_of_Aragon')).to.equal(true);
-    expect(db.table.has('Battle_of_Las_Navas_de_Tolosa')).to.equal(false);
+    expect(db.table.has('Battle_of_Las_Navas_de_Tolosa')).to.equal(true);
+  });
+
+  it('--revert keeps a new marker that was edited or that another entry links since the import', async () => {
+    const db = memoryDb(INITIAL);
+    await run(db, APPLY);
+    db.table.get('Battle_of_Las_Navas_de_Tolosa').name = 'Las Navas';
+    db.items.get('0:James_I_of_Aragon').metadata.push(['e_y', 'e']);
+    const lines = [];
+    const result = await revert(backups()[0], { client: db.client, log: l => lines.push(l) });
+    expect(result).to.include({ deleted: 0, links: 6, error: null });
+    expect(lines.join('\n')).to.include('left James_I_of_Aragon: links name it that the import did not add')
+      .and.to.include('left Battle_of_Las_Navas_de_Tolosa: changed since the import');
+    expect(db.state().links['0:James_I_of_Aragon']).to.deep.equal({ markers: [], metadata: [['e_y', 'e']] });
+    expect(db.table.has('James_I_of_Aragon') && db.table.has('Battle_of_Las_Navas_de_Tolosa')).to.equal(true);
+  });
+
+  it('against dynalite (the DynamoDB of the tests, no AWS): applies, survives a stop between the two sides, and reverts', async function () {
+    this.timeout(20000);
+    const server = dynalite({ createTableMs: 0 });
+    await new Promise((resolve, reject) => server.listen(0, e => (e ? reject(e) : resolve())));
+    try {
+      const raw = new DynamoDBClient({ region: 'eu-west-1', endpoint: `http://localhost:${server.address().port}`, credentials: { accessKeyId: 'fake', secretAccessKey: 'fake' } });
+      const doc = DynamoDBDocumentClient.from(raw, { marshallOptions: { removeUndefinedValues: true } });
+      for (const [TableName, key] of [[MarkerDynamo.tableName, '_id'], [LINKS, 'entityRef']]) {
+        await raw.send(new CreateTableCommand({ TableName, KeySchema: [{ AttributeName: key, KeyType: 'HASH' }], AttributeDefinitions: [{ AttributeName: key, AttributeType: 'S' }], BillingMode: 'PAY_PER_REQUEST' }));
+      }
+      for (const m of INITIAL.markers) await doc.send(new PutCommand({ TableName: MarkerDynamo.tableName, Item: m }));
+      for (const [ref, item] of Object.entries(INITIAL.links)) await doc.send(new PutCommand({ TableName: LINKS, Item: { entityRef: ref, ...item } }));
+      const scan = async (TableName, key) => Object.fromEntries(((await doc.send(new ScanCommand({ TableName, ConsistentRead: true }))).Items || [])
+        .map(({ [key]: id, ...rest }) => [id, key === '_id' ? { _id: id, ...rest } : rest]).sort(([a], [b]) => a.localeCompare(b)));
+      const state = async () => ({ markers: await scan(MarkerDynamo.tableName, '_id'), links: await scan(LINKS, 'entityRef') });
+      const initial = await state();
+      const get = async (TableName, Key) => (await doc.send(new GetCommand({ TableName, Key }))).Item;
+      const models = {
+        ...modelsOf(memoryDb()),
+        Marker: { findByIdsComplete: async ids => (await Promise.all(ids.map(id => get(MarkerDynamo.tableName, { _id: id })))).filter(Boolean) },
+        linksStore: { getLinked: async ref => ({ markers: [], metadata: [], ...(await get(LINKS, { entityRef: ref })) }) }
+      };
+      let failRuler = true;
+      const client = {
+        send: async (command) => {
+          if (failRuler && command instanceof PutCommand && command.input.Item.entityRef === '1:ae|ruler|ARA') throw new Error('connection lost');
+          return doc.send(command);
+        }
+      };
+      const options = second => ({ error: () => {}, models, sparql: sparql(), client, reportRoot: path.join(dir, 'reports'), backupRoot: path.join(dir, 'backups'), now: new Date(Date.UTC(2026, 11, 16, 14, 0, second)), invalidate: async () => true });
+      expect(await main(APPLY, () => {}, options(0))).to.equal(false);
+      expect((await state()).links['0:James_I_of_Aragon']).to.deep.equal({ markers: [], metadata: [['ae|ruler|ARA', 'b']] });
+      expect((await state()).links['1:ae|ruler|ARA']).to.deep.equal(INITIAL.links['1:ae|ruler|ARA']);
+      failRuler = false;
+      expect(await main(APPLY, () => {}, options(1))).to.equal(true);
+      const after = await state();
+      expect(after.links['1:ae|ruler|ARA'].markers.map(e => e[0])).to.deep.equal(['Battle_of_Muret', 'Peter_II_of_Aragon', 'James_I_of_Aragon', 'Battle_of_Las_Navas_de_Tolosa']);
+      expect(after.links['0:Peter_II_of_Aragon']).to.deep.equal({ markers: [], metadata: [['ae|ruler|ARA', 'b']] });
+      expect(after.markers.Peter_II_of_Aragon).to.deep.equal({ ...PETER, ...PETER_ADD });
+      expect(after.markers.James_I_of_Aragon).to.include({ type: 'wp', origin: 'wikidata', wd: 'Q12' });
+      const lines = [];
+      expect(await main(['--revert', backups()[0], '--confirm'], l => lines.push(l), options(2))).to.equal(true);
+      // dynalite compares no map or list in a condition (DynamoDB does: EQ is
+      // supported for all data types, including lists and maps), so here the
+      // imported ln of Peter is left and reported; everything else is as before.
+      expect(lines.join('\n')).to.include('left Peter_II_of_Aragon.ln').and.to.include('6 link entries removed or set back, 3 fields removed or set back, 2 markers deleted, 1 left');
+      const reverted = await state();
+      delete reverted.markers.Peter_II_of_Aragon.ln;
+      expect(reverted).to.deep.equal(initial);
+    } finally {
+      await new Promise(resolve => server.close(resolve));
+    }
   });
 
   it('--revert refuses a file that is not a backup of this import, before any write', async () => {
@@ -1127,13 +1295,21 @@ describe('## import-wikidata-story: write mode, backup and revert (#17)', () => 
       [{ ...backup, markersTable: 'other' }, /is a backup of the tables "other"/],
       [{ ...backup, creates: [{ _id: 'Battle_of_Muret', type: 'b', wd: 'Q1' }] }, /the new marker "Battle_of_Muret" is not one of this import/],
       [{ ...backup, completes: [{ _id: 'Peter_II_of_Aragon', add: { year: 1 } }] }, /the completed marker "Peter_II_of_Aragon"/],
-      [{ ...backup, addLinks: [{ source: '1:e_x', target: '0:Battle_of_Muret', type1: 'b', type2: 'b' }] }, /the link "0:Battle_of_Muret"/]
+      [{ ...backup, addLinks: [{ source: '1:e_x', target: '0:Battle_of_Muret', type1: 'b', type2: 'b' }] }, /the link "0:Battle_of_Muret"/],
+      // Parseable, but what the revert would act on is missing or malformed.
+      [{ ...backup, links: {} }, /the links item of "1:ae\|ruler\|ARA" as read is missing or not a links item/],
+      [{ ...backup, links: { ...backup.links, '0:James_I_of_Aragon': { markers: 'x', metadata: [] } } }, /the links item of "0:James_I_of_Aragon"/],
+      [{ ...backup, creates: backup.creates.map(m => ({ ...m, origin: undefined })) }, /the new marker "James_I_of_Aragon"/],
+      [{ ...backup, markers: ['x'] }, /the markers as read are not a list of markers/],
+      [{ ...backup, markers: [{ ...PETER, end: 5 }] }, /the completed marker "Peter_II_of_Aragon"/],
+      [{ ...backup, completes: [{ ...backup.completes[0], add: { ...PETER_ADD, img: 'https://example.org/x.jpg' } }] }, /the completed marker "Peter_II_of_Aragon"/],
+      [{ ...backup, completes: [{ ...backup.completes[0], add: { ...PETER_ADD, wd: 'Q12' } }] }, /the completed marker "Peter_II_of_Aragon"/]
     ];
     const writes = db.writes.length;
     for (const [content, message] of cases) {
       const file = path.join(dir, 'edited.json');
       fs.writeFileSync(file, JSON.stringify(content));
-      const error = await revert(file, { client: db.client, models: modelsOf(db), log: () => {} }).catch(e => e);
+      const error = await revert(file, { client: db.client, log: () => {} }).catch(e => e);
       expect(error.message).to.match(message);
     }
     expect(db.writes.length).to.equal(writes);

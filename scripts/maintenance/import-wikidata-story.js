@@ -80,33 +80,44 @@
  * of the a_ruler_<id> items, one of the markers named by the selected items
  * (findByIdsComplete: a key DynamoDB leaves unprocessed fails the run, so it
  * never passes for a missing entry) and one GetItem of chronas-links per
- * ruler. No Scan. The write mode reads in addition the chronas-links item of
- * each marker it links, for the backup.
+ * ruler. No Scan. The write mode reads again, with ConsistentRead, the
+ * chronas-links item of each ruler and marker it links (for the backup and
+ * once more just before writing each), and each marker it links but neither
+ * creates nor completes.
  *
  * Each ruler's report gives the links of its chronas-links item before and
  * after the import and the estimated size of that item (JSON length);
  * rulers whose item would exceed LINK_ITEM_WARN_BYTES are listed, as
- * DynamoDB refuses an item over 400 KB. The write mode adds each link with
- * links-store addLink (a read and a put of both items), so a ruler's item is
- * rewritten once per new link, up to 2 * MAX_PER_RULER times; at 300 KB
- * that is 300 write units a put, a few cents for the whole import.
+ * DynamoDB refuses an item over 400 KB, and the write mode refuses a plan
+ * with an item over LINK_ITEM_MAX_BYTES before any write. The write mode
+ * writes each links item once with all its new entries (at 300 KB, 300
+ * write units for a ruler's item).
  *
  * Write mode (--apply --confirm), after the dry run of the same process:
- *  1. reads the links item of every marker it will link, then writes the
- *     backup infra/backups/<timestamp>-import-wikidata-story-backup.json
+ *  1. reads every links item it will change again (ConsistentRead), refuses
+ *     the plan if one of them would be over LINK_ITEM_MAX_BYTES, then writes
+ *     the backup infra/backups/<timestamp>-import-wikidata-story-backup.json
  *     (mode 0600, gitignored; EDGE_BACKUP_DIR replaces the folder): every
  *     marker it will change as read, every links item it will change as
- *     read (the rulers' and the markers'), the new markers, the fields it
- *     sets and the links it adds. Without a backup it writes nothing;
+ *     just read (the rulers' and the markers'), the new markers in full,
+ *     the fields it sets and the links it adds. Without a backup it writes
+ *     nothing;
  *  2. puts each new marker with attribute_not_exists(_id): an existing
  *     marker is never overwritten. One that appeared since it was read is
  *     skipped, reported and not linked;
  *  3. completes each existing marker with one UpdateItem that sets only the
  *     missing fields (ln, end, wd, img, coo), each on the condition that it
- *     is still absent (a coo that was invalid: still that value). Never year
- *     or type. A failed condition skips the marker and is reported;
- *  4. links: addLink(ruler, marker, 'b', 'b') where the ruler did not link
- *     the marker yet.
+ *     is still absent (a coo that was invalid: still that value), and that
+ *     its wd is still the planned one. Never year or type. A failed
+ *     condition skips the marker and is reported;
+ *  4. links, type 'b' both ways, where the ruler's item does not list the
+ *     marker yet: a marker that is gone or has another wd by now is not
+ *     linked. First each marker's links item, then each ruler's, each
+ *     written once, while a consistent read finds it as backed up and on
+ *     the condition that it still exists (or not) with as many entries; an
+ *     item that changed is skipped and reported. As the ruler's item comes
+ *     last, a stopped run leaves at most markers that name the ruler, and
+ *     the next run, which sees the link missing on the ruler's side, adds it.
  * A condition that failed because a write was sent twice (its answer lost)
  * is counted as written already. Any other error stops the run. Afterwards,
  * also after a run that stopped at an error, it invalidates /v1/markers* and
@@ -116,13 +127,15 @@
  * there), so a stopped run continues where it stopped and a finished one
  * finds nothing to do.
  *
- * --revert <backup> --confirm undoes what a backup names: each side of each
- * link it added while it still has type 'b' (an entry the item had before is
- * set back to its old type), each added field while it still has the
- * imported value (removed, or set back to the value read), and each new
- * marker while it has origin "wikidata" and its wd. What is left is
- * reported. The backup of the first run of a stopped import names
- * everything the later runs wrote too. It invalidates as the write mode.
+ * --revert <backup> --confirm checks the whole backup first, then undoes
+ * what it names: each side of each link it added while it still has type
+ * 'b' (an entry the item had before is set back to its old type; one read
+ * and one conditional write per links item), each added field while it
+ * still has the imported value (removed, or set back to the value read),
+ * and each new marker while it is exactly as created and no link names it
+ * any more. What is left is reported. The backup of the first run of a
+ * stopped import names everything the later runs wrote too. It invalidates
+ * as the write mode.
  *
  *   AWS_PROFILE=chronas-prod node scripts/maintenance/import-wikidata-story.js
  *        # dry run over every ruler: counts, the first 20 of each list,
@@ -190,6 +203,12 @@ export const KINDS = ['person', 'battle'];
 export const MIN_PERSON_SITELINKS = 10;
 /** A ruler's chronas-links item above this estimated size is reported (DynamoDB's limit is 400 KB). */
 export const LINK_ITEM_WARN_BYTES = 300000;
+/**
+ * The write mode refuses a plan (before any write) in which a links item
+ * would be larger than this (JSON length, which is larger than DynamoDB's
+ * size of the same item; DynamoDB refuses an item over 400 KB = 409600 bytes).
+ */
+export const LINK_ITEM_MAX_BYTES = 390000;
 /** Labels are fetched for this many times MAX_PER_RULER best known items per ruler and kind. */
 const LABEL_POOL_FACTOR = 2;
 
@@ -643,7 +662,7 @@ export async function plan({ rulerIds = null, models = defaultModels, sparql, lo
     noEnglishArticle: 0, beyondTop: 0, selected: 0, fullPeopleQueries: 0,
     candidatesPeople: 0, candidatesBattles: 0, beyondTopPeople: 0, beyondTopBattles: 0,
     selectedPeople: 0, selectedBattles: 0,
-    ambiguous: 0, largeLinkItems: 0,
+    ambiguous: 0, largeLinkItems: 0, tooLargeLinkItems: 0,
     create: 0, createPeople: 0, createBattles: 0, complete: 0, completeUnchanged: 0, conflicts: 0,
     links: 0, alreadyLinked: 0
   };
@@ -846,6 +865,7 @@ export async function plan({ rulerIds = null, models = defaultModels, sparql, lo
       entityRef: RULER_REF(ruler.id), markers: [...(linked.markers || []), ...newEntries], metadata: linked.metadata || []
     }));
     if (linkItemBytes > LINK_ITEM_WARN_BYTES) counts.largeLinkItems += 1;
+    if (linkItemBytes > LINK_ITEM_MAX_BYTES) counts.tooLargeLinkItems += 1;
     rulerReports.push({
       id: ruler.id, title: ruler.title, qid: ruler.qid, from: ruler.lifetime.from, to: ruler.lifetime.to,
       kept: ruler.kept, selected: selected.length, ambiguous: rulerAmbiguous, links: rulerLinks,
@@ -891,7 +911,7 @@ export function printPlan(p, { all = false, log = console.log } = {}) {
   const more = list => (!all && list.length > 20 ? `  ... and ${list.length - 20} more (--all lists them)` : null);
   log(`Rulers: ${c.rulers} (${c.unknownRulers} unknown, ${c.noWikiTitle} without a wiki title, ${c.noLifetime} without influence years, ${c.noWikidataItem} without a Wikidata item).`);
   log(`Candidates: ${c.candidates} (${c.candidatesPeople} people, ${c.candidatesBattles} battles); left out: ${c.noPicture} without a picture, ${c.noYear} without a year, ${c.outsideLifetime} outside the ruler's lifetime, ${c.noCoordinates} without coordinates, ${c.noEnglishArticle} without an English article, ${c.beyondTop} beyond the best known ${MAX_PER_RULER} people or ${MAX_PER_RULER} battles of a ruler (${c.beyondTopPeople} people, ${c.beyondTopBattles} battles). People read without the sitelink cutoff for ${c.fullPeopleQueries} Wikidata items.`);
-  log(`Selected: ${c.selected} (${c.selectedPeople} people, ${c.selectedBattles} battles). Create: ${c.create} (${c.createPeople} wp, ${c.createBattles} wb). Complete: ${c.complete} (${c.completeUnchanged} have every field already, ${c.conflicts} conflicts). Links to add: ${c.links} (${c.alreadyLinked} linked already). Ambiguous, left out: ${c.ambiguous}. Link items over ${LINK_ITEM_WARN_BYTES} bytes: ${c.largeLinkItems}.`);
+  log(`Selected: ${c.selected} (${c.selectedPeople} people, ${c.selectedBattles} battles). Create: ${c.create} (${c.createPeople} wp, ${c.createBattles} wb). Complete: ${c.complete} (${c.completeUnchanged} have every field already, ${c.conflicts} conflicts). Links to add: ${c.links} (${c.alreadyLinked} linked already). Ambiguous, left out: ${c.ambiguous}. Link items over ${LINK_ITEM_WARN_BYTES} bytes: ${c.largeLinkItems} (${c.tooLargeLinkItems} over ${LINK_ITEM_MAX_BYTES}, which the write mode refuses).`);
   if (p.wikidata) log(`Wikidata: ${p.wikidata.requests} requests, ${p.wikidata.cacheHits} from the cache, ${p.wikidata.retries} retries.`);
   const section = (title, list, line) => {
     if (!list.length) return;
@@ -928,9 +948,26 @@ export const APPLY_NEEDS_CONFIRM = '--apply writes to the tables and needs --con
 export const REVERT_NEEDS_CONFIRM = '--revert writes to the tables and needs --confirm as well. Nothing was read or written.';
 
 const isConditionFailure = error => error?.name === 'ConditionalCheckFailedException';
+const SLOTS = ['markers', 'metadata'];
 const slotOf = ref => (ref.startsWith('0:') ? 'markers' : 'metadata');
 /** The entry of `ref` in a links item ({ markers, metadata }), or null. */
 const entryOf = (item, ref) => ((item && item[slotOf(ref)]) || []).find(entry => entry[0] === ref.substring(2)) || null;
+const isPlainObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const snapshotOf = item => ({ markers: item.markers, metadata: item.metadata });
+const linkItemSize = (ref, snapshot) => Buffer.byteLength(JSON.stringify({ entityRef: ref, ...snapshot }));
+
+/** `snapshot` with `other` listed as `type`: set in place, else added at the end. */
+function withEntry(snapshot, other, type) {
+  const slot = slotOf(other);
+  const id = other.substring(2);
+  const list = [...snapshot[slot]];
+  const i = list.findIndex(entry => entry[0] === id);
+  if (i === -1) list.push([id, type]);
+  else list[i] = [id, type];
+  return { ...snapshot, [slot]: list };
+}
+
+const withoutEntry = (snapshot, other) => ({ ...snapshot, [slotOf(other)]: snapshot[slotOf(other)].filter(entry => entry[0] !== other.substring(2)) });
 
 /**
  * Writes the backup to <root>/<timestamp>-import-wikidata-story-backup.json
@@ -949,6 +986,54 @@ export function writeBackup(content, { root = process.env.EDGE_BACKUP_DIR || pat
 async function readMarker(client, id) {
   const { Item } = await client.send(new GetCommand({ TableName: Marker.tableName, Key: { _id: id }, ConsistentRead: true }));
   return Item || null;
+}
+
+/** A chronas-links item, read with ConsistentRead: { exists, markers, metadata, raw }. */
+async function readLinkItem(client, ref) {
+  const { Item } = await client.send(new GetCommand({ TableName: linksStore.LINKS_TABLE, Key: { entityRef: ref }, ConsistentRead: true }));
+  return { exists: Boolean(Item), markers: Item?.markers || [], metadata: Item?.metadata || [], raw: Item || null };
+}
+
+/**
+ * Writes `after` as the links item of `ref` while the item is still `before`
+ * (a readLinkItem result): a consistent read must find it as it was, and the
+ * put (or the delete of an item left empty) is conditional on its existence
+ * and the lengths of its two lists, so an entry added or removed in between
+ * fails the write. The whole item is written once, not once per entry.
+ * @returns {Promise<'written'|'unchanged'|'changed'>}
+ */
+async function writeLinkItem(client, ref, before, after) {
+  if (isDeepStrictEqual(snapshotOf(before), after)) return 'unchanged';
+  const current = await readLinkItem(client, ref);
+  if (current.exists !== before.exists || !isDeepStrictEqual(snapshotOf(current), snapshotOf(before))) return 'changed';
+  const names = { '#ref': 'entityRef' };
+  const values = {};
+  const conditions = [current.exists ? 'attribute_exists(#ref)' : 'attribute_not_exists(#ref)'];
+  if (current.exists) {
+    SLOTS.forEach((slot, i) => {
+      names[`#s${i}`] = slot;
+      if (current.raw[slot] === undefined) conditions.push(`attribute_not_exists(#s${i})`);
+      else {
+        conditions.push(`size(#s${i}) = :n${i}`);
+        values[`:n${i}`] = current.raw[slot].length;
+      }
+    });
+  }
+  const condition = {
+    ConditionExpression: conditions.join(' AND '),
+    ExpressionAttributeNames: names,
+    ...(Object.keys(values).length ? { ExpressionAttributeValues: values } : {})
+  };
+  const command = !after.markers.length && !after.metadata.length
+    ? new DeleteCommand({ TableName: linksStore.LINKS_TABLE, Key: { entityRef: ref }, ...condition })
+    : new PutCommand({ TableName: linksStore.LINKS_TABLE, Item: { ...(current.raw || {}), entityRef: ref, markers: after.markers, metadata: after.metadata }, ...condition });
+  try {
+    await client.send(command);
+    return 'written';
+  } catch (error) {
+    if (!isConditionFailure(error)) throw error;
+    return 'changed';
+  }
 }
 
 /**
@@ -975,10 +1060,11 @@ async function createMarker(client, marker) {
 
 /**
  * Sets the fields of `add` on an existing marker, each only while it is as
- * it was read (absent, or the invalid coo that was read). Never year or type.
+ * it was read (absent, or the invalid coo that was read), and only while the
+ * marker's wd is `qid` (when `add` does not set it). Never year or type.
  * @returns {Promise<'written'|'already'|'skipped'>}
  */
-async function completeMarker(client, read, add) {
+async function completeMarker(client, read, add, qid) {
   const names = { '#id': '_id' };
   const values = {};
   const sets = [];
@@ -997,6 +1083,11 @@ async function completeMarker(client, read, add) {
       values[`:o${i}`] = before;
     }
   });
+  if (!Object.hasOwn(add, 'wd')) {
+    names['#wd'] = 'wd';
+    values[':wd'] = qid;
+    conditions.push('#wd = :wd');
+  }
   try {
     await client.send(new UpdateCommand({
       TableName: Marker.tableName,
@@ -1011,7 +1102,7 @@ async function completeMarker(client, read, add) {
     if (!isConditionFailure(error)) throw error;
   }
   const item = await readMarker(client, read._id);
-  return item && Object.entries(add).every(([field, v]) => isDeepStrictEqual(item[field], v)) ? 'already' : 'skipped';
+  return item && item.wd === qid && Object.entries(add).every(([field, v]) => isDeepStrictEqual(item[field], v)) ? 'already' : 'skipped';
 }
 
 /** Why a plan cannot be written, or null. */
@@ -1025,21 +1116,34 @@ function refusalOf(p) {
   for (const { marker } of p.creates) {
     if (!NEW_TYPES.includes(marker.type) || marker.origin !== ORIGIN || !QID.test(marker.wd)) return `${marker._id}: not a new marker of this import`;
   }
+  const planned = new Set([...p.creates.map(({ marker }) => marker._id), ...p.completes.map(c => c._id)]);
+  for (const l of p.links) {
+    if (!l.source.startsWith(RULER_REF('')) || !l.target.startsWith('0:') || !planned.has(l.target.substring(2)) || l.type1 !== LINK_TYPE || l.type2 !== LINK_TYPE) {
+      return `${l.source} -> ${l.target}: not a link of this import`;
+    }
+  }
+  const tooLarge = (p.rulers || []).filter(r => r.linkItemBytes > LINK_ITEM_MAX_BYTES).map(r => r.id);
+  if (tooLarge.length) return `the links item of ${tooLarge.join(', ')} would be over ${LINK_ITEM_MAX_BYTES} bytes`;
   return null;
 }
 
 /**
  * Writes a plan: first the backup (the markers it completes as read, the
- * links item of each ruler and marker a link changes as read, and what it
- * creates, sets and links), then the new markers, the missing fields and the
- * links. Writes nothing when the backup fails. A marker whose condition
- * fails is skipped and reported (a new marker that is skipped gets no link);
- * any other error stops the run and is returned with what was done.
- * @returns {Promise<{ created: number, completed: number, linked: number,
+ * new markers in full, the links item of each ruler and marker a link
+ * changes, read again with ConsistentRead just before, and the links it
+ * adds), then the new markers, the missing fields and the links. Writes
+ * nothing when the backup fails or a links item would be over
+ * LINK_ITEM_MAX_BYTES. A marker whose condition fails is skipped and
+ * reported; a marker is linked only while it exists with no wd or the
+ * planned one. The links: each marker's item first, then each ruler's item,
+ * each written once (writeLinkItem), so a stopped run leaves at most a
+ * marker that names its ruler, which the next run completes. Any other
+ * error stops the run and is returned with what was done.
+ * @returns {Promise<{ created: number, completed: number, linked: number, linkItems: number,
  *   already: string[], skipped: { _id: string, step: string }[], backup: string|null, error: Error|null }>}
  */
-export async function apply(p, { client = getDocClient(), models = defaultModels, log = console.log, backupRoot, now } = {}) {
-  const result = { created: 0, completed: 0, linked: 0, already: [], skipped: [], backup: null, error: null };
+export async function apply(p, { client = getDocClient(), log = console.log, backupRoot, now } = {}) {
+  const result = { created: 0, completed: 0, linked: 0, linkItems: 0, already: [], skipped: [], backup: null, error: null };
   const completes = p.completes.filter(c => c.fields.length);
   if (!p.creates.length && !completes.length && !p.links.length) {
     log('Nothing to change.');
@@ -1048,23 +1152,32 @@ export async function apply(p, { client = getDocClient(), models = defaultModels
   const refusal = refusalOf(p);
   if (refusal) return { ...result, error: new Error(`Refusing to write anything: ${refusal}`) };
 
-  const linkItems = {};
+  const linkItems = new Map();
   try {
     for (const link of p.links) {
       for (const ref of [link.source, link.target]) {
-        if (Object.hasOwn(linkItems, ref)) continue;
-        linkItems[ref] = p.read?.links && Object.hasOwn(p.read.links, ref) ? p.read.links[ref] : await models.linksStore.getLinked(ref);
+        if (!linkItems.has(ref)) linkItems.set(ref, await readLinkItem(client, ref));
       }
     }
   } catch (error) {
     return { ...result, error: new Error(`Reading the links items failed, nothing written: ${error.message}`) };
   }
+  // A link the ruler's item lists by now (in any type) is left as it is.
+  const links = p.links.filter(link => !entryOf(linkItems.get(link.source), link.target));
+  const final = new Map([...linkItems].map(([ref, item]) => [ref, snapshotOf(item)]));
+  for (const link of links) {
+    final.set(link.source, withEntry(final.get(link.source), link.target, link.type1));
+    final.set(link.target, withEntry(final.get(link.target), link.source, link.type2));
+  }
+  const tooLarge = [...final].filter(([ref, item]) => linkItemSize(ref, item) > LINK_ITEM_MAX_BYTES).map(([ref]) => ref);
+  if (tooLarge.length) return { ...result, error: new Error(`Refusing to write anything: the links item of ${tooLarge.join(', ')} would be over ${LINK_ITEM_MAX_BYTES} bytes`) };
+
   try {
     result.backup = writeBackup({
-      creates: p.creates.map(({ marker }) => ({ _id: marker._id, type: marker.type, wd: marker.wd })),
+      creates: p.creates.map(({ marker }) => marker),
       completes: completes.map(c => ({ _id: c._id, wd: c.wd, add: c.add })),
       markers: p.read.markers,
-      links: linkItems,
+      links: Object.fromEntries([...linkItems].map(([ref, item]) => [ref, snapshotOf(item)])),
       addLinks: p.links.map(({ source, target, type1, type2 }) => ({ source, target, type1, type2 }))
     }, { ...(backupRoot ? { root: backupRoot } : {}), ...(now ? { now } : {}) });
   } catch (error) {
@@ -1073,8 +1186,10 @@ export async function apply(p, { client = getDocClient(), models = defaultModels
   log(`Backup: ${result.backup}`);
 
   const readById = new Map(p.read.markers.map(m => [m._id, m]));
+  const qidOf = new Map([...p.creates.map(({ marker }) => [marker._id, marker.wd]), ...p.completes.map(c => [c._id, c.wd])]);
+  const confirmed = new Set();
   const noLink = new Set();
-  const summary = () => `${result.created} markers created, ${result.completed} completed, ${result.linked} links added, ${result.already.length} written already, ${result.skipped.length} skipped`;
+  const summary = () => `${result.created} markers created, ${result.completed} completed, ${result.linked} links added (${result.linkItems} links items written), ${result.already.length} written already, ${result.skipped.length} skipped`;
   const skip = (id, step, reason) => {
     result.skipped.push({ _id: id, step });
     log(`  skipped ${step} ${id}: ${reason}`);
@@ -1088,17 +1203,45 @@ export async function apply(p, { client = getDocClient(), models = defaultModels
         noLink.add(marker._id);
         skip(marker._id, 'create', 'a marker with this _id exists that the import did not create (no link either)');
       }
+      if (outcome !== 'skipped') confirmed.add(marker._id);
     }
     for (const c of completes) {
-      const outcome = await completeMarker(client, readById.get(c._id), c.add);
+      const outcome = await completeMarker(client, readById.get(c._id), c.add, c.wd);
       if (outcome === 'written') result.completed += 1;
       else if (outcome === 'already') result.already.push(c._id);
       else skip(c._id, 'complete', `the marker changed since it was read or is gone (${c.fields.join(', ')} not set)`);
+      if (outcome !== 'skipped') confirmed.add(c._id);
     }
-    for (const link of p.links) {
-      if (noLink.has(link.target.substring(2)) || entryOf(linkItems[link.source], link.target)) continue;
-      await models.linksStore.addLink(link.source, link.target, link.type1, link.type2);
-      result.linked += 1;
+    // Any other marker is read again: linked only while it exists and has no wd or the planned one.
+    for (const id of new Set(links.map(link => link.target.substring(2)))) {
+      if (confirmed.has(id) || noLink.has(id)) continue;
+      const marker = await readMarker(client, id);
+      const wd = marker?.wd;
+      if (!marker) skip(id, 'link', 'the marker is gone (no link)');
+      else if (wd !== undefined && wd !== null && wd !== qidOf.get(id)) skip(id, 'link', `the marker has wd ${wd} now, not ${qidOf.get(id)} (no link)`);
+      else continue;
+      noLink.add(id);
+    }
+
+    const byRef = (list, key) => list.reduce((map, link) => map.set(link[key], [...(map.get(link[key]) || []), link]), new Map());
+    const markerFailed = new Set();
+    for (const [ref, list] of byRef(links.filter(link => !noLink.has(link.target.substring(2))), 'target')) {
+      const after = list.reduce((item, link) => withEntry(item, link.source, link.type2), snapshotOf(linkItems.get(ref)));
+      const outcome = await writeLinkItem(client, ref, linkItems.get(ref), after);
+      if (outcome === 'written') result.linkItems += 1;
+      else if (outcome === 'changed') {
+        markerFailed.add(ref);
+        skip(ref, 'link', `its links item changed since the backup (${list.length} links not added; run the import again)`);
+      }
+    }
+    for (const [ref, list] of byRef(links.filter(link => !noLink.has(link.target.substring(2)) && !markerFailed.has(link.target)), 'source')) {
+      const after = list.reduce((item, link) => withEntry(item, link.target, link.type1), snapshotOf(linkItems.get(ref)));
+      const outcome = await writeLinkItem(client, ref, linkItems.get(ref), after);
+      if (outcome === 'changed') skip(ref, 'link', `its links item changed since the backup (${list.length} links not added; the markers name the ruler already; run the import again)`);
+      else {
+        result.linkItems += 1;
+        result.linked += list.length;
+      }
     }
   } catch (error) {
     log(`Stopped: ${summary()}. Run the import again to continue.`);
@@ -1108,7 +1251,21 @@ export async function apply(p, { client = getDocClient(), models = defaultModels
   return result;
 }
 
-/** Reads a backup of this script for these tables and checks every entry. */
+// What a backup may hold: the values this import writes, and what it read.
+const isEntryList = list => Array.isArray(list) && list.every(e => Array.isArray(e) && e.length === 2 && typeof e[0] === 'string' && typeof e[1] === 'string');
+const isLinkSnapshot = item => isPlainObject(item) && isEntryList(item.markers) && isEntryList(item.metadata);
+const isYear = year => Number.isInteger(year) && Math.abs(year) <= MAX_YEAR;
+const IMPORTED = {
+  ln: ln => isPlainObject(ln) && Object.entries(ln).every(([lang, name]) => APP_LANGUAGES.includes(lang) && typeof name === 'string' && name.length > 0 && name.length <= MAX_NAME_LENGTH),
+  end: isYear,
+  wd: wd => QID.test(wd),
+  img: img => typeof img === 'string' && img.startsWith('https://upload.wikimedia.org/wikipedia/commons/') && img.length <= MAX_IMG_LENGTH,
+  coo: coo => Array.isArray(coo) && coo.length === 2 && Math.abs(coo[0]) <= 180 && Math.abs(coo[1]) <= 90
+};
+// The value read before: absent or null (missingFields), for coo also anything but a pair.
+const wasMissing = (field, value) => value === undefined || value === null || (field === 'coo' && !(Array.isArray(value) && value.length === 2));
+
+/** Reads a backup of this script for these tables and checks every entry before the first write. */
 function readBackup(file) {
   let backup;
   try {
@@ -1118,44 +1275,34 @@ function readBackup(file) {
     backup = null;
   }
   const isList = Array.isArray;
-  if (backup?.kind !== BACKUP_KIND || ![backup.creates, backup.completes, backup.markers, backup.addLinks].every(isList) || !backup.links || typeof backup.links !== 'object') {
+  if (backup?.kind !== BACKUP_KIND || ![backup.creates, backup.completes, backup.markers, backup.addLinks].every(isList) || !isPlainObject(backup.links)) {
     throw new Error(`${file} is not a ${BACKUP_KIND} backup`);
   }
   if (backup.markersTable !== Marker.tableName || backup.linksTable !== linksStore.LINKS_TABLE) {
     throw new Error(`${file} is a backup of the tables ${JSON.stringify(backup.markersTable)} and ${JSON.stringify(backup.linksTable)}, not of ${Marker.tableName} and ${linksStore.LINKS_TABLE}`);
   }
-  const bad = (what, entry) => new Error(`${file}: ${what} ${JSON.stringify(entry?._id ?? entry?.target ?? null)} is not one of this import`);
+  const bad = (what, entry) => new Error(`${file}: ${what} ${JSON.stringify(entry?._id ?? entry?.target ?? entry ?? null)} is not one of this import`);
   for (const c of backup.creates) {
-    if (typeof c?._id !== 'string' || !NEW_TYPES.includes(c.type) || !QID.test(c.wd || '')) throw bad('the new marker', c);
+    if (!isPlainObject(c) || typeof c._id !== 'string' || !c._id || !NEW_TYPES.includes(c.type) || c.origin !== ORIGIN || !QID.test(c.wd || '') || typeof c.name !== 'string' || !isYear(c.year)) throw bad('the new marker', c);
   }
-  const read = new Set(backup.markers.map(m => m && m._id));
+  if (!backup.markers.every(m => isPlainObject(m) && typeof m._id === 'string') || new Set(backup.markers.map(m => m._id)).size !== backup.markers.length) {
+    throw new Error(`${file}: the markers as read are not a list of markers`);
+  }
+  const readById = new Map(backup.markers.map(m => [m._id, m]));
   for (const c of backup.completes) {
-    const fields = c?.add && typeof c.add === 'object' ? Object.keys(c.add) : [];
-    if (typeof c?._id !== 'string' || !fields.length || fields.some(f => !COMPLETABLE_FIELDS.includes(f)) || !read.has(c._id)) throw bad('the completed marker', c);
+    const fields = isPlainObject(c?.add) ? Object.keys(c.add) : [];
+    const read = readById.get(c?._id);
+    if (typeof c?._id !== 'string' || !QID.test(c.wd || '') || !fields.length || !read
+      || fields.some(f => !COMPLETABLE_FIELDS.includes(f) || !IMPORTED[f](c.add[f]) || !wasMissing(f, read[f]))
+      || (Object.hasOwn(c.add, 'wd') && c.add.wd !== c.wd)) throw bad('the completed marker', c);
   }
   for (const l of backup.addLinks) {
     if (typeof l?.source !== 'string' || !l.source.startsWith(RULER_REF('')) || typeof l.target !== 'string' || !l.target.startsWith('0:') || l.type1 !== LINK_TYPE || l.type2 !== LINK_TYPE) throw bad('the link', l);
+    for (const ref of [l.source, l.target]) {
+      if (!Object.hasOwn(backup.links, ref) || !isLinkSnapshot(backup.links[ref])) throw new Error(`${file}: the links item of ${JSON.stringify(ref)} as read is missing or not a links item`);
+    }
   }
   return backup;
-}
-
-/**
- * One side of a link the import added: removed while it is the import's
- * ('b'); an entry the item had before (as backed up) is set back instead.
- * @returns {Promise<'removed'|'restored'|'asBefore'|'gone'|'changed'>}
- */
-async function revertLinkSide(store, ref, other, before) {
-  const current = entryOf(await store.getLinked(ref), other);
-  if (!current) return 'gone';
-  if (current[1] !== LINK_TYPE) return 'changed';
-  const old = entryOf(before, other);
-  if (old) {
-    if (old[1] === LINK_TYPE) return 'asBefore';
-    await store.setLinkSide(ref, other, old[1]);
-    return 'restored';
-  }
-  await store.removeLinkSide(ref, other);
-  return 'removed';
 }
 
 /** Removes (or sets back to the value read) one field while it has the imported value. */
@@ -1183,12 +1330,50 @@ async function revertField(client, id, field, imported, before) {
 }
 
 /**
- * Undoes what a backup names: the links (each side only while it is the
- * import's), the added fields (only where the value is still the imported
- * one) and the new markers (only while origin and wd are the import's).
- * An error stops the revert and is returned with what was done.
+ * Deletes a new marker while it is exactly as the import created it: a
+ * consistent read must find it unchanged and its links item empty, and the
+ * delete is conditional on each of its fields (lists and maps: their size).
+ * @returns {Promise<string|null>} why it was left, or null
  */
-export async function revert(file, { client = getDocClient(), models = defaultModels, log = console.log } = {}) {
+async function deleteCreated(client, created) {
+  const current = await readMarker(client, created._id);
+  if (!current) return 'gone';
+  if (!isDeepStrictEqual(current, created)) return 'changed since the import, or not a marker of this import';
+  const linked = await readLinkItem(client, `0:${created._id}`);
+  if (linked.markers.length || linked.metadata.length) return 'links name it that the import did not add';
+  const names = { '#id': '_id' };
+  const values = {};
+  const conditions = ['attribute_exists(#id)'];
+  Object.entries(created).filter(([field, value]) => field !== '_id' && value !== null).forEach(([field, value], i) => {
+    names[`#a${i}`] = field;
+    const isScalar = ['string', 'number', 'boolean'].includes(typeof value);
+    values[`:a${i}`] = isScalar ? value : Object.keys(value).length;
+    conditions.push(isScalar ? `#a${i} = :a${i}` : `size(#a${i}) = :a${i}`);
+  });
+  try {
+    await client.send(new DeleteCommand({
+      TableName: Marker.tableName,
+      Key: { _id: created._id },
+      ConditionExpression: conditions.join(' AND '),
+      ExpressionAttributeNames: names,
+      ExpressionAttributeValues: values
+    }));
+    return null;
+  } catch (error) {
+    if (!isConditionFailure(error)) throw error;
+    return 'changed during the revert';
+  }
+}
+
+/**
+ * Undoes what a backup names: each side of each link it added while it is
+ * the import's ('b'; an entry the item had before is set back, one read and
+ * one conditional write per links item), the added fields (only where the
+ * value is still the imported one) and the new markers (only while they
+ * are as created, with no link left). An error stops the revert and is
+ * returned with what was done.
+ */
+export async function revert(file, { client = getDocClient(), log = console.log } = {}) {
   const backup = readBackup(file);
   const result = { links: 0, fields: 0, deleted: 0, left: [], error: null };
   const leave = (what, reason) => {
@@ -1196,12 +1381,32 @@ export async function revert(file, { client = getDocClient(), models = defaultMo
     log(`  left ${what}: ${reason}`);
   };
   try {
+    const others = new Map();
     for (const link of backup.addLinks) {
-      for (const [ref, other] of [[link.source, link.target], [link.target, link.source]]) {
-        const outcome = await revertLinkSide(models.linksStore, ref, other, backup.links[ref]);
-        if (outcome === 'removed' || outcome === 'restored') result.links += 1;
-        else if (outcome === 'changed') leave(`link ${ref} -> ${other}`, 'its type changed since the import');
+      for (const [ref, other] of [[link.source, link.target], [link.target, link.source]]) others.set(ref, new Set([...(others.get(ref) || []), other]));
+    }
+    const keep = new Set();
+    for (const [ref, list] of others) {
+      const current = await readLinkItem(client, ref);
+      let after = snapshotOf(current);
+      let changes = 0;
+      for (const other of list) {
+        const entry = entryOf(current, other);
+        const old = entryOf(backup.links[ref], other);
+        if (!entry || (old && entry[1] === old[1])) continue;
+        if (entry[1] !== LINK_TYPE) {
+          keep.add([ref, other].find(r => r.startsWith('0:')));
+          leave(`link ${ref} -> ${other}`, 'its type changed since the import');
+          continue;
+        }
+        after = old ? withEntry(after, other, old[1]) : withoutEntry(after, other);
+        changes += 1;
       }
+      if (!changes) continue;
+      if (await writeLinkItem(client, ref, current, after) === 'changed') {
+        list.forEach(other => keep.add([ref, other].find(r => r.startsWith('0:'))));
+        leave(`links item ${ref}`, 'it changed during the revert; run the revert again');
+      } else result.links += changes;
     }
     const readById = new Map(backup.markers.map(m => [m._id, m]));
     for (const c of backup.completes) {
@@ -1211,20 +1416,10 @@ export async function revert(file, { client = getDocClient(), models = defaultMo
         else leave(`${c._id}.${field}`, 'not the imported value any more, or the marker is gone');
       }
     }
-    for (const c of backup.creates) {
-      try {
-        await client.send(new DeleteCommand({
-          TableName: Marker.tableName,
-          Key: { _id: c._id },
-          ConditionExpression: '#origin = :origin AND #wd = :wd',
-          ExpressionAttributeNames: { '#origin': 'origin', '#wd': 'wd' },
-          ExpressionAttributeValues: { ':origin': ORIGIN, ':wd': c.wd }
-        }));
-        result.deleted += 1;
-      } catch (error) {
-        if (!isConditionFailure(error)) throw error;
-        leave(c._id, `gone, or not a marker of this import (origin ${ORIGIN}, wd ${c.wd})`);
-      }
+    for (const created of backup.creates) {
+      const reason = keep.has(`0:${created._id}`) ? 'a link of it was left' : await deleteCreated(client, created);
+      if (reason) leave(created._id, reason);
+      else result.deleted += 1;
     }
   } catch (error) {
     result.error = error;
@@ -1270,7 +1465,7 @@ export async function main(argv = process.argv.slice(2), log = console.log, {
   const options = parseArgs(argv);
   const distributionId = distributionIdFrom(argv);
   if (options.revert) {
-    const result = await revert(options.revert, { client, models, log });
+    const result = await revert(options.revert, { client, log });
     if (result.error) error(result.error.message);
     // Also after an error: the write that failed may have reached the table.
     const wrote = result.links || result.fields || result.deleted || result.error;
@@ -1287,12 +1482,12 @@ export async function main(argv = process.argv.slice(2), log = console.log, {
     log(`DRY RUN: nothing written. --apply --confirm backs up to infra/backups/<timestamp>-${BACKUP_KIND}.json, writes and invalidates /v1/markers* and /v1/metadata*.`);
     return true;
   }
-  const result = await apply(p, { client, models, log, backupRoot, now });
+  const result = await apply(p, { client, log, backupRoot, now });
   if (result.error) error(result.error.message);
   let ok = !result.error;
   // Whenever a write was tried (there is a backup then): also after an error,
   // whose write may have reached the table.
-  if (result.backup && (result.created || result.completed || result.linked || result.already.length || result.error)) {
+  if (result.backup && (result.created || result.completed || result.linkItems || result.already.length || result.error)) {
     ok = (await invalidate(RESOURCES, { distributionId })) && ok;
   }
   if (result.backup) log(`Revert with: --revert ${result.backup} --confirm`);
