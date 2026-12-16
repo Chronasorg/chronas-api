@@ -24,7 +24,8 @@ const TABLE = tableName('markers');
  * never showed), `h` (article items of the former epic timeline), `eb`/`ew`
  * (epic types stored as markers by mistake), `p|undefined` (persons with a
  * broken type), and `wp`/`wb` (Wikidata entries that must stay off the map).
- * They can still be asked for with `types=`.
+ * All but `p|undefined` (refused by the `types` check) can still be asked
+ * for with `types=`.
  */
 export const ALL_MARKER_TYPES = Object.freeze([
   'a', 'at', 'e', 'm', 'op', 'p', 'r', 's', 'c', 'ca', 'w',

@@ -197,13 +197,14 @@ describe('## Public list reads check their parameters', () => {
     // A fake index: `perType` items per type, served in pages of at most the
     // request's Limit (DynamoDB returns at most Limit items for a key condition).
     function fakeIndex(perType) {
-      const stats = { read: 0, queries: 0, maxLimit: 0 };
+      const stats = { read: 0, queries: 0, maxLimit: 0, types: new Set() };
       const client = {
         send: async (command) => {
           const { Limit, ExclusiveStartKey, ExpressionAttributeValues } = command.input;
           stats.queries += 1;
           stats.maxLimit = Math.max(stats.maxLimit, Limit);
           const type = ExpressionAttributeValues[':t'];
+          stats.types.add(type);
           const from = ExclusiveStartKey ? ExclusiveStartKey.n : 0;
           const n = Math.min(Limit, perType - from);
           stats.read += n;
@@ -233,6 +234,8 @@ describe('## Public list reads check their parameters', () => {
       expect(markers).to.have.length(10);
       expect(stats.read).to.equal(MAX_QUERY_ITEMS);
       expect(stats.maxLimit).to.be.at.most(QUERY_PAGE_ITEMS);
+      // no type is starved by the others, although each has more than the budget
+      expect([...stats.types].sort()).to.deep.equal([...ALL_TYPES].sort());
     });
 
     it('still returns every type of an ordinary year request', async () => {
