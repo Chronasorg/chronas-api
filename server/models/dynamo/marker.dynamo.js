@@ -33,6 +33,17 @@ export default class MarkerDynamo extends DynamoDocument {
     return new DynamoQuery(MarkerDynamo, filter);
   }
 
+  /**
+   * The items of `ids` that exist (plain objects, any order), or an
+   * IncompleteBatchGetError when DynamoDB still leaves keys unprocessed after
+   * the retries, so a missing item always means it does not exist. find()
+   * by ids keeps a partial result instead.
+   */
+  static async findByIdsComplete(ids) {
+    if (!Array.isArray(ids)) throw new Error('findByIdsComplete: ids must be an array');
+    return batchGetByIds(ids, { complete: true });
+  }
+
   static findById(id) {
     const promise = (async () => {
       if (!isPossibleKey(id)) return null;
@@ -256,15 +267,21 @@ async function batchGetByWikis(wikiArray) {
   return batchGetByIds(wikiArray);
 }
 
-async function batchGetByIds(ids) {
+// With `complete`, keys still unprocessed after the retries fail the read.
+async function batchGetByIds(ids, { complete = false } = {}) {
   const all = [];
   for (let i = 0; i < ids.length; i += 100) {
     const chunk = ids.slice(i, i + 100);
-    const { Responses } = await batchGetWithRetry({
+    const { Responses, UnprocessedKeys } = await batchGetWithRetry({
       RequestItems: {
         [TABLE]: { Keys: chunk.map(_id => ({ _id: String(_id) })) }
       }
     });
+    if (complete && UnprocessedKeys) {
+      const error = new Error(`BatchGetItem left ${UnprocessedKeys[TABLE]?.Keys?.length ?? 0} keys of ${TABLE} unprocessed`);
+      error.name = 'IncompleteBatchGetError';
+      throw error;
+    }
     if (Responses?.[TABLE]) all.push(...Responses[TABLE]);
   }
   return all;

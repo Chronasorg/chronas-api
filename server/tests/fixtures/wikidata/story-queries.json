@@ -1,5 +1,5 @@
 {
- "note": "Queries of scripts/maintenance/import-wikidata-story.js, run once against https://query.wikidata.org/sparql on 2026-12-16 (User-Agent history-map-import/1.0, GET). The builders must produce these texts for these inputs. The rows are excerpts of the answers.",
+ "note": "Queries of scripts/maintenance/import-wikidata-story.js, run once against https://query.wikidata.org/sparql on 2026-12-16 (User-Agent history-map-import/1.0, GET; people and battles again by POST after the Kiro review: humans only, battles dated within the window). The builders must produce these texts for these inputs. The rows are excerpts of the answers.",
  "titles": {
   "input": [
    "Kingdom of France",
@@ -24,8 +24,8 @@
    }
   ],
   "minSitelinks": 10,
-  "query": "SELECT ?ruler ?item ?links ?pic ?birth ?death ?coo WHERE {\n  VALUES (?ruler ?from ?to) { (wd:Q70972 987 1792) (wd:Q217196 1230 1715) }\n  ?item wdt:P27 ?ruler ; wdt:P18 ?pic ; wdt:P569 ?birth ; wikibase:sitelinks ?links .\n  FILTER(?links >= 10)\n  FILTER(YEAR(?birth) >= ?from && YEAR(?birth) <= ?to)\n  OPTIONAL { ?item wdt:P570 ?death }\n  OPTIONAL { ?item wdt:P19/wdt:P625 ?coo }\n}",
-  "rows": 745,
+  "query": "SELECT ?ruler ?item ?links ?pic ?birth ?death ?coo WHERE {\n  VALUES (?ruler ?from ?to) { (wd:Q70972 987 1792) (wd:Q217196 1230 1715) }\n  ?item wdt:P27 ?ruler ; wdt:P31 wd:Q5 ; wdt:P18 ?pic ; wdt:P569 ?birth ; wikibase:sitelinks ?links .\n  FILTER(?links >= 10)\n  FILTER(YEAR(?birth) >= ?from && YEAR(?birth) <= ?to)\n  OPTIONAL { ?item wdt:P570 ?death }\n  OPTIONAL { ?item wdt:P19/wdt:P625 ?coo }\n}",
+  "rows": 741,
   "sample": [
    {
     "item": {
@@ -76,8 +76,8 @@
     "to": 1715
    }
   ],
-  "query": "SELECT ?ruler ?item ?links ?date ?start ?coo ?pic WHERE {\n  VALUES (?ruler ?from ?to) { (wd:Q70972 987 1792) (wd:Q217196 1230 1715) }\n  ?item wdt:P710 ?ruler ; wdt:P31/wdt:P279* wd:Q178561 ; wdt:P625 ?coo ; wikibase:sitelinks ?links .\n  OPTIONAL { ?item wdt:P585 ?date }\n  OPTIONAL { ?item wdt:P580 ?start }\n  OPTIONAL { ?item wdt:P18 ?pic }\n}",
-  "rows": 201,
+  "query": "SELECT ?ruler ?item ?links ?date ?start ?coo ?pic WHERE {\n  VALUES (?ruler ?from ?to) { (wd:Q70972 987 1792) (wd:Q217196 1230 1715) }\n  ?item wdt:P710 ?ruler ; wdt:P31/wdt:P279* wd:Q178561 ; wdt:P625 ?coo ; wikibase:sitelinks ?links .\n  OPTIONAL { ?item wdt:P585 ?date }\n  OPTIONAL { ?item wdt:P580 ?start }\n  OPTIONAL { ?item wdt:P18 ?pic }\n  BIND(COALESCE(?date, ?start) AS ?when)\n  FILTER(!BOUND(?when) || !isLiteral(?when) || (YEAR(?when) >= ?from && YEAR(?when) <= ?to))\n}",
+  "rows": 197,
   "sample": [
    {
     "ruler": {

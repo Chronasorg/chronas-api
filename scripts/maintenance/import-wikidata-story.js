@@ -10,13 +10,18 @@
  *
  *  - the Wikidata item of that title (the enwiki sitelink). A title that is
  *    a redirect or has no item is reported, not guessed;
- *  - people: citizens (P27) of that item with a picture (P18), a birth year
- *    (P569) and the coordinates of their birthplace (P19 -> P625), and the
- *    year of death (P570) when Wikidata has one. The marker year is the
- *    birth year;
+ *  - people: humans (P31 Q5) who are citizens (P27) of that item, with a
+ *    picture (P18), a birth year (P569) and the coordinates of their
+ *    birthplace (P19 -> P625), and the year of death (P570) when Wikidata
+ *    has one. The marker year is the birth year. The query asks first only
+ *    for people with at least MIN_PERSON_SITELINKS sitelinks (a large
+ *    empire has tens of thousands); a ruler whose best known MAX_PER_RULER
+ *    do not all have that many gets its people again without the cutoff,
+ *    so the cutoff never changes the selection;
  *  - battles: instances of battle (Q178561, also of its subclasses) with the
  *    ruler's item as participant (P710), a date (P585, else the start P580)
- *    and coordinates (P625); a picture when there is one.
+ *    and coordinates (P625); a picture when there is one. Battles dated
+ *    outside the query window are left out by the query service.
  *
  * The rules:
  *  - a person needs a picture; a battle may have none;
@@ -24,7 +29,9 @@
  *    and the last year of /metadata/a_ruler_<id> influence. A ruler without
  *    influence years is skipped;
  *  - an item needs an English Wikipedia article: its title, with
- *    underscores, is the marker `_id`, as for every marker;
+ *    underscores, is the marker `_id`, as for every marker. Names and
+ *    articles are fetched for the best known items and then for the next
+ *    ones until a ruler has MAX_PER_RULER or no items left;
  *  - at most MAX_PER_RULER (60) people and battles together per ruler, the
  *    best known first (number of sitelinks; ties by the lower Q number);
  *  - names (labels) only in the 18 languages of the app (`ln`), each at most
@@ -36,7 +43,7 @@
  *  - "complete": a marker with that `_id` exists. It would only get the
  *    fields it lacks among ln, end, wd, img and coo. The import never sets
  *    year, type or origin of an existing marker. A marker whose `wd` names
- *    another item is reported as a conflict and gets no field;
+ *    another item is reported as a conflict and gets no field and no link;
  *  - "create": a new marker of type "wp" (person) or "wb" (battle) with
  *    origin "wikidata" and wd "<QID>". /v1/markers without `types` never
  *    asks for these types (ALL_MARKER_TYPES in marker.dynamo.js), so the
@@ -52,16 +59,18 @@
  *
  * Wikidata: the public SPARQL endpoint, several rulers or items per query
  * (VALUES), at most one request per second, a retry with growing pauses
- * after 429 and 5xx (Retry-After when it is longer), and the generic
+ * after 429, 5xx, a network error or no complete answer within 90 s
+ * (Retry-After when it is longer), answers of at most 64 MiB, and the generic
  * User-Agent "history-map-import/1.0". Every answer is kept on disk
  * (--cache-dir, default <os tmpdir>/history-map-import/wikidata, one file
  * per query text), so a rerun sends no query it sent before. Delete the
  * folder for fresh data.
  *
- * DynamoDB, through the model classes: one GetItem of metadata "ruler", a
- * BatchGet of the a_ruler_<id> items, a BatchGet of the markers named by
- * the selected items and one GetItem of chronas-links per ruler. No Scan,
- * no write.
+ * DynamoDB, through the model classes: a BatchGet of metadata "ruler", one
+ * of the a_ruler_<id> items, one of the markers named by the selected items
+ * (findByIdsComplete: a key DynamoDB leaves unprocessed fails the run, so it
+ * never passes for a missing entry) and one GetItem of chronas-links per
+ * ruler. No Scan, no write.
  *
  *   AWS_PROFILE=chronas-prod node scripts/maintenance/import-wikidata-story.js
  *        # dry run over every ruler: counts, the first 20 of each list,
@@ -96,6 +105,10 @@ export const USER_AGENT = 'history-map-import/1.0';
 export const MIN_INTERVAL_MS = 1000;
 export const MAX_RETRIES = 5;
 export const BACKOFF_MS = 2000;
+/** The query service stops a query after 60 s; a request open longer is given up and retried. */
+export const TIMEOUT_MS = 90000;
+/** A larger answer fails the query (no retry): split the batch instead. */
+export const MAX_RESPONSE_BYTES = 64 * 1024 * 1024;
 export const DEFAULT_CACHE_DIR = path.join(os.tmpdir(), 'history-map-import', 'wikidata');
 
 /** The languages of the app, as getLinked passes them on in `ln`. */
@@ -109,7 +122,8 @@ export const MAX_PER_RULER = 60;
 /**
  * The people query asks only for items with at least this many sitelinks:
  * the citizens of a large empire with a picture run into the ten thousands,
- * and only the best known MAX_PER_RULER are kept.
+ * and only the best known MAX_PER_RULER are kept. A ruler whose selection
+ * is not full of items with this many gets the query again without it.
  */
 export const MIN_PERSON_SITELINKS = 10;
 /** Labels are fetched for this many times MAX_PER_RULER best known items per ruler. */
@@ -117,6 +131,8 @@ const LABEL_POOL_FACTOR = 2;
 
 const TITLE_BATCH = 50;
 const RULER_BATCH = 10;
+/** Fewer per query without the cutoff: one large empire alone takes 15 s. */
+const UNCUT_RULER_BATCH = 3;
 const LABEL_BATCH = 100;
 
 export const LINK_TYPE = 'b';
@@ -129,7 +145,9 @@ const FILE_PATH_PREFIX = 'http://commons.wikimedia.org/wiki/Special:FilePath/';
 
 // ---------------------------------------------------------------- queries
 
-const sparqlString = text => `"${String(text).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+// Every escape of SPARQL's ECHAR: a raw quote, backslash, LF or CR breaks the literal.
+const SPARQL_ESCAPES = { '\\': '\\\\', '"': '\\"', '\'': '\\\'', '\n': '\\n', '\r': '\\r', '\t': '\\t', '\b': '\\b', '\f': '\\f' };
+export const sparqlString = text => `"${String(text).replace(/[\\"'\n\r\t\b\f]/g, c => SPARQL_ESCAPES[c])}"`;
 const languageList = APP_LANGUAGES.map(l => `"${l}"`).join(',');
 
 export function buildTitleQuery(titles) {
@@ -139,12 +157,16 @@ export function buildTitleQuery(titles) {
 }`;
 }
 
-/** rulers: [{ qid, from, to }], from/to in the query service's (XSD) years. */
+/**
+ * rulers: [{ qid, from, to }], from/to in the query service's (XSD) years.
+ * minSitelinks 0: no cutoff (and no FILTER, which the service runs much
+ * slower with a bound of 0: 79 s and a 504 against 2 s, 2026-12-16).
+ */
 export function buildPeopleQuery(rulers, minSitelinks = MIN_PERSON_SITELINKS) {
+  const cutoff = minSitelinks > 0 ? `\n  FILTER(?links >= ${minSitelinks})` : '';
   return `SELECT ?ruler ?item ?links ?pic ?birth ?death ?coo WHERE {
   VALUES (?ruler ?from ?to) { ${rulers.map(r => `(wd:${r.qid} ${r.from} ${r.to})`).join(' ')} }
-  ?item wdt:P27 ?ruler ; wdt:P18 ?pic ; wdt:P569 ?birth ; wikibase:sitelinks ?links .
-  FILTER(?links >= ${minSitelinks})
+  ?item wdt:P27 ?ruler ; wdt:P31 wd:Q5 ; wdt:P18 ?pic ; wdt:P569 ?birth ; wikibase:sitelinks ?links .${cutoff}
   FILTER(YEAR(?birth) >= ?from && YEAR(?birth) <= ?to)
   OPTIONAL { ?item wdt:P570 ?death }
   OPTIONAL { ?item wdt:P19/wdt:P625 ?coo }
@@ -158,6 +180,8 @@ export function buildBattleQuery(rulers) {
   OPTIONAL { ?item wdt:P585 ?date }
   OPTIONAL { ?item wdt:P580 ?start }
   OPTIONAL { ?item wdt:P18 ?pic }
+  BIND(COALESCE(?date, ?start) AS ?when)
+  FILTER(!BOUND(?when) || !isLiteral(?when) || (YEAR(?when) >= ?from && YEAR(?when) <= ?to))
 }`;
 }
 
@@ -173,15 +197,43 @@ export function buildLabelQuery(qids) {
 
 const defaultSleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+class ResponseTooLarge extends Error {}
+
+/** The body as text, at most maxBytes (else ResponseTooLarge, the rest unread). */
+async function readCapped(response, maxBytes) {
+  const tooLarge = () => new ResponseTooLarge(`Wikidata's answer is larger than ${maxBytes} bytes`);
+  const declared = Number(response.headers?.get?.('content-length'));
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    await response.body?.cancel?.().catch(() => {});
+    throw tooLarge();
+  }
+  if (response.body && typeof response.body[Symbol.asyncIterator] === 'function') {
+    const parts = [];
+    let size = 0;
+    // Leaving the loop (the throw) cancels the stream.
+    for await (const chunk of response.body) {
+      size += chunk.byteLength;
+      if (size > maxBytes) throw tooLarge();
+      parts.push(Buffer.from(chunk));
+    }
+    return Buffer.concat(parts).toString('utf8');
+  }
+  const text = await response.text();
+  if (Buffer.byteLength(text, 'utf8') > maxBytes) throw tooLarge();
+  return text;
+}
+
 /**
  * A SPARQL client: one request per `minIntervalMs` at most, a retry after
- * 429, 5xx or a network error (pauses of backoffMs, 2x, 4x ...; a longer
- * Retry-After wins), answers kept in `cacheDir` (null: no cache).
+ * 429, 5xx, a network error or a request (answer included) open longer than
+ * `timeoutMs` (pauses of backoffMs, 2x, 4x ...; a longer Retry-After wins).
+ * An answer larger than `maxResponseBytes` or not JSON fails at once.
+ * Answers are kept in `cacheDir` (null: no cache).
  */
 export function createSparqlClient({
   fetchImpl = globalThis.fetch, sleep = defaultSleep, now = () => Date.now(),
   cacheDir = DEFAULT_CACHE_DIR, minIntervalMs = MIN_INTERVAL_MS, maxRetries = MAX_RETRIES,
-  backoffMs = BACKOFF_MS, log = () => {}
+  backoffMs = BACKOFF_MS, timeoutMs = TIMEOUT_MS, maxResponseBytes = MAX_RESPONSE_BYTES, log = () => {}
 } = {}) {
   let last = -Infinity;
   const stats = { requests: 0, cacheHits: 0, retries: 0 };
@@ -197,7 +249,10 @@ export function createSparqlClient({
       await throttle();
       stats.requests += 1;
       let response;
+      let body;
       let failure;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(new Error(`no complete answer within ${timeoutMs} ms`)), timeoutMs);
       try {
         response = await fetchImpl(SPARQL_ENDPOINT, {
           method: 'POST',
@@ -206,13 +261,26 @@ export function createSparqlClient({
             'Content-Type': 'application/x-www-form-urlencoded',
             'User-Agent': USER_AGENT
           },
-          body: new URLSearchParams({ query: text }).toString()
+          body: new URLSearchParams({ query: text }).toString(),
+          signal: controller.signal
         });
+        if (response.ok) body = await readCapped(response, maxResponseBytes);
+        else await response.body?.cancel?.().catch(() => {});
       } catch (e) {
-        failure = `request failed: ${e.message}`;
+        if (e instanceof ResponseTooLarge) throw e;
+        const reason = controller.signal.aborted ? controller.signal.reason : e;
+        failure = `request failed: ${reason && reason.message ? reason.message : reason}`;
+        response = undefined;
+      } finally {
+        clearTimeout(timer);
       }
-      if (response && response.ok) {
-        const json = await response.json();
+      if (body !== undefined) {
+        let json;
+        try {
+          json = JSON.parse(body);
+        } catch {
+          throw new Error('Wikidata answered no valid JSON');
+        }
         const bindings = json && json.results && json.results.bindings;
         if (!Array.isArray(bindings)) throw new Error('Wikidata answered without results.bindings');
         return bindings;
@@ -304,14 +372,17 @@ export function lifetimeOf(influence) {
   return { from: Math.min(...years), to: Math.max(...years) };
 }
 
-/** The English Wikipedia title of a ruler's wiki field, with spaces. */
+/** The English Wikipedia title of a ruler's wiki field, with spaces; null for none or a malformed one. */
 export function titleOf(wiki) {
   if (typeof wiki !== 'string' || wiki.trim() === '') return null;
   let title = wiki;
   if (/%[0-9A-Fa-f]{2}/.test(title)) {
     try { title = decodeURIComponent(title); } catch { /* keep it */ }
   }
-  return title.replace(/_/g, ' ').trim();
+  title = title.replace(/_/g, ' ').trim();
+  // No Wikipedia title has a control character; such a value is reported, not queried.
+  // eslint-disable-next-line no-control-regex
+  return title === '' || /[\u0000-\u001f\u007f]/.test(title) ? null : title;
 }
 
 const firstSorted = values => [...values].filter(v => v !== undefined).sort()[0];
@@ -444,8 +515,51 @@ const chunks = (list, size) => {
   return out;
 };
 
-const readMetadata = async (models, ids) => (ids.length
-  ? models.Metadata.find({ _id: { $in: ids } }).lean().exec() : []);
+// Complete reads: a key DynamoDB leaves unprocessed fails the run instead of
+// passing for an entry that does not exist.
+const readMetadata = async (models, ids) => (ids.length ? models.Metadata.findByIdsComplete(ids) : []);
+const readMarkers = async (models, ids) => (ids.length ? models.Marker.findByIdsComplete(ids) : []);
+
+/**
+ * The best known `maxPerRuler` items with an English article of each pool,
+ * in order. Labels are fetched as needed: first for LABEL_POOL_FACTOR times
+ * the places still open, then again for the next items while a ruler has
+ * fewer than `maxPerRuler` and items left, so an item without an article
+ * never keeps a lower ranked one out. `labels` (qid -> entry) is filled.
+ */
+async function selectWithArticles(rulers, pools, labels, client, maxPerRuler, log) {
+  const state = new Map(rulers.map(r => [r.id, { next: 0, selected: [], noEnglishArticle: 0 }]));
+  const advance = (s, kept) => {
+    while (s.selected.length < maxPerRuler && s.next < kept.length && labels.has(kept[s.next].qid)) {
+      const item = kept[s.next];
+      s.next += 1;
+      const entry = labels.get(item.qid);
+      if (!entry.enwiki) s.noEnglishArticle += 1;
+      else s.selected.push({ ...item, enwiki: entry.enwiki, markerId: markerIdOf(entry.enwiki), ln: sortedLn(entry.ln) });
+    }
+  };
+  for (;;) {
+    const wanted = new Set();
+    for (const ruler of rulers) {
+      const s = state.get(ruler.id);
+      const kept = pools.get(ruler.id);
+      advance(s, kept);
+      if (s.selected.length < maxPerRuler) {
+        kept.slice(s.next, s.next + ((maxPerRuler - s.selected.length) * LABEL_POOL_FACTOR))
+          .forEach((item) => { if (!labels.has(item.qid)) wanted.add(item.qid); });
+      }
+    }
+    if (!wanted.size) break;
+    const qids = [...wanted].sort();
+    log(`Fetching names of ${qids.length} items ...`);
+    for (const batch of chunks(qids, LABEL_BATCH)) {
+      const parsed = parseLabels(await client.query(buildLabelQuery(batch)));
+      // An item the answer leaves out has neither a label nor an article.
+      for (const qid of batch) labels.set(qid, parsed.get(qid) || { ln: {}, enwiki: null });
+    }
+  }
+  return state;
+}
 
 const defaultModels = { Marker, Metadata, linksStore };
 
@@ -459,7 +573,7 @@ export async function plan({ rulerIds = null, models = defaultModels, sparql, lo
   const counts = {
     rulers: 0, unknownRulers: 0, noWikiTitle: 0, noLifetime: 0, noWikidataItem: 0,
     candidates: 0, noPicture: 0, noYear: 0, outsideLifetime: 0, noCoordinates: 0,
-    noEnglishArticle: 0, beyondTop: 0, selected: 0,
+    noEnglishArticle: 0, beyondTop: 0, selected: 0, fullPeopleQueries: 0,
     create: 0, createPeople: 0, createBattles: 0, complete: 0, completeUnchanged: 0, conflicts: 0,
     links: 0, alreadyLinked: 0
   };
@@ -532,49 +646,49 @@ export async function plan({ rulerIds = null, models = defaultModels, sparql, lo
     for (const [ruler, items] of groupRows(await client.query(buildBattleQuery(batch)), 'battle')) battles.set(ruler, items);
   }
 
-  const pools = new Map();
-  for (const ruler of found) {
-    const items = [...(people.get(ruler.qid) || []), ...(battles.get(ruler.qid) || [])];
-    counts.candidates += items.length;
-    const { kept, reasons } = applyRules(items, ruler.lifetime);
-    Object.entries(reasons).forEach(([reason, n]) => { counts[reason] += n; });
-    ruler.kept = kept.length;
-    pools.set(ruler.id, kept);
-  }
-
-  const labelQids = [...new Set([...pools.values()].flatMap(kept => kept.slice(0, maxPerRuler * LABEL_POOL_FACTOR).map(i => i.qid)))].sort();
-  log(`Fetching names of ${labelQids.length} items ...`);
+  // The people query leaves out the less known (MIN_PERSON_SITELINKS). That
+  // changes nothing for a ruler whose best known maxPerRuler all have at
+  // least that many sitelinks; for every other ruler the people are read
+  // again without the cutoff, so the ranking is that of all candidates.
   const labels = new Map();
-  for (const batch of chunks(labelQids, LABEL_BATCH)) {
-    for (const [qid, entry] of parseLabels(await client.query(buildLabelQuery(batch)))) labels.set(qid, entry);
+  const select = async (list) => {
+    const pools = new Map(list.map(ruler => [ruler.id, applyRules(
+      [...(people.get(ruler.qid) || []), ...(battles.get(ruler.qid) || [])], ruler.lifetime
+    )]));
+    const state = await selectWithArticles(list, new Map([...pools].map(([id, p]) => [id, p.kept])), labels, client, maxPerRuler, log);
+    return new Map(list.map(ruler => [ruler.id, { ...pools.get(ruler.id), ...state.get(ruler.id) }]));
+  };
+  const result = await select(found);
+  const exact = ({ selected }) => selected.length === maxPerRuler && selected[maxPerRuler - 1].sitelinks >= MIN_PERSON_SITELINKS;
+  const uncut = found.filter(ruler => !exact(result.get(ruler.id)));
+  const uncutQids = new Set(uncut.map(ruler => ruler.qid));
+  counts.fullPeopleQueries = uncutQids.size;
+  if (uncutQids.size) {
+    log(`Querying all people of ${uncutQids.size} Wikidata items (fewer than ${maxPerRuler} well known) ...`);
+    for (const batch of chunks(windows.filter(w => uncutQids.has(w.qid)), UNCUT_RULER_BATCH)) {
+      const rows = groupRows(await client.query(buildPeopleQuery(batch, 0)), 'person');
+      batch.forEach(w => people.set(w.qid, rows.get(w.qid) || []));
+    }
+    // Every ruler of such an item, also one that was exact before.
+    const again = found.filter(ruler => uncutQids.has(ruler.qid));
+    for (const [id, entry] of await select(again)) result.set(id, entry);
   }
 
   const selectedByRuler = new Map();
   for (const ruler of found) {
-    const kept = pools.get(ruler.id);
-    const pool = kept.slice(0, maxPerRuler * LABEL_POOL_FACTOR);
-    counts.beyondTop += kept.length - pool.length;
-    const withArticle = [];
-    for (const item of pool) {
-      const entry = labels.get(item.qid);
-      if (!entry || !entry.enwiki) {
-        counts.noEnglishArticle += 1;
-        continue;
-      }
-      withArticle.push({ ...item, enwiki: entry.enwiki, markerId: markerIdOf(entry.enwiki), ln: sortedLn(entry.ln) });
-    }
-    counts.beyondTop += Math.max(0, withArticle.length - maxPerRuler);
-    const selected = withArticle.slice(0, maxPerRuler);
+    const { kept, reasons, selected, noEnglishArticle, next } = result.get(ruler.id);
+    counts.candidates += kept.length + Object.values(reasons).reduce((a, b) => a + b, 0);
+    Object.entries(reasons).forEach(([reason, n]) => { counts[reason] += n; });
+    counts.noEnglishArticle += noEnglishArticle;
+    counts.beyondTop += kept.length - next;
     counts.selected += selected.length;
+    ruler.kept = kept.length;
     selectedByRuler.set(ruler.id, selected);
   }
 
   const markerIds = [...new Set([...selectedByRuler.values()].flat().map(i => i.markerId))].sort();
   log(`Reading ${markerIds.length} markers ...`);
-  const existing = new Map();
-  if (markerIds.length) {
-    for (const marker of await models.Marker.find({ _id: { $in: markerIds } }).lean().exec()) existing.set(marker._id, marker);
-  }
+  const existing = new Map((await readMarkers(models, markerIds)).map(marker => [marker._id, marker]));
 
   const creates = new Map();
   const completes = new Map();
@@ -592,7 +706,9 @@ export async function plan({ rulerIds = null, models = defaultModels, sparql, lo
         if (creates.has(item.markerId)) creates.get(item.markerId).rulers.push(ruler.id);
         else creates.set(item.markerId, { marker: newMarker(item), sitelinks: item.sitelinks, rulers: [ruler.id] });
       } else if (marker.wd !== undefined && marker.wd !== null && marker.wd !== item.qid) {
+        // Another item's marker: no field and no link.
         if (!conflicts.has(item.markerId)) conflicts.set(item.markerId, { _id: item.markerId, wd: marker.wd, wikidata: item.qid });
+        continue;
       } else if (!completes.has(item.markerId)) {
         const add = missingFields(marker, item);
         completes.set(item.markerId, { _id: item.markerId, type: marker.type, wd: item.qid, fields: Object.keys(add), add });
@@ -637,7 +753,7 @@ export function printPlan(p, { all = false, log = console.log } = {}) {
   const first = list => (all ? list : list.slice(0, 20));
   const more = list => (!all && list.length > 20 ? `  ... and ${list.length - 20} more (--all lists them)` : null);
   log(`Rulers: ${c.rulers} (${c.unknownRulers} unknown, ${c.noWikiTitle} without a wiki title, ${c.noLifetime} without influence years, ${c.noWikidataItem} without a Wikidata item).`);
-  log(`Candidates: ${c.candidates}; left out: ${c.noPicture} without a picture, ${c.noYear} without a year, ${c.outsideLifetime} outside the ruler's lifetime, ${c.noCoordinates} without coordinates, ${c.noEnglishArticle} without an English article, ${c.beyondTop} beyond the best known ${MAX_PER_RULER}.`);
+  log(`Candidates: ${c.candidates}; left out: ${c.noPicture} without a picture, ${c.noYear} without a year, ${c.outsideLifetime} outside the ruler's lifetime, ${c.noCoordinates} without coordinates, ${c.noEnglishArticle} without an English article, ${c.beyondTop} beyond the best known ${MAX_PER_RULER}. People read without the sitelink cutoff for ${c.fullPeopleQueries} Wikidata items.`);
   log(`Selected: ${c.selected}. Create: ${c.create} (${c.createPeople} wp, ${c.createBattles} wb). Complete: ${c.complete} (${c.completeUnchanged} have every field already, ${c.conflicts} conflicts). Links to add: ${c.links} (${c.alreadyLinked} linked already).`);
   if (p.wikidata) log(`Wikidata: ${p.wikidata.requests} requests, ${p.wikidata.cacheHits} from the cache, ${p.wikidata.retries} retries.`);
   const section = (title, list, line) => {

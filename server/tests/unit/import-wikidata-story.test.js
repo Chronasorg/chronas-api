@@ -6,11 +6,13 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 import {
-  APP_LANGUAGES, APPLY_REFUSED, COMPLETABLE_FIELDS, MAX_PER_RULER, USER_AGENT,
+  APP_LANGUAGES, APPLY_REFUSED, COMPLETABLE_FIELDS, MAX_PER_RULER, MIN_PERSON_SITELINKS, USER_AGENT,
   applyRules, buildBattleQuery, buildLabelQuery, buildPeopleQuery, buildTitleQuery,
   chronasYear, commonsImageUrl, createSparqlClient, groupRows, lifetimeOf, main,
-  missingFields, parseLabels, parsePoint, plan
+  missingFields, parseLabels, parsePoint, plan, sparqlString, titleOf
 } from '../../../scripts/maintenance/import-wikidata-story.js';
+import MarkerDynamo from '../../models/dynamo/marker.dynamo.js';
+import MetadataDynamo from '../../models/dynamo/metadata.dynamo.js';
 
 /**
  * Issue #17: the dry run of the Wikidata import for the empire story. Every
@@ -56,15 +58,15 @@ function fakeSparql({ titles = {}, people = [], battles = [], labels = [] }) {
         return Object.entries(titles).filter(([t]) => text.includes(`"${t}"@en`)).map(([t, q]) => ({ title: lit(t), item: uri(q) }));
       }
       const inValues = row => text.includes(`wd:${row.ruler.value.slice(E.length)} `);
-      if (text.startsWith('SELECT ?ruler ?item ?links ?pic')) return people.filter(inValues);
+      const cutoff = /FILTER\(\?links >= (\d+)\)/.exec(text);
+      const known = row => !cutoff || Number(row.links.value) >= Number(cutoff[1]);
+      if (text.startsWith('SELECT ?ruler ?item ?links ?pic')) return people.filter(row => inValues(row) && known(row));
       if (text.startsWith('SELECT ?ruler ?item ?links ?date')) return battles.filter(inValues);
       if (text.startsWith('SELECT ?item ?label')) return labels.filter(row => text.includes(`wd:${row.item.value.slice(E.length)} `) || text.includes(`wd:${row.item.value.slice(E.length)} }`));
       throw new Error(`unexpected query ${text.slice(0, 40)}`);
     }
   };
 }
-
-const proxy = items => ({ lean() { return this; }, exec: async () => items });
 
 /** Fake Marker, Metadata and linksStore, recording what is asked. */
 function fakeModels({ rulers, influence = {}, markers = [], links = {} }) {
@@ -75,8 +77,8 @@ function fakeModels({ rulers, influence = {}, markers = [], links = {} }) {
   ];
   return {
     calls,
-    Metadata: { find: ({ _id }) => { calls.push(['Metadata.find', _id.$in]); return proxy(metadata.filter(m => _id.$in.includes(m._id))); } },
-    Marker: { find: ({ _id }) => { calls.push(['Marker.find', _id.$in]); return proxy(markers.filter(m => _id.$in.includes(m._id))); } },
+    Metadata: { findByIdsComplete: async (ids) => { calls.push(['Metadata.read', ids]); return metadata.filter(m => ids.includes(m._id)); } },
+    Marker: { findByIdsComplete: async (ids) => { calls.push(['Marker.read', ids]); return markers.filter(m => ids.includes(m._id)); } },
     linksStore: { getLinked: async (ref) => { calls.push(['getLinked', ref]); return links[ref] || { markers: [], metadata: [] }; } }
   };
 }
@@ -95,6 +97,22 @@ describe('## import-wikidata-story: dry run of the Wikidata import (#17)', () =>
     it('asks for all 18 app languages and escapes quotes in titles', () => {
       APP_LANGUAGES.forEach(l => expect(buildLabelQuery(['Q1'])).to.include(`"${l}"`));
       expect(buildTitleQuery(['Say "Hi" \\ there'])).to.include('"Say \\"Hi\\" \\\\ there"@en');
+    });
+
+    it('escapes line breaks and the other control characters SPARQL has escapes for', () => {
+      expect(sparqlString('a\nb\rc\td\be\ff\'g')).to.equal('"a\\nb\\rc\\td\\be\\ff\\\'g"');
+      expect(sparqlString('a\nb')).to.not.match(/[\n\r]/);
+    });
+
+    it('asks for humans only, and for battles dated within the window', () => {
+      expect(buildPeopleQuery([{ qid: 'Q1', from: 1, to: 2 }])).to.include('wdt:P27 ?ruler ; wdt:P31 wd:Q5 ;');
+      expect(buildBattleQuery([{ qid: 'Q1', from: 1, to: 2 }])).to.include('YEAR(?when) >= ?from && YEAR(?when) <= ?to');
+    });
+
+    it('leaves the sitelink FILTER out of the query without cutoff', () => {
+      const uncut = buildPeopleQuery(FIXTURE.people.input, 0);
+      expect(uncut).to.not.include('?links >=');
+      expect(uncut).to.equal(FIXTURE.people.query.replace(`  FILTER(?links >= ${MIN_PERSON_SITELINKS})\n`, ''));
     });
 
     it('reads the rows of the live answers', () => {
@@ -135,6 +153,13 @@ describe('## import-wikidata-story: dry run of the Wikidata import (#17)', () =>
       expect(lifetimeOf([{ 1100: [] }, { 1200: [] }, { 1050: [] }])).to.deep.equal({ from: 1050, to: 1200 });
       expect(lifetimeOf([])).to.equal(null);
       expect(lifetimeOf(undefined)).to.equal(null);
+    });
+
+    it('takes no wiki title with a control character', () => {
+      expect(titleOf('Crown_of_Aragon')).to.equal('Crown of Aragon');
+      expect(titleOf('Crown\nof Aragon')).to.equal(null);
+      expect(titleOf('Crown%0Aof_Aragon')).to.equal(null);
+      expect(titleOf('Crown\u0000')).to.equal(null);
     });
   });
 
@@ -250,6 +275,8 @@ describe('## import-wikidata-story: dry run of the Wikidata import (#17)', () =>
       const p = await plan({ models, sparql });
       expect(p.completes).to.deep.equal([]);
       expect(p.conflicts).to.deep.equal([{ _id: 'Someone', wd: 'Q999', wikidata: 'Q11' }]);
+      expect(p.links, 'no link to the marker of another item').to.deep.equal([]);
+      expect(p.counts).to.include({ links: 0, alreadyLinked: 0 });
     });
 
     it('keeps the best known 60 per ruler and leaves out items without an English article', async () => {
@@ -262,6 +289,59 @@ describe('## import-wikidata-story: dry run of the Wikidata import (#17)', () =>
       expect(p.creates[0].marker.wd).to.equal('Q1068');
       expect(p.creates[59].marker.wd).to.equal('Q1009');
       expect(p.counts).to.include({ candidates: 70, noEnglishArticle: 1, beyondTop: 9, selected: 60 });
+    });
+
+    it('finds 60 with an English article beyond the first names fetched', async () => {
+      // The best known 130 have no English article; the next 70 have one.
+      const people = Array.from({ length: 200 }, (_, i) => personRow('Q200', `Q${1000 + i}`, { links: 1000 - i }));
+      const labels = people.flatMap((row, i) => labelRows(row.item.value.slice(E.length), i < 130 ? null : `Person ${i}`));
+      const models = fakeModels({ rulers: { ARA }, influence: { ARA: [1100, 1300] } });
+      const sparql = fakeSparql({ titles: { 'Crown of Aragon': 'Q200' }, people, labels });
+      const p = await plan({ models, sparql });
+      expect(p.creates).to.have.length(MAX_PER_RULER);
+      expect(p.creates[0].marker.wd).to.equal('Q1130');
+      expect(p.creates[59].marker.wd).to.equal('Q1189');
+      expect(p.counts).to.include({ candidates: 200, noEnglishArticle: 130, beyondTop: 10, selected: 60, fullPeopleQueries: 0 });
+      expect(sparql.queries.filter(q => q.startsWith('SELECT ?item ?label')).length).to.be.above(2);
+    });
+
+    it('reads the people again without the sitelink cutoff when it could change the selection', async () => {
+      const lowBattle = battleRow('Q200', 'Q2', { links: 3, year: 1212 });
+      const known = personRow('Q200', 'Q11', { links: 40 });
+      const little = personRow('Q200', 'Q12', { links: MIN_PERSON_SITELINKS - 1 });
+      const models = fakeModels({ rulers: { ARA }, influence: { ARA: [1100, 1300] } });
+      const sparql = fakeSparql({
+        titles: { 'Crown of Aragon': 'Q200' },
+        people: [known, little],
+        battles: [lowBattle],
+        labels: [...labelRows('Q11', 'Known'), ...labelRows('Q12', 'Little'), ...labelRows('Q2', 'Battle')]
+      });
+      const p = await plan({ models, sparql });
+      // Q12 (9 sitelinks) comes before the battle (3), as in a ranking of all.
+      expect(p.creates.map(c => c.marker.wd)).to.deep.equal(['Q11', 'Q12', 'Q2']);
+      expect(p.counts).to.include({ candidates: 3, selected: 3, fullPeopleQueries: 1 });
+    });
+
+    it('keeps the cutoff when the best known 60 all have enough sitelinks', async () => {
+      const people = Array.from({ length: 61 }, (_, i) => personRow('Q200', `Q${1000 + i}`, { links: i === 60 ? 5 : 100 + i }));
+      const labels = people.flatMap((row, i) => labelRows(row.item.value.slice(E.length), `Person ${i}`));
+      const models = fakeModels({ rulers: { ARA }, influence: { ARA: [1100, 1300] } });
+      const sparql = fakeSparql({ titles: { 'Crown of Aragon': 'Q200' }, people, labels });
+      const p = await plan({ models, sparql });
+      expect(p.counts).to.include({ candidates: 60, selected: 60, fullPeopleQueries: 0 });
+      expect(sparql.queries.filter(q => q.startsWith('SELECT ?ruler ?item ?links ?pic'))).to.have.length(1);
+    });
+
+    it('fails instead of planning from an incomplete DynamoDB read', async () => {
+      const incomplete = async () => { const e = new Error('BatchGetItem left 1 keys of chronas-markers unprocessed'); e.name = 'IncompleteBatchGetError'; throw e; };
+      const sparql = () => fakeSparql({ titles: { 'Crown of Aragon': 'Q200' }, people: [personRow('Q200', 'Q11')], labels: labelRows('Q11', 'Someone') });
+      const markerFails = fakeModels({ rulers: { ARA }, influence: { ARA: [1100, 1300] }, markers: [{ _id: 'Someone' }] });
+      markerFails.Marker.findByIdsComplete = incomplete;
+      expect(await plan({ models: markerFails, sparql: sparql() }).catch(e => e)).to.include({ name: 'IncompleteBatchGetError' });
+      const influenceFails = fakeModels({ rulers: { ARA }, influence: { ARA: [1100, 1300] } });
+      const read = influenceFails.Metadata.findByIdsComplete;
+      influenceFails.Metadata.findByIdsComplete = ids => (ids.includes('ruler') ? read(ids) : incomplete());
+      expect(await plan({ models: influenceFails, sparql: sparql() }).catch(e => e)).to.include({ name: 'IncompleteBatchGetError' });
     });
 
     it('creates an item two rulers share once and links it from both', async () => {
@@ -301,9 +381,12 @@ describe('## import-wikidata-story: dry run of the Wikidata import (#17)', () =>
       await plan({ models, sparql });
       const kinds = sparql.queries.map(q => q.split('\n')[0]);
       expect(kinds.filter(k => k.startsWith('SELECT ?title'))).to.have.length(1);
-      expect(kinds.filter(k => k.startsWith('SELECT ?ruler ?item ?links ?pic'))).to.have.length(3);
-      expect(models.calls.filter(c => c[0] === 'Metadata.find')).to.have.length(2);
-      expect(models.calls.filter(c => c[0] === 'Marker.find')).to.have.length(0);
+      const peopleQueries = sparql.queries.filter(q => q.startsWith('SELECT ?ruler ?item ?links ?pic'));
+      expect(peopleQueries.filter(q => q.includes('?links >='))).to.have.length(3);
+      // No ruler has 60: all 25 again without the cutoff, 3 per query.
+      expect(peopleQueries.filter(q => !q.includes('?links >='))).to.have.length(9);
+      expect(models.calls.filter(c => c[0] === 'Metadata.read')).to.have.length(2);
+      expect(models.calls.filter(c => c[0] === 'Marker.read')).to.have.length(0);
     });
   });
 
@@ -313,7 +396,7 @@ describe('## import-wikidata-story: dry run of the Wikidata import (#17)', () =>
     let cacheDir;
     const sleep = async (ms) => { sleeps.push(ms); clock += ms; };
     const now = () => clock;
-    const ok = rows => ({ ok: true, status: 200, json: async () => ({ results: { bindings: rows } }) });
+    const ok = rows => ({ ok: true, status: 200, text: async () => JSON.stringify({ results: { bindings: rows } }) });
     const status = (code, retryAfter) => ({ ok: false, status: code, headers: { get: name => (name === 'retry-after' ? retryAfter : null) } });
 
     beforeEach(() => {
@@ -364,6 +447,51 @@ describe('## import-wikidata-story: dry run of the Wikidata import (#17)', () =>
       expect(n).to.equal(2);
     });
 
+    it('gives up a request without a complete answer within the timeout and retries it', async () => {
+      let n = 0;
+      const fetchImpl = (url, init) => {
+        n += 1;
+        if (n > 1) return Promise.resolve(ok([{ a: 1 }]));
+        return new Promise((resolve, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)));
+      };
+      const logs = [];
+      const client = createSparqlClient({ fetchImpl, sleep, now, cacheDir: null, timeoutMs: 5, log: l => logs.push(l) });
+      expect(await client.query('Q')).to.deep.equal([{ a: 1 }]);
+      expect(n).to.equal(2);
+      expect(logs[0]).to.include('no complete answer within 5 ms');
+    });
+
+    it('fails an answer larger than the limit at once, by its length or while reading it', async () => {
+      const declared = createSparqlClient({
+        fetchImpl: async () => ({ ok: true, status: 200, headers: { get: name => (name === 'content-length' ? '101' : null) }, text: async () => { throw new Error('read'); } }),
+        sleep, now, cacheDir: null, maxResponseBytes: 100
+      });
+      let error = await declared.query('Q').catch(e => e);
+      expect(error.message).to.equal('Wikidata\'s answer is larger than 100 bytes');
+      expect(declared.stats).to.include({ requests: 1, retries: 0 });
+
+      let cancelled = false;
+      async function* chunks() {
+        try {
+          for (let i = 0; i < 10; i += 1) yield new Uint8Array(40);
+        } finally { cancelled = true; }
+      }
+      const streamed = createSparqlClient({ fetchImpl: async () => ({ ok: true, status: 200, body: chunks() }), sleep, now, cacheDir: null, maxResponseBytes: 100 });
+      error = await streamed.query('Q').catch(e => e);
+      expect(error.message).to.equal('Wikidata\'s answer is larger than 100 bytes');
+      expect(cancelled, 'the rest is not read').to.equal(true);
+      expect(streamed.stats.requests).to.equal(1);
+    });
+
+    it('reads a streamed answer and fails one that is no JSON', async () => {
+      const body = text => (async function* stream() { yield new TextEncoder().encode(text); }());
+      const good = createSparqlClient({ fetchImpl: async () => ({ ok: true, status: 200, body: body('{"results":{"bindings":[{"a":1}]}}') }), sleep, now, cacheDir: null });
+      expect(await good.query('Q')).to.deep.equal([{ a: 1 }]);
+      const bad = createSparqlClient({ fetchImpl: async () => ({ ok: true, status: 200, body: body('{"results":') }), sleep, now, cacheDir: null });
+      const error = await bad.query('Q').catch(e => e);
+      expect(error.message).to.equal('Wikidata answered no valid JSON');
+    });
+
     it('answers a query it sent before from the disk cache', async () => {
       let n = 0;
       const fetchImpl = async () => { n += 1; return ok([{ x: n }]); };
@@ -375,6 +503,29 @@ describe('## import-wikidata-story: dry run of the Wikidata import (#17)', () =>
       expect(n).to.equal(2);
       expect(rerun.stats).to.include({ requests: 1, cacheHits: 1 });
     });
+  });
+
+  describe('findByIdsComplete of the models', () => {
+    let saved;
+    let answers;
+    beforeEach(() => {
+      saved = globalThis.__TEST_DYNAMO_DOC_CLIENT;
+      globalThis.__TEST_DYNAMO_DOC_CLIENT = { send: async () => answers.shift() };
+    });
+    afterEach(() => { globalThis.__TEST_DYNAMO_DOC_CLIENT = saved; });
+
+    for (const [name, Model, table] of [['Marker', MarkerDynamo, 'chronas-markers'], ['Metadata', MetadataDynamo, 'chronas-metadata']]) {
+      it(`${name}: fails when keys stay unprocessed after the retries, answers when every key was read`, async function () {
+        this.timeout(5000);
+        const left = { Responses: { [table]: [{ _id: 'a' }] }, UnprocessedKeys: { [table]: { Keys: [{ _id: 'b' }] } } };
+        answers = [left, left, left, left];
+        const error = await Model.findByIdsComplete(['a', 'b']).catch(e => e);
+        expect(error).to.include({ name: 'IncompleteBatchGetError' });
+        expect(answers).to.have.length(0);
+        answers = [left, { Responses: { [table]: [{ _id: 'b' }] } }];
+        expect((await Model.findByIdsComplete(['a', 'b'])).map(i => i._id)).to.deep.equal(['a', 'b']);
+      });
+    }
   });
 
   describe('main', () => {

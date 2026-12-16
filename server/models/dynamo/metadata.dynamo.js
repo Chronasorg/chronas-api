@@ -116,6 +116,17 @@ export default class MetadataDynamo extends DynamoDocument {
     return new DynamoQuery(MetadataDynamo, filter);
   }
 
+  /**
+   * The items of `ids` that exist (decoded plain objects, any order), or an
+   * IncompleteBatchGetError when DynamoDB still leaves keys unprocessed after
+   * the retries, so a missing item always means it does not exist. find()
+   * by ids keeps a partial result instead.
+   */
+  static async findByIdsComplete(ids) {
+    if (!Array.isArray(ids)) throw new Error('findByIdsComplete: ids must be an array');
+    return (await batchGetByIds(ids, { complete: true })).map(item => decodeFromRead(item));
+  }
+
   static findById(id) {
     const promise = (async () => {
       if (!isPossibleKey(id)) return null;
