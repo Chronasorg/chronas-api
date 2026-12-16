@@ -15,6 +15,9 @@ const TABLE = tableName('markers');
 // Wikidata types 'wp' (person) and 'wb' (battle) are left out on purpose, so
 // the default map stays as it is (issue #17): never add them here.
 export const ALL_MARKER_TYPES = ['a', 'at', 'e', 'm', 'op', 'p', 'r', 's', 'c', 'ca', 'w'];
+// Answered only when a request names them in `types` (or asks for the ids in
+// `wikis`); a request without `types` never gets them, with or without a year.
+export const OPT_IN_MARKER_TYPES = ['wp', 'wb'];
 
 export default class MarkerDynamo extends DynamoDocument {
   static tableName = TABLE;
@@ -73,14 +76,18 @@ export default class MarkerDynamo extends DynamoDocument {
     const actualDelta = migrationDelta || delta;
     let items;
 
-    if (typeArray && year !== false && year !== undefined) {
+    const hasYear = year !== false && year !== undefined;
+    if (typeArray && hasYear) {
       items = await queryByTypeAndYear(typeArray, year, actualDelta, end);
     } else if (wikiArray) {
       items = await batchGetByWikis(wikiArray);
-    } else if (year !== false && year !== undefined) {
+    } else if (typeArray) {
+      // `types` without a year: the whole type from GSI-TypeYear (issue #17).
+      items = await queryByTypeAndYear(typeArray);
+    } else if (hasYear) {
       items = await queryByTypeAndYear(ALL_MARKER_TYPES, year, actualDelta, end);
     } else {
-      items = await scanLimited(length);
+      items = await scanLimited(length, m => !OPT_IN_MARKER_TYPES.includes(m.type));
     }
 
     if (wikiArray && !typeArray) {
@@ -190,18 +197,33 @@ function normalizeArray(val) {
 export const MAX_QUERY_ITEMS = 20000;
 export const QUERY_PAGE_ITEMS = 1000;
 
+// Without a year (`year` undefined) the key condition is the type alone.
 async function queryByTypeAndYear(typeArray, year, delta, end) {
-  const yearLo = year - delta;
-  const yearHi = end !== false && end !== undefined ? end : year + delta;
   const client = getDocClient();
   const budget = { left: MAX_QUERY_ITEMS };
+  let key;
+  if (year === undefined) {
+    key = {
+      KeyConditionExpression: '#t = :t',
+      ExpressionAttributeNames: { '#t': 'type' },
+      values: {}
+    };
+  } else {
+    const yearLo = year - delta;
+    const yearHi = end !== false && end !== undefined ? end : year + delta;
+    key = {
+      KeyConditionExpression: '#t = :t AND #y BETWEEN :lo AND :hi',
+      ExpressionAttributeNames: { '#t': 'type', '#y': 'year' },
+      values: { ':lo': yearLo, ':hi': yearHi }
+    };
+  }
 
   const queries = typeArray.map(type => paginatedQuery(client, budget, {
     TableName: TABLE,
     IndexName: 'GSI-TypeYear',
-    KeyConditionExpression: '#t = :t AND #y BETWEEN :lo AND :hi',
-    ExpressionAttributeNames: { '#t': 'type', '#y': 'year' },
-    ExpressionAttributeValues: { ':t': type, ':lo': yearLo, ':hi': yearHi }
+    KeyConditionExpression: key.KeyConditionExpression,
+    ExpressionAttributeNames: key.ExpressionAttributeNames,
+    ExpressionAttributeValues: { ':t': type, ...key.values }
   }));
 
   const results = await Promise.all(queries);
@@ -248,7 +270,8 @@ async function batchGetByIds(ids) {
   return all;
 }
 
-async function scanLimited(limit) {
+// The first `limit` items `keep` accepts (all without `keep`).
+async function scanLimited(limit, keep = () => true) {
   const client = getDocClient();
   const items = [];
   let next;
@@ -256,7 +279,7 @@ async function scanLimited(limit) {
     const params = { TableName: TABLE, Limit: Math.min(limit * 2, 1000) };
     if (next) params.ExclusiveStartKey = next;
     const out = await client.send(new ScanCommand(params));
-    if (out.Items) items.push(...out.Items);
+    if (out.Items) items.push(...out.Items.filter(keep));
     next = out.LastEvaluatedKey;
   } while (next && items.length < limit);
   return items;

@@ -4,12 +4,13 @@ import request from 'supertest';
 
 import metadataCtrl, { linkedMarkerExtras } from '../../controllers/metadata.controller.js';
 import { buildStatistics } from '../../controllers/statistics.controller.js';
-import MarkerDynamo, { ALL_MARKER_TYPES } from '../../models/dynamo/marker.dynamo.js';
+import markerCtrl from '../../controllers/marker.controller.js';
+import MarkerDynamo, { ALL_MARKER_TYPES, OPT_IN_MARKER_TYPES } from '../../models/dynamo/marker.dynamo.js';
 import { clearMetadataCaches } from '../../models/dynamo/metadata.dynamo.js';
 
 /**
- * Issue #17: getLinked answers names per language (`ln`), the year of death
- * (`end`), the Wikidata id (`wd`), `origin` and a picture (`img`) for linked
+ * Issue #17: getLinked answers names per language (`ln`), the end year
+ * (`end`, for a person the year of death), the Wikidata id (`wd`), `origin` and a picture (`img`) for linked
  * markers that have them, and today's items exactly as before. The Wikidata
  * types 'wp' and 'wb' stay off the default year request of /v1/markers and
  * are counted by /v1/statistics like any type. A fake DynamoDB client answers
@@ -61,7 +62,7 @@ function linkedClient({ markers, metadata = [EVENT_METADATA, RULER_METADATA], li
   });
 }
 
-describe('## getLinked: names per language, year of death, Wikidata id and picture (#17)', () => {
+describe('## getLinked: names per language, end year, Wikidata id and picture (#17)', () => {
   let savedClient;
 
   beforeEach(() => {
@@ -110,6 +111,21 @@ describe('## getLinked: names per language, year of death, Wikidata id and pictu
     expect(Object.keys(result.map[0].properties)).to.deep.equal(['n', 'w', 'y', 't', 'f', 'c', 'src', 's', 'ct']);
     expect(Object.keys(result.map[1].properties)).to.deep.equal(['n', 'id', 'w', 's', 'src', 'y', 'f', 'c', 't', 'ct']);
     expect(JSON.parse(JSON.stringify(result.map[0].properties))).to.not.have.any.keys('ln', 'end', 'wd', 'origin', 'img');
+  });
+
+  it('answers the end year of a marker of today that has one (a city, not only a person)', async () => {
+    const city = {
+      _id: 'Carthage', name: 'Carthage', year: -814, end: 698, type: 'c', coo: [10.32, 36.85]
+    };
+    globalThis.__TEST_DYNAMO_DOC_CLIENT = linkedClient({
+      markers: [city], links: { markers: [['Carthage', 'a']], metadata: [] }
+    });
+
+    const { map } = await metadataCtrl.linkedItems(SOURCE);
+
+    expect(map).to.have.length(1);
+    expect(Object.keys(map[0].properties)).to.deep.equal(['n', 'w', 'y', 't', 'f', 'c', 'src', 's', 'ct', 'end']);
+    expect(map[0].properties).to.include({ n: 'Carthage', y: -814, t: 'c', end: 698 });
   });
 
   it('adds ln, end, wd, origin and img to a linked marker that has them', async () => {
@@ -175,6 +191,44 @@ describe('## getLinked: names per language, year of death, Wikidata id and pictu
     it('keeps a year of death before the common era', () => {
       expect(linkedMarkerExtras({ end: -44 })).to.deep.equal({ end: -44 });
     });
+
+    it('leaves out malformed or out-of-range values', () => {
+      for (const end of [1213.5, 10001, -10001, Infinity]) {
+        expect(linkedMarkerExtras({ end }), `end ${end}`).to.deep.equal({});
+      }
+      for (const wd of ['Q0', 'q318196', 'Q318196 ', 'P31', 'Q', 'Q1234567890123', 'https://www.wikidata.org/wiki/Q1']) {
+        expect(linkedMarkerExtras({ wd }), `wd ${wd}`).to.deep.equal({});
+      }
+      for (const origin of ['Wikidata', 'wikipedia', 'wikidata ', 'x']) {
+        expect(linkedMarkerExtras({ origin }), `origin ${origin}`).to.deep.equal({});
+      }
+      for (const img of [
+        'http://upload.wikimedia.org/a.jpg',
+        'https://example.org/a.jpg',
+        'https://upload.wikimedia.org.example.org/a.jpg',
+        'https://user:pw@upload.wikimedia.org/a.jpg',
+        'https://upload.wikimedia.org:8443/a.jpg',
+        'javascript:alert(1)',
+        '//upload.wikimedia.org/a.jpg',
+        ' https://upload.wikimedia.org/a.jpg',
+        `https://upload.wikimedia.org/${'a'.repeat(1000)}.jpg`
+      ]) {
+        expect(linkedMarkerExtras({ img }), `img ${img}`).to.deep.equal({});
+      }
+      expect(linkedMarkerExtras({
+        ln: { en: 'x'.repeat(201), de: '   ', fr: 'Pierre II' }
+      })).to.deep.equal({ ln: { fr: 'Pierre II' } });
+    });
+
+    it('keeps the longest allowed values', () => {
+      const img = `https://upload.wikimedia.org/${'a'.repeat(1000 - 33)}.jpg`;
+      expect(img).to.have.length(1000);
+      expect(linkedMarkerExtras({
+        ln: { en: 'x'.repeat(200) }, end: 10000, wd: 'Q123456789012', origin: 'wikidata', img
+      })).to.deep.equal({
+        ln: { en: 'x'.repeat(200) }, end: 10000, wd: 'Q123456789012', origin: 'wikidata', img
+      });
+    });
   });
 });
 
@@ -223,6 +277,87 @@ describe('## Wikidata marker types wp and wb (#17)', () => {
       expect([...askedTypes].sort()).to.deep.equal([...ALL_MARKER_TYPES].sort());
       const types = (Array.isArray(res.body) ? res.body : res.body.features.map(f => f.properties)).map(m => m.type);
       expect(types.sort()).to.deep.equal(['e', 'p']);
+    });
+  });
+
+  describe('requests without a year (GET /v1/markers)', () => {
+    let app;
+    let sent;
+    const items = ['p', 'wp', 'wb', 'c'].map((type, i) => ({ _id: `m_${type}`, name: `M${i}`, type, year: 1213, coo: [0, 0] }));
+
+    before(async () => {
+      app = (await import('../../../config/express.js')).default;
+    });
+
+    beforeEach(() => {
+      sent = [];
+      globalThis.__TEST_DYNAMO_DOC_CLIENT = fakeDocClient((name, input) => {
+        sent.push({ name, input });
+        if (name === 'QueryCommand' && input.IndexName === 'GSI-TypeYear') {
+          return { Items: items.filter(item => item.type === input.ExpressionAttributeValues[':t']) };
+        }
+        if (name === 'ScanCommand' && input.TableName === 'chronas-markers') return { Items: items };
+        return { Items: [], Responses: {} };
+      });
+    });
+
+    it('OPT_IN_MARKER_TYPES are wp and wb', () => {
+      expect(OPT_IN_MARKER_TYPES).to.deep.equal(['wp', 'wb']);
+    });
+
+    it('answers no wp or wb marker without `types`', async () => {
+      const res = await request(app).get('/v1/markers').expect(200);
+      expect(res.body.map(m => m.type).sort()).to.deep.equal(['c', 'p']);
+      expect(sent.map(c => c.name)).to.deep.equal(['ScanCommand']);
+    });
+
+    it('fills the limit with other markers when wp and wb are left out', async () => {
+      const res = await request(app).get('/v1/markers?limit=2').expect(200);
+      expect(res.body.map(m => m.type).sort()).to.deep.equal(['c', 'p']);
+    });
+
+    it('answers only the types named in `types`, from GSI-TypeYear by type alone', async () => {
+      const res = await request(app).get('/v1/markers?types=wp').expect(200);
+      expect(res.body.map(m => m._id)).to.deep.equal(['m_wp']);
+      expect(sent).to.have.length(1);
+      expect(sent[0].name).to.equal('QueryCommand');
+      expect(sent[0].input.KeyConditionExpression).to.equal('#t = :t');
+      expect(sent[0].input.ExpressionAttributeValues).to.deep.equal({ ':t': 'wp' });
+      expect(sent[0].input.Limit).to.be.at.most(1000);
+    });
+
+    it('answers a legacy type the same way (types=c, type=p)', async () => {
+      const cities = await request(app).get('/v1/markers?types=c').expect(200);
+      expect(cities.body.map(m => m.type)).to.deep.equal(['c']);
+      const persons = await request(app).get('/v1/markers?type=p,wb').expect(200);
+      expect(persons.body.map(m => m.type).sort()).to.deep.equal(['p', 'wb']);
+    });
+  });
+
+  describe('renaming a marker (PUT with a new _id)', () => {
+    it('keeps every field of the item, also ln, wd, origin and img', async () => {
+      const puts = [];
+      const deletes = [];
+      globalThis.__TEST_DYNAMO_DOC_CLIENT = fakeDocClient((name, input) => {
+        if (name === 'PutCommand') puts.push(input);
+        if (name === 'DeleteCommand') deletes.push(input);
+        if (name === 'GetCommand' && input.TableName === 'chronas-markers') {
+          return { Item: { ...WIKIDATA_MARKER } };
+        }
+        return { Items: [], Responses: {} };
+      });
+      const req = { entity: new MarkerDynamo({ ...WIKIDATA_MARKER }), body: { _id: 'Peter_II_of_Aragon_(king)' } };
+
+      const saved = await new Promise((resolve, reject) => {
+        markerCtrl.update(req, { json: resolve, send: () => reject(new Error('NOTOK')) }, reject);
+      });
+
+      const markerPuts = puts.filter(p => p.TableName === 'chronas-markers');
+      expect(markerPuts).to.have.length(1);
+      expect(markerPuts[0].Item).to.deep.equal({ ...WIKIDATA_MARKER, _id: 'Peter_II_of_Aragon_(king)' });
+      expect(saved.toObject()).to.deep.equal({ ...WIKIDATA_MARKER, _id: 'Peter_II_of_Aragon_(king)' });
+      expect(deletes.filter(d => d.TableName === 'chronas-markers').map(d => d.Key))
+        .to.deep.equal([{ _id: 'Peter_II_of_Aragon' }]);
     });
   });
 
