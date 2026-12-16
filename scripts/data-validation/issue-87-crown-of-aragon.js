@@ -19,8 +19,8 @@
  * puts it in place of ARA in every province of 1138–1516. ARA stays the
  * Kingdom of Aragon for 1036–1137. What follows is what PUT /v1/areas/replace
  * does for the same range: the items linked to ARA whose year is in the range
- * are linked to the new ruler instead (both directions keep their link
- * type), and wars in the range get it as participant. Markers, the province
+ * are linked to the new ruler instead (each side keeps its link type, and a
+ * link stored on ARA's side only stays one-sided), and wars in the range get it as participant. Markers, the province
  * metadata and ARA's own entry are not changed. No revisions are written.
  *
  * Every read and write goes through the models (AWS credentials):
@@ -85,6 +85,8 @@ export function planRuler(ruler) {
   const old = ruler?.[OLD];
   if (!Array.isArray(old)) conflicts.push(`${OLD} is not in the ruler metadata`);
   else if (old[0] !== OLD_NAME) conflicts.push(`${OLD} is named ${JSON.stringify(old[0])}, not ${JSON.stringify(OLD_NAME)}`);
+  // The new ruler takes ARA's colour so the map looks the same.
+  else if (old[1] !== NEW_ENTRY[1]) conflicts.push(`${OLD} has the colour ${JSON.stringify(old[1])}, not ${JSON.stringify(NEW_ENTRY[1])}`);
   const current = ruler?.[NEW];
   if (current !== undefined && !same(current, NEW_ENTRY)) conflicts.push(`${NEW} exists as ${JSON.stringify(current)}`);
   return { add: current === undefined, conflicts };
@@ -189,8 +191,8 @@ export async function plan({ loadModels = defaultModels } = {}) {
   const moves = planLinks(oldLinks, await linkedYears(oldLinks, models));
   const links = [];
   for (const { ref, typeAtOld } of moves) {
-    // A link stored on ARA's side only gets ARA's type on both sides.
-    links.push({ ref, typeAtOld, typeAtRef: (await typeAt(linksStore, ref, OLD_LINK_ID)) ?? typeAtOld });
+    // null: the item does not list ARA (the link is stored on ARA's side only).
+    links.push({ ref, typeAtOld, typeAtRef: (await typeAt(linksStore, ref, OLD_LINK_ID)) ?? null });
   }
 
   const found = await MetadataDynamo.findBySubtypeBetweenYears('ew', FIRST_YEAR, LAST_YEAR);
@@ -208,7 +210,7 @@ export function printPlan(p, log = console.log) {
   const names = [...new Set(p.years.flatMap(y => y.provinces))].sort();
   if (names.length) log(`  provinces: ${names.join(', ')}`);
   log(`Links moved to ${NEW}: ${p.links.length}`);
-  for (const l of p.links) log(`  ${l.ref} (${l.typeAtRef}/${l.typeAtOld})`);
+  for (const l of p.links) log(`  ${l.ref} (${l.typeAtRef ?? '-'}/${l.typeAtOld})`);
   log(`Wars with ${OLD} as participant: ${p.wars.length}`);
   for (const w of p.wars) log(`  ${w._id} ${w.year} ${JSON.stringify(w.participants)}`);
   for (const c of p.conflicts) log(`  REFUSED: ${c}`);
@@ -271,7 +273,11 @@ async function setRuler(AreaDynamo, year, provinces, from, to) {
   return other;
 }
 
-/** Moves ref's link from one ruler to the other, both sides keeping their type. Returns false when ref is linked to neither. */
+/**
+ * Moves ref's link from one ruler to the other. The ruler's side always
+ * exists and keeps typeAtOld; the item's side keeps typeAtRef, or stays
+ * absent when it is null. Returns false when ref is linked to neither.
+ */
 async function moveLink(linksStore, { ref, typeAtOld, typeAtRef }, from, to) {
   // Whether `owner`'s links list `target` ("0:<id>" in markers, "1:<id>" in metadata).
   const lists = async (owner, target) => {
@@ -280,8 +286,10 @@ async function moveLink(linksStore, { ref, typeAtOld, typeAtRef }, from, to) {
   };
   if (!(await lists(ref, from)) && !(await lists(from, ref))) return (await lists(ref, to)) || (await lists(to, ref));
   // Adding first: a failure in between leaves the item linked to both, never to neither.
-  await linksStore.addLink(ref, to, typeAtRef, typeAtOld);
-  await linksStore.removeLink(ref, from);
+  await linksStore.setLinkSide(to, ref, typeAtOld);
+  if (typeAtRef) await linksStore.setLinkSide(ref, to, typeAtRef);
+  await linksStore.removeLinkSide(ref, from);
+  await linksStore.removeLinkSide(from, ref);
   return true;
 }
 

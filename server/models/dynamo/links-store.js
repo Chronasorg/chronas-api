@@ -71,6 +71,22 @@ export async function removeLink(sourceRef, targetRef) {
 }
 
 /**
+ * One side of a link: entityRef's item lists targetRef with linkType, and
+ * targetRef's item is left as it is. Some links are stored on one side only;
+ * a script that moves one uses this to keep it that way.
+ */
+export async function setLinkSide(entityRef, targetRef, linkType) {
+  const slot = targetRef.startsWith('0:') ? 'markers' : 'metadata';
+  await upsertLink(entityRef, slot, targetRef.substring(2), linkType);
+}
+
+/** Removes targetRef from entityRef's item only. */
+export async function removeLinkSide(entityRef, targetRef) {
+  const slot = targetRef.startsWith('0:') ? 'markers' : 'metadata';
+  await removeLinkEntry(entityRef, slot, targetRef.substring(2));
+}
+
+/**
  * Rename all references from oldRef to newRef across the entire links table.
  * Used when a marker's wiki (and therefore _id) changes.
  */

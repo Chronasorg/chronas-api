@@ -110,6 +110,24 @@ describe('links-store (DynamoDB Local)', () => {
     });
   });
 
+  describe('setLinkSide() and removeLinkSide()', () => {
+    it('write one side of a link and leave the other alone', async () => {
+      await linksStore.setLinkSide('1:ae|ruler|ARA', '1:e_Battle_of_Hastings', 'e');
+      expect((await linksStore.getLinked('1:ae|ruler|ARA')).metadata).to.deep.equal([['e_Battle_of_Hastings', 'e']]);
+      const war = await linksStore.getLinked('1:e_Battle_of_Hastings');
+      expect(war.metadata).to.deep.equal([]);
+      expect(war.markers).to.deep.equal([['Battle_of_Hastings', 'a']]);
+
+      await linksStore.setLinkSide('1:ae|ruler|ARA', '0:London', 'a');
+      await linksStore.setLinkSide('1:ae|ruler|ARA', '0:London', 'b');
+      expect((await linksStore.getLinked('1:ae|ruler|ARA')).markers).to.deep.equal([['London', 'b']]);
+
+      await linksStore.removeLinkSide('0:Battle_of_Hastings', '0:London');
+      expect((await linksStore.getLinked('0:Battle_of_Hastings')).markers).to.deep.equal([['Paris', 'b']]);
+      expect((await linksStore.getLinked('0:London')).markers).to.deep.equal([['Battle_of_Hastings', 'a']]);
+    });
+  });
+
   describe('renameEntity()', () => {
     it('renames an entity and updates all references', async () => {
       await linksStore.renameEntity('0:Battle_of_Hastings', '0:Hastings_1066');

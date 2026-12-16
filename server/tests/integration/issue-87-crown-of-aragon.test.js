@@ -119,6 +119,8 @@ describe('issue #87: Crown of Aragon', function () {
       expect(planRuler({ ARA: ['Aragon', ...ARA_ENTRY.slice(1)] }).conflicts).to.have.length(1);
       expect(planRuler({ ARA: ARA_ENTRY, [NEW]: ['Crown', 'rgb(0,0,0)', 'x', ''] }).conflicts).to.have.length(1);
       expect(planRuler({}).conflicts).to.deep.equal(['ARA is not in the ruler metadata']);
+      // Another colour: the map would change colour with the ruler.
+      expect(planRuler({ ARA: ['Kingdom of Aragon', 'rgb(0,0,0)', 'Kingdom_of_Aragon', ''] }).conflicts).to.have.length(1);
     });
 
     it('refuses a year without an area, Barcelona under another ruler, or ARA in Barcelona before the range', () => {
@@ -153,7 +155,7 @@ describe('issue #87: Crown of Aragon', function () {
     expect(p.years.find(y => y.year === 1421).provinces).to.deep.equal(['Aragón', 'Barcelona', 'Sardinia']);
     expect(p.links).to.deep.equal([
       { ref: '0:James_I_of_Aragon', typeAtOld: 'a', typeAtRef: 'e' },
-      { ref: '1:e_Granada_War', typeAtOld: 'e', typeAtRef: 'e' }
+      { ref: '1:e_Granada_War', typeAtOld: 'e', typeAtRef: null }
     ]);
     expect(p.wars.map(w => w._id)).to.deep.equal(['e_Granada_War']);
     expect((await read()).ruler).to.deep.equal(before.ruler);
@@ -184,7 +186,8 @@ describe('issue #87: Crown of Aragon', function () {
     expect(newLinks.markers).to.deep.equal([['James_I_of_Aragon', 'a']]);
     expect(newLinks.metadata).to.deep.equal([['e_Granada_War', 'e']]);
     expect((await r.links('0:James_I_of_Aragon')).metadata).to.deep.equal([[`ae|ruler|${NEW}`, 'e']]);
-    expect((await r.links('1:e_Granada_War')).metadata).to.deep.equal([[`ae|ruler|${NEW}`, 'e']]);
+    // Stored on ARA's side only: the new ruler's side only.
+    expect((await r.links('1:e_Granada_War')).metadata).to.deep.equal([]);
     expect((await r.links('0:Ramiro_I')).metadata).to.deep.equal([['ae|ruler|ARA', 'a']]);
 
     expect(await r.war('e_Granada_War')).to.deep.equal([['CAS', NEW], ['GRA']]);
@@ -232,6 +235,8 @@ describe('issue #87: Crown of Aragon', function () {
     expect(oldLinks.markers).to.have.deep.members(LINK_ITEMS[0].markers);
     expect(oldLinks.metadata).to.have.deep.members(LINK_ITEMS[0].metadata);
     expect((await r.links('0:James_I_of_Aragon')).metadata).to.deep.equal([['ae|ruler|ARA', 'e']]);
+    // A link stored on ARA's side only is again on ARA's side only.
+    expect((await r.links('1:e_Granada_War')).metadata).to.deep.equal([]);
     const newLinks = await r.links(NEW_REF);
     expect([...newLinks.markers, ...newLinks.metadata]).to.deep.equal([]);
   });
