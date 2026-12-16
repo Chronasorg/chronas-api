@@ -60,9 +60,9 @@ describe('Cost Optimization: Marker queries use GSI instead of Scan', () => {
     });
 
     it('returns same results as filtered typeArray with all types', async () => {
-      const allTypes = ['a', 'at', 'e', 'm', 'op', 'p', 'r', 's', 'c', 'ca', 'w'];
+      const { ALL_MARKER_TYPES } = await import('../../models/dynamo/marker.dynamo.js');
       const withAllTypes = await MarkerDynamo.list({
-        year: 1500, delta: 1000, typeArray: allTypes
+        year: 1500, delta: 1000, typeArray: [...ALL_MARKER_TYPES]
       });
       const withoutTypes = await MarkerDynamo.list({
         year: 1500, delta: 1000
@@ -70,6 +70,29 @@ describe('Cost Optimization: Marker queries use GSI instead of Scan', () => {
       const idsWithTypes = withAllTypes.map(m => m._id).sort();
       const idsWithout = withoutTypes.map(m => m._id).sort();
       expect(idsWithout).to.deep.equal(idsWithTypes);
+    });
+
+    it('returns battles, sieges and the other map types without a type filter', async () => {
+      await seedTable(MARKERS_TABLE, [
+        { _id: 'Battle_of_Agincourt', name: 'Battle of Agincourt', type: 'b', year: 1415, coo: [2.13, 50.46] },
+        { _id: 'Siege_of_Harfleur', name: 'Siege of Harfleur', type: 'si', year: 1415, coo: [0.2, 49.5] },
+        { _id: 'Test_Artifact', name: 'Test Artifact', type: 'ar', year: 1415, coo: [1, 1] },
+        { _id: 'Test_Unknown', name: 'Test Unknown', type: 'o', year: 1415, coo: [1, 2] },
+        { _id: 'Test_Landmark', name: 'Test Landmark', type: 'l', year: 1415, coo: [1, 3] },
+        { _id: 'Test_Capital', name: 'Test Capital', type: 'cp', year: 1415, coo: [1, 4] }
+      ]);
+      const markers = await MarkerDynamo.list({ year: 1415, delta: 0 });
+      expect(markers.map(m => m.type).sort()).to.deep.equal(['ar', 'b', 'cp', 'l', 'o', 'si']);
+    });
+
+    it('leaves out the types that are not map markers', async () => {
+      await seedTable(MARKERS_TABLE, ['ai', 'h', 'eb', 'ew', 'p|undefined', 'wp', 'wb'].map((type, i) => ({
+        _id: `Not_on_map_${i}`, name: `Not on map ${i}`, type, year: 1416, coo: [1, i]
+      })));
+      expect(await MarkerDynamo.list({ year: 1416, delta: 0 })).to.deep.equal([]);
+      // still there for a client that asks for them
+      const wp = await MarkerDynamo.list({ year: 1416, delta: 0, typeArray: ['wp'] });
+      expect(wp.map(m => m.type)).to.deep.equal(['wp']);
     });
 
     it('respects delta for year-only queries', async () => {

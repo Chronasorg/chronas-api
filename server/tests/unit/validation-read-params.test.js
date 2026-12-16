@@ -189,7 +189,10 @@ describe('## Public list reads check their parameters', () => {
   });
 
   describe('# markers read cap', () => {
-    const ALL_TYPES = ['a', 'at', 'e', 'm', 'op', 'p', 'r', 's', 'c', 'ca', 'w'];
+    let ALL_TYPES;
+    before(async () => {
+      ({ ALL_MARKER_TYPES: ALL_TYPES } = await import('../../models/dynamo/marker.dynamo.js'));
+    });
 
     // A fake index: `perType` items per type, served in pages of at most the
     // request's Limit (DynamoDB returns at most Limit items for a key condition).
@@ -217,11 +220,16 @@ describe('## Public list reads check their parameters', () => {
       try { return await fn(); } finally { globalThis.__TEST_DYNAMO_DOC_CLIENT = saved; }
     }
 
-    it('reads at most MAX_QUERY_ITEMS in one request, across all eleven types in parallel', async () => {
+    it('gives every default type a first page out of the budget', async () => {
+      const { MAX_QUERY_ITEMS, QUERY_PAGE_ITEMS } = await import('../../models/dynamo/marker.dynamo.js');
+      expect(ALL_TYPES.length * QUERY_PAGE_ITEMS).to.be.at.most(MAX_QUERY_ITEMS);
+    });
+
+    it('reads at most MAX_QUERY_ITEMS in one request, across all types in parallel', async () => {
       const { MAX_QUERY_ITEMS, QUERY_PAGE_ITEMS } = await import('../../models/dynamo/marker.dynamo.js');
       const Marker = (await import('../../models/marker.model.js')).default;
       const { client, stats } = fakeIndex(1000000);
-      const markers = await withClient(client, () => Marker.list({ typeArray: ALL_TYPES, year: -5000, end: 2100, length: 10 }));
+      const markers = await withClient(client, () => Marker.list({ year: -5000, end: 2100, length: 10 }));
       expect(markers).to.have.length(10);
       expect(stats.read).to.equal(MAX_QUERY_ITEMS);
       expect(stats.maxLimit).to.be.at.most(QUERY_PAGE_ITEMS);
@@ -230,7 +238,7 @@ describe('## Public list reads check their parameters', () => {
     it('still returns every type of an ordinary year request', async () => {
       const Marker = (await import('../../models/marker.model.js')).default;
       const { client, stats } = fakeIndex(40);
-      const markers = await withClient(client, () => Marker.list({ typeArray: ALL_TYPES, year: 1066, length: 2000 }));
+      const markers = await withClient(client, () => Marker.list({ year: 1066, length: 2000 }));
       expect(markers).to.have.length(ALL_TYPES.length * 40);
       expect(new Set(markers.map(m => m.type))).to.have.property('size', ALL_TYPES.length);
       expect(stats.queries).to.equal(ALL_TYPES.length);
