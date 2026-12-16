@@ -584,10 +584,12 @@ export async function plan({ rulerIds = null, models = defaultModels, sparql, lo
   const { data } = rulerDoc;
   let ids = Object.keys(data).sort();
   if (rulerIds && rulerIds.length) {
-    const unknown = rulerIds.filter(id => !Object.prototype.hasOwnProperty.call(data, id));
+    // `--ruler ARA --ruler ARA` names ARA once.
+    const named = [...new Set(rulerIds.map(String))];
+    const unknown = named.filter(id => !Object.prototype.hasOwnProperty.call(data, id));
     unknown.forEach(id => skipped.push({ id, reason: 'unknownRuler' }));
     counts.unknownRulers = unknown.length;
-    ids = rulerIds.filter(id => !unknown.includes(id));
+    ids = named.filter(id => !unknown.includes(id));
   }
   counts.rulers = ids.length;
 

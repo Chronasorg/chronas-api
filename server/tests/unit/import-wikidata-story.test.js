@@ -362,7 +362,7 @@ describe('## import-wikidata-story: dry run of the Wikidata import (#17)', () =>
         rulers: { ARA, NOW: ['Nowhere', 'rgb(0,0,0)', ''], OLD: ['Old', 'rgb(0,0,0)', 'Old_Land'], NEW: ['New', 'rgb(0,0,0)', 'New_Land'] },
         influence: { ARA: [1100], NEW: [1500] }
       });
-      const p = await plan({ models, sparql: fakeSparql({ titles: { 'Crown of Aragon': 'Q200' } }), rulerIds: ['ARA', 'NOW', 'OLD', 'NEW', 'XXX'] });
+      const p = await plan({ models, sparql: fakeSparql({ titles: { 'Crown of Aragon': 'Q200' } }), rulerIds: ['ARA', 'NOW', 'OLD', 'NEW', 'XXX', 'ARA', 'XXX'] });
       expect(p.skipped).to.deep.equal([
         { id: 'XXX', reason: 'unknownRuler' },
         { id: 'NOW', reason: 'noWikiTitle' },
@@ -525,7 +525,44 @@ describe('## import-wikidata-story: dry run of the Wikidata import (#17)', () =>
         answers = [left, { Responses: { [table]: [{ _id: 'b' }] } }];
         expect((await Model.findByIdsComplete(['a', 'b'])).map(i => i._id)).to.deep.equal(['a', 'b']);
       });
+
+      it(`${name}: reads strongly consistent, each id once, in one BatchGet`, async () => {
+        const requests = [];
+        globalThis.__TEST_DYNAMO_DOC_CLIENT = {
+          send: async (cmd) => { requests.push(cmd.input); return { Responses: { [table]: [{ _id: 'a_ruler_ARA' }] } }; }
+        };
+        const read = await Model.findByIdsComplete(['a_ruler_ARA', 'a_ruler_ARA', 'b']);
+        expect(read.map(i => i._id)).to.deep.equal(['a_ruler_ARA']);
+        expect(requests).to.have.length(1);
+        expect(requests[0].RequestItems[table]).to.deep.equal({
+          Keys: [{ _id: 'a_ruler_ARA' }, { _id: 'b' }],
+          ConsistentRead: true
+        });
+      });
+
+      it(`${name}: find() by ids stays eventually consistent and names each id once`, async () => {
+        const requests = [];
+        globalThis.__TEST_DYNAMO_DOC_CLIENT = {
+          send: async (cmd) => { requests.push(cmd.input); return { Responses: { [table]: [] } }; }
+        };
+        await Model.find({ _id: { $in: ['a', 'a', 'b'] } }).lean().exec();
+        expect(requests.map(r => r.RequestItems[table])).to.deep.equal([{ Keys: [{ _id: 'a' }, { _id: 'b' }] }]);
+      });
     }
+
+    it('Metadata: an init list that names an id twice (?f=x,x) reads it once', async () => {
+      const requests = [];
+      globalThis.__TEST_DYNAMO_DOC_CLIENT = {
+        send: async (cmd) => {
+          requests.push(cmd.input);
+          return { Responses: { 'chronas-metadata': [{ _id: 'dup_test_id', data: { A: 1 } }] } };
+        }
+      };
+      const result = await MetadataDynamo.list({ fList: 'dup_test_id,dup_test_id' });
+      expect(result).to.deep.equal({ dup_test_id: { A: 1 } });
+      expect(requests).to.have.length(1);
+      expect(requests[0].RequestItems['chronas-metadata']).to.deep.equal({ Keys: [{ _id: 'dup_test_id' }] });
+    });
   });
 
   describe('main', () => {

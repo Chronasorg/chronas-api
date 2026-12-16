@@ -5,7 +5,7 @@ import request from 'supertest';
 import metadataCtrl, { linkedMarkerExtras } from '../../controllers/metadata.controller.js';
 import { buildStatistics } from '../../controllers/statistics.controller.js';
 import markerCtrl from '../../controllers/marker.controller.js';
-import MarkerDynamo, { ALL_MARKER_TYPES, OPT_IN_MARKER_TYPES } from '../../models/dynamo/marker.dynamo.js';
+import MarkerDynamo, { ALL_MARKER_TYPES, OPT_IN_MARKER_TYPES, MAX_SCAN_ITEMS } from '../../models/dynamo/marker.dynamo.js';
 import { clearMetadataCaches } from '../../models/dynamo/metadata.dynamo.js';
 
 /**
@@ -314,6 +314,43 @@ describe('## Wikidata marker types wp and wb (#17)', () => {
     it('fills the limit with other markers when wp and wb are left out', async () => {
       const res = await request(app).get('/v1/markers?limit=2').expect(200);
       expect(res.body.map(m => m.type).sort()).to.deep.equal(['c', 'p']);
+    });
+
+    it('scans at most MAX_SCAN_ITEMS items when wp and wb fill the pages', async () => {
+      const scans = [];
+      globalThis.__TEST_DYNAMO_DOC_CLIENT = fakeDocClient((name, input) => {
+        if (name !== 'ScanCommand') return { Items: [], Responses: {} };
+        scans.push(input);
+        const n = scans.length;
+        const page = Array.from({ length: input.Limit }, (_, i) => ({ _id: `wp_${n}_${i}`, name: `W${n}_${i}`, type: 'wp', year: 1213 }));
+        if (n === 1) page[0] = { _id: 'm_p', name: 'P', type: 'p', year: 1213 };
+        return { Items: page, LastEvaluatedKey: { _id: `wp_${n}_last` } };
+      });
+
+      const res = await request(app).get('/v1/markers?limit=10000').expect(200);
+
+      expect(res.body.map(m => m._id)).to.deep.equal(['m_p']);
+      expect(scans.reduce((sum, input) => sum + input.Limit, 0)).to.equal(MAX_SCAN_ITEMS);
+      expect(scans).to.have.length(MAX_SCAN_ITEMS / 1000);
+      expect(scans[1].ExclusiveStartKey).to.deep.equal({ _id: 'wp_1_last' });
+    });
+
+    it('keeps the first page at twice the limit and reads on in pages of 1000 (at most 21 Scans)', async () => {
+      const scans = [];
+      globalThis.__TEST_DYNAMO_DOC_CLIENT = fakeDocClient((name, input) => {
+        if (name !== 'ScanCommand') return { Items: [], Responses: {} };
+        scans.push(input.Limit);
+        const page = Array.from({ length: input.Limit }, (_, i) => ({ _id: `wb_${scans.length}_${i}`, type: 'wb' }));
+        return { Items: page, LastEvaluatedKey: { _id: `k${scans.length}` } };
+      });
+
+      const res = await request(app).get('/v1/markers?limit=3').expect(200);
+
+      expect(res.body).to.deep.equal([]);
+      expect(scans[0]).to.equal(6);
+      expect(scans.slice(1, -1).every(limit => limit === 1000)).to.equal(true);
+      expect(scans.reduce((sum, limit) => sum + limit, 0)).to.equal(MAX_SCAN_ITEMS);
+      expect(scans).to.have.length(21);
     });
 
     it('answers only the types named in `types`, from GSI-TypeYear by type alone', async () => {

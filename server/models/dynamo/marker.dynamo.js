@@ -36,12 +36,14 @@ export default class MarkerDynamo extends DynamoDocument {
   /**
    * The items of `ids` that exist (plain objects, any order), or an
    * IncompleteBatchGetError when DynamoDB still leaves keys unprocessed after
-   * the retries, so a missing item always means it does not exist. find()
-   * by ids keeps a partial result instead.
+   * the retries, so a missing item always means it does not exist. The read
+   * is strongly consistent, so a write just before it is seen too (the
+   * maintenance scripts; twice the read units of find() by ids, which keeps a
+   * partial, eventually consistent result instead).
    */
   static async findByIdsComplete(ids) {
     if (!Array.isArray(ids)) throw new Error('findByIdsComplete: ids must be an array');
-    return batchGetByIds(ids, { complete: true });
+    return batchGetByIds(ids, { complete: true, consistent: true });
   }
 
   static findById(id) {
@@ -267,15 +269,18 @@ async function batchGetByWikis(wikiArray) {
   return batchGetByIds(wikiArray);
 }
 
-// With `complete`, keys still unprocessed after the retries fail the read.
-async function batchGetByIds(ids, { complete = false } = {}) {
+// With `complete`, keys still unprocessed after the retries fail the read;
+// `consistent` makes it a strongly consistent read. The ids are read once
+// each: DynamoDB refuses a BatchGet that names a key twice.
+async function batchGetByIds(ids, { complete = false, consistent = false } = {}) {
   const all = [];
-  for (let i = 0; i < ids.length; i += 100) {
-    const chunk = ids.slice(i, i + 100);
+  const unique = [...new Set(ids.map(String))];
+  for (let i = 0; i < unique.length; i += 100) {
+    const chunk = unique.slice(i, i + 100);
+    const keys = { Keys: chunk.map(_id => ({ _id })) };
+    if (consistent) keys.ConsistentRead = true;
     const { Responses, UnprocessedKeys } = await batchGetWithRetry({
-      RequestItems: {
-        [TABLE]: { Keys: chunk.map(_id => ({ _id: String(_id) })) }
-      }
+      RequestItems: { [TABLE]: keys }
     });
     if (complete && UnprocessedKeys) {
       const error = new Error(`BatchGetItem left ${UnprocessedKeys[TABLE]?.Keys?.length ?? 0} keys of ${TABLE} unprocessed`);
@@ -287,18 +292,35 @@ async function batchGetByIds(ids, { complete = false } = {}) {
   return all;
 }
 
-// The first `limit` items `keep` accepts (all without `keep`).
+/**
+ * Most items one list request without a year and without `types` reads from
+ * the table. `keep` drops the opt-in types only after a page is read, so once
+ * many wp/wb markers exist, filling `limit` could otherwise scan the whole
+ * table. The largest such request (MAX_LIST_LENGTH, 10,000) read 10,000 items
+ * before wp/wb existed; past the cap the result has fewer than `limit` items.
+ */
+export const MAX_SCAN_ITEMS = 20000;
+
+// The first `limit` items `keep` accepts (all without `keep`), out of at most
+// MAX_SCAN_ITEMS evaluated items. The first page has `limit * 2` items, as
+// before wp/wb; a page after it is only needed when `keep` dropped items or
+// `limit` is above 1000, and has 1000, so the cap is at most 21 Scan calls.
 async function scanLimited(limit, keep = () => true) {
   const client = getDocClient();
   const items = [];
+  let left = MAX_SCAN_ITEMS;
   let next;
   do {
-    const params = { TableName: TABLE, Limit: Math.min(limit * 2, 1000) };
+    const pageSize = next ? 1000 : limit * 2;
+    const params = { TableName: TABLE, Limit: Math.min(pageSize, 1000, left) };
     if (next) params.ExclusiveStartKey = next;
     const out = await client.send(new ScanCommand(params));
-    if (out.Items) items.push(...out.Items.filter(keep));
+    // No FilterExpression: every evaluated item is in Items.
+    const page = (out.Items || []).slice(0, params.Limit);
+    left -= Math.max(page.length, 1);
+    items.push(...page.filter(keep));
     next = out.LastEvaluatedKey;
-  } while (next && items.length < limit);
+  } while (next && items.length < limit && left > 0);
   return items;
 }
 
