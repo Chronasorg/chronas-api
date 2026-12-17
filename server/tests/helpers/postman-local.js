@@ -82,6 +82,9 @@ function metadataItems() {
     general('culture_de', culture),
     general('religion_de', religion),
     general('religionGeneral_de', religionGeneral),
+    // The story chart of the Byzantine Empire (issue #17): one entry per year,
+    // [provinces, population, share], the first year with no province yet.
+    { _id: 'a_ruler_BYZ', type: 'a_ruler', score: 0, data: { influence: range(60, i => ({ [395 + (i * 18)]: [i === 0 ? 0 : 20 + i, 100000 + (i * 1000), 1.5] })) } },
     { _id: 'ap_aachen', type: 'ap', score: 0, data: { capital: [{ '-2000': 'Icorigium' }, { 471: 'Aachen' }], ruler: [{ '-558': 'CAE' }, { 471: 'FRK' }] } },
     event('e_World_War_II', 'ew', 1939, 'World War II', [['ENG'], ['HRE']]),
     event('e_Falklands_War', 'ew', 1982, 'Falklands War', [['LAP'], ['ENG']]),
@@ -102,7 +105,24 @@ function markerItems() {
     ...range(45, i => marker(`Early_${i}`, types[i % types.length], 700 + (i % 28))),
     ...range(45, i => marker(`Norman_${i}`, types[i % types.length], 1050 + (i % 30))),
     ...range(30, i => marker(`Modern_${i}`, types[i % types.length], 1940 + (i % 10))),
-    ...range(1100, i => marker(`City_${i}`, 'c', -3000 + (i * 4)))
+    ...range(1100, i => marker(`City_${i}`, 'c', -3000 + (i * 4))),
+    // The story of the Byzantine Empire (issue #17): a marker of today and
+    // Wikidata people (wp) and battles (wb), one with every field getLinked
+    // passes on. wp and wb are not on the map: GET /v1/markers answers them
+    // only with types=.
+    marker('Justinian_I', 'p', 482, { coo: [28.98, 41.01] }),
+    marker('Basil_II', 'wp', 958, {
+      coo: [28.98, 41.01], end: 1025, wd: 'Q100001', origin: 'wikidata',
+      ln: { en: 'Basil II', de: 'Basileios II.', el: 'Βασίλειος Β΄' },
+      img: 'https://upload.wikimedia.org/wikipedia/commons/a/a1/Basil_II.jpg'
+    }),
+    marker('Battle_of_Manzikert', 'wb', 1071, { coo: [42.53, 39.14], wd: 'Q100002', origin: 'wikidata', ln: { en: 'Battle of Manzikert' } }),
+    ...range(12, i => marker(`Napoleonic_${i}`, ['p', 'c', 'a', 's', 'm', 'r'][i % 6], 1798 + i)),
+    marker('Person_1805', 'wp', 1805, { wd: 'Q1805', origin: 'wikidata' }),
+    marker('Battle_of_Austerlitz', 'wb', 1805, { coo: [16.76, 49.13], wd: 'Q100003', origin: 'wikidata' }),
+    marker('Person_1500', 'p', 1500),
+    marker('Wikidata_Person_1500', 'wp', 1500, { end: 1550, wd: 'Q1500', origin: 'wikidata' }),
+    marker('Battle_of_Cerignola', 'wb', 1503, { coo: [15.9, 41.27], origin: 'wikidata' })
   ];
 }
 
@@ -117,6 +137,11 @@ function linkItems() {
       ]
     },
     { entityRef: '1:e_Falklands_War', markers: [], metadata: [['ae|ruler|LAP', 'a'], ['ae|ruler|ENG', 'a'], ['https://example.org/wwii-1.jpg', 'e']] },
+    {
+      entityRef: '1:ae|ruler|BYZ',
+      markers: [['Justinian_I', 'a'], ['Basil_II', 'a'], ['Battle_of_Manzikert', 'a']],
+      metadata: [['https://example.org/wwii-2.jpg', 'e'], ['e_Norman_conquest_of_England', 'a']]
+    },
     { entityRef: '0:Battle_of_Hastings', markers: [], metadata: [['ae|ruler|NRM', 'a'], ['ae|ruler|ENG', 'a'], ['e_Norman_conquest_of_England', 'e']] }
   ];
 }
