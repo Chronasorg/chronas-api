@@ -11,8 +11,13 @@ import { getDocClient, getDynamoClient, tableName, batchGetWithRetry, isPossible
 import { markDirty } from '../../helpers/edge-invalidation.js';
 
 const TABLE = tableName('markers');
-// Must match the type values stored in GSI-TypeYear. Update if new types are added.
-const ALL_MARKER_TYPES = ['a', 'at', 'e', 'm', 'op', 'p', 'r', 's', 'c', 'ca', 'w'];
+// The types a year request without `types` asks GSI-TypeYear for. The
+// Wikidata types 'wp' (person) and 'wb' (battle) are left out on purpose, so
+// the default map stays as it is (issue #17): never add them here.
+export const ALL_MARKER_TYPES = ['a', 'at', 'e', 'm', 'op', 'p', 'r', 's', 'c', 'ca', 'w'];
+// Answered only when a request names them in `types` (or asks for the ids in
+// `wikis`); a request without `types` never gets them, with or without a year.
+export const OPT_IN_MARKER_TYPES = ['wp', 'wb'];
 
 export default class MarkerDynamo extends DynamoDocument {
   static tableName = TABLE;
@@ -26,6 +31,20 @@ export default class MarkerDynamo extends DynamoDocument {
       });
     }
     return new DynamoQuery(MarkerDynamo, filter);
+  }
+
+  /**
+   * The items of `ids` that exist (plain objects, any order), or an
+   * IncompleteBatchGetError when DynamoDB still leaves keys unprocessed after
+   * the retries, so a missing item always means it does not exist. The read
+   * is strongly consistent by default, so a write just before it is seen too
+   * (the maintenance scripts; twice the read units of find() by ids, which
+   * keeps a partial result instead). `consistent: false` (getLinked) reads
+   * eventually consistent, at the read units of find().
+   */
+  static async findByIdsComplete(ids, { consistent = true } = {}) {
+    if (!Array.isArray(ids)) throw new Error('findByIdsComplete: ids must be an array');
+    return batchGetByIds(ids, { complete: true, consistent });
   }
 
   static findById(id) {
@@ -71,14 +90,18 @@ export default class MarkerDynamo extends DynamoDocument {
     const actualDelta = migrationDelta || delta;
     let items;
 
-    if (typeArray && year !== false && year !== undefined) {
+    const hasYear = year !== false && year !== undefined;
+    if (typeArray && hasYear) {
       items = await queryByTypeAndYear(typeArray, year, actualDelta, end);
     } else if (wikiArray) {
       items = await batchGetByWikis(wikiArray);
-    } else if (year !== false && year !== undefined) {
+    } else if (typeArray) {
+      // `types` without a year: the whole type from GSI-TypeYear (issue #17).
+      items = await queryByTypeAndYear(typeArray);
+    } else if (hasYear) {
       items = await queryByTypeAndYear(ALL_MARKER_TYPES, year, actualDelta, end);
     } else {
-      items = await scanLimited(length);
+      items = await scanLimited(length, m => !OPT_IN_MARKER_TYPES.includes(m.type));
     }
 
     if (wikiArray && !typeArray) {
@@ -188,18 +211,33 @@ function normalizeArray(val) {
 export const MAX_QUERY_ITEMS = 20000;
 export const QUERY_PAGE_ITEMS = 1000;
 
+// Without a year (`year` undefined) the key condition is the type alone.
 async function queryByTypeAndYear(typeArray, year, delta, end) {
-  const yearLo = year - delta;
-  const yearHi = end !== false && end !== undefined ? end : year + delta;
   const client = getDocClient();
   const budget = { left: MAX_QUERY_ITEMS };
+  let key;
+  if (year === undefined) {
+    key = {
+      KeyConditionExpression: '#t = :t',
+      ExpressionAttributeNames: { '#t': 'type' },
+      values: {}
+    };
+  } else {
+    const yearLo = year - delta;
+    const yearHi = end !== false && end !== undefined ? end : year + delta;
+    key = {
+      KeyConditionExpression: '#t = :t AND #y BETWEEN :lo AND :hi',
+      ExpressionAttributeNames: { '#t': 'type', '#y': 'year' },
+      values: { ':lo': yearLo, ':hi': yearHi }
+    };
+  }
 
   const queries = typeArray.map(type => paginatedQuery(client, budget, {
     TableName: TABLE,
     IndexName: 'GSI-TypeYear',
-    KeyConditionExpression: '#t = :t AND #y BETWEEN :lo AND :hi',
-    ExpressionAttributeNames: { '#t': 'type', '#y': 'year' },
-    ExpressionAttributeValues: { ':t': type, ':lo': yearLo, ':hi': yearHi }
+    KeyConditionExpression: key.KeyConditionExpression,
+    ExpressionAttributeNames: key.ExpressionAttributeNames,
+    ExpressionAttributeValues: { ':t': type, ...key.values }
   }));
 
   const results = await Promise.all(queries);
@@ -232,31 +270,58 @@ async function batchGetByWikis(wikiArray) {
   return batchGetByIds(wikiArray);
 }
 
-async function batchGetByIds(ids) {
+// With `complete`, keys still unprocessed after the retries fail the read;
+// `consistent` makes it a strongly consistent read. The ids are read once
+// each: DynamoDB refuses a BatchGet that names a key twice.
+async function batchGetByIds(ids, { complete = false, consistent = false } = {}) {
   const all = [];
-  for (let i = 0; i < ids.length; i += 100) {
-    const chunk = ids.slice(i, i + 100);
-    const { Responses } = await batchGetWithRetry({
-      RequestItems: {
-        [TABLE]: { Keys: chunk.map(_id => ({ _id: String(_id) })) }
-      }
+  const unique = [...new Set(ids.map(String))];
+  for (let i = 0; i < unique.length; i += 100) {
+    const chunk = unique.slice(i, i + 100);
+    const keys = { Keys: chunk.map(_id => ({ _id })) };
+    if (consistent) keys.ConsistentRead = true;
+    const { Responses, UnprocessedKeys } = await batchGetWithRetry({
+      RequestItems: { [TABLE]: keys }
     });
+    if (complete && UnprocessedKeys) {
+      const error = new Error(`BatchGetItem left ${UnprocessedKeys[TABLE]?.Keys?.length ?? 0} keys of ${TABLE} unprocessed`);
+      error.name = 'IncompleteBatchGetError';
+      throw error;
+    }
     if (Responses?.[TABLE]) all.push(...Responses[TABLE]);
   }
   return all;
 }
 
-async function scanLimited(limit) {
+/**
+ * The first `limit` items `keep` accepts (all without `keep`). The first page
+ * has `limit * 2` items (at most 1000), as before wp/wb; the next pages have
+ * 1000. Only the items `keep` accepts count toward `limit`, so wp/wb markers
+ * do not take the place of other markers in a request without `types`
+ * (issue #17, Kiro api-import-full). The reads are bounded all the same: at
+ * most SCAN_ITEMS_PER_RESULT items per result asked for (at least
+ * MIN_SCAN_ITEMS), so a request that does not find `limit` other markers
+ * stops there instead of reading the whole table (Kiro api-fixes-final-4).
+ * With about 113,000 other markers next to 213,000 wp/wb, a result takes
+ * about 2.9 items read; raise the factor if wp/wb outgrow the others more.
+ */
+export const SCAN_ITEMS_PER_RESULT = 4;
+export const MIN_SCAN_ITEMS = 1000;
+
+async function scanLimited(limit, keep = () => true) {
   const client = getDocClient();
   const items = [];
+  let left = Math.max(MIN_SCAN_ITEMS, limit * SCAN_ITEMS_PER_RESULT);
   let next;
   do {
-    const params = { TableName: TABLE, Limit: Math.min(limit * 2, 1000) };
+    const params = { TableName: TABLE, Limit: Math.min(next ? 1000 : limit * 2, 1000, left) };
     if (next) params.ExclusiveStartKey = next;
     const out = await client.send(new ScanCommand(params));
-    if (out.Items) items.push(...out.Items);
+    const page = (out.Items || []).slice(0, params.Limit);
+    left -= page.length;
+    items.push(...page.filter(keep));
     next = out.LastEvaluatedKey;
-  } while (next && items.length < limit);
+  } while (next && items.length < limit && left > 0);
   return items;
 }
 

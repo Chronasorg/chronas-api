@@ -54,7 +54,9 @@ router.route('/:metadataId/single')
 /**
  * GET /v1/metadata/:id/getLinked - Linked markers and media of `source`.
  * Not :metadataId, so the param loader doesn't read the document first;
- * `source` is checked before anything is read (read-params.js).
+ * `source` is checked before anything is read (read-params.js). A linked
+ * marker also has `ln`, `end`, `wd`, `origin` and `img` when its item holds
+ * them (issue #17, linkedMarkerExtras in metadata.controller.js).
  */
 router.get(
   '/:linksDocId/getLinked',

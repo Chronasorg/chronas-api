@@ -21,7 +21,7 @@ import path from 'path';
 import { gzipSync } from 'zlib';
 import bcrypt from 'bcryptjs';
 
-import { setupDynamoLocal, seedTable } from './dynamodb-local.js';
+import { setupDynamoLocal, teardownDynamoLocal, seedTable } from './dynamodb-local.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 
@@ -82,6 +82,9 @@ function metadataItems() {
     general('culture_de', culture),
     general('religion_de', religion),
     general('religionGeneral_de', religionGeneral),
+    // The story chart of the Byzantine Empire (issue #17): one entry per year,
+    // [provinces, population, share], the first year with no province yet.
+    { _id: 'a_ruler_BYZ', type: 'a_ruler', score: 0, data: { influence: range(60, i => ({ [395 + (i * 18)]: [i === 0 ? 0 : 20 + i, 100000 + (i * 1000), 1.5] })) } },
     { _id: 'ap_aachen', type: 'ap', score: 0, data: { capital: [{ '-2000': 'Icorigium' }, { 471: 'Aachen' }], ruler: [{ '-558': 'CAE' }, { 471: 'FRK' }] } },
     event('e_World_War_II', 'ew', 1939, 'World War II', [['ENG'], ['HRE']]),
     event('e_Falklands_War', 'ew', 1982, 'Falklands War', [['LAP'], ['ENG']]),
@@ -93,20 +96,87 @@ function metadataItems() {
   ];
 }
 
-function markerItems() {
+/**
+ * The states of the Wikidata import (issue #17, docs/WIKIDATA_IMPORT.md) the
+ * seed can be in; the collection must pass in each:
+ * - before: no wp/wb markers, no ln/end/wd/origin/img, no data.source
+ *   "wikidata" (also the state after a full revert),
+ * - partial: a stopped run: a created person without ln, linked as 'b'; a
+ *   created battle whose own links item names BYZ but BYZ's not yet (the
+ *   import writes the ruler's item last); an existing marker completed with
+ *   wd and ln, still linked as 'a',
+ * - after: the import finished.
+ * Each holds only rows the import (scripts/maintenance/import-wikidata-story.js)
+ * can write. The collection checks only what holds for every returned row,
+ * so it does not depend on which of them it finds.
+ */
+export const STORY_STATES = ['before', 'partial', 'after'];
+
+const marker = (id, type, year, extra = {}) => ({ _id: id, name: id.replace(/_/g, ' '), type, year, coo: [(year % 180) / 2, 45], ...extra });
+const wikidataMarker = (id, type, year, wd, extra) => marker(id, type, year, {
+  wiki: id, origin: 'wikidata', wd, data: { source: 'wikidata' }, ...extra
+});
+
+function markerItems(story) {
   const types = ['p', 'c', 'a', 's', 'm', 'r', 'b', 'ar', 'si'];
-  const marker = (id, type, year, extra = {}) => ({ _id: id, name: id.replace(/_/g, ' '), type, year, coo: [(year % 180) / 2, 45], ...extra });
   return [
     marker('Battle_of_Hastings', 'b', 1066, { partOf: 'e_Norman_conquest_of_England', coo: [0.488, 50.912] }),
     ...range(178, i => marker(`WWII_Battle_${i}`, 'b', 1939 + (i % 7))),
     ...range(45, i => marker(`Early_${i}`, types[i % types.length], 700 + (i % 28))),
     ...range(45, i => marker(`Norman_${i}`, types[i % types.length], 1050 + (i % 30))),
     ...range(30, i => marker(`Modern_${i}`, types[i % types.length], 1940 + (i % 10))),
-    ...range(1100, i => marker(`City_${i}`, 'c', -3000 + (i * 4)))
+    ...range(1100, i => marker(`City_${i}`, 'c', -3000 + (i * 4))),
+    // The story of the Byzantine Empire (issue #17): a marker of today (in
+    // the stopped run completed with wd and ln, as the import completes one).
+    marker('Justinian_I', 'p', 482, { coo: [28.98, 41.01], ...(story === 'partial' ? { wd: 'Q41866', ln: { en: 'Justinian I' } } : {}) }),
+    ...range(12, i => marker(`Napoleonic_${i}`, ['p', 'c', 'a', 's', 'm', 'r'][i % 6], 1798 + i)),
+    marker('Person_1500', 'p', 1500),
+    ...(story === 'before' ? [] : wikidataMarkers(story))
   ];
 }
 
-function linkItems() {
+/**
+ * Wikidata people (wp) and battles (wb) as the import creates them
+ * (newMarker in scripts/maintenance/import-wikidata-story.js: wiki, origin,
+ * wd, ln, data.source, end and img when Wikidata has them; a person always
+ * has img, applyRules leaves out the others). Each is linked to its ruler as
+ * 'b' (FRA_CREATED, linkItems). wp and wb are not on the map: GET
+ * /v1/markers answers them only with types=.
+ */
+function wikidataMarkers(story) {
+  return [
+    wikidataMarker('Basil_II', 'wp', 958, 'Q100001', {
+      coo: [28.98, 41.01], end: 1025,
+      ln: { de: 'Basileios II.', el: 'Βασίλειος Β΄', en: 'Basil II' },
+      img: 'https://upload.wikimedia.org/wikipedia/commons/a/a1/Basil_II.jpg'
+    }),
+    wikidataMarker('Battle_of_Manzikert', 'wb', 1071, 'Q100002', { coo: [42.53, 39.14], ln: { en: 'Battle of Manzikert' } }),
+    wikidataMarker('Person_1805', 'wp', 1805, 'Q1805', {
+      end: 1850, ln: { en: 'Person 1805' }, img: 'https://upload.wikimedia.org/wikipedia/commons/c/c3/Person_1805.jpg'
+    }),
+    wikidataMarker('Battle_of_Austerlitz', 'wb', 1805, 'Q100003', { coo: [16.76, 49.13], ln: { en: 'Battle of Austerlitz' } }),
+    wikidataMarker('Wikidata_Person_1500', 'wp', 1500, 'Q1500', {
+      end: 1550, ln: { en: 'Wikidata Person 1500' }, img: 'https://upload.wikimedia.org/wikipedia/commons/d/d4/Person_1500.jpg'
+    }),
+    wikidataMarker('Battle_of_Cerignola', 'wb', 1503, 'Q100004', { coo: [15.9, 41.27], ln: { en: 'Battle of Cerignola' } }),
+    // A stopped run: newMarker sets ln to what Wikidata has, here nothing.
+    ...(story === 'partial' ? [
+      wikidataMarker('Wikidata_Person_1060', 'wp', 1060, 'Q100005', {
+        coo: [28.98, 41.01], ln: {}, img: 'https://upload.wikimedia.org/wikipedia/commons/b/b2/Person_1060.jpg'
+      }),
+      wikidataMarker('Battle_of_Dyrrhachium', 'wb', 1081, 'Q100006', { coo: [19.45, 41.32], ln: { en: 'Battle of Dyrrhachium' } })
+    ] : [])
+  ];
+}
+
+// The markers of the import linked to FRA (both ways, in a stopped run too).
+const FRA_CREATED = ['Person_1805', 'Battle_of_Austerlitz', 'Wikidata_Person_1500', 'Battle_of_Cerignola'];
+
+function linkItems(story) {
+  const fraCreated = story === 'before' ? [] : FRA_CREATED;
+  const byzCreated = { before: [], partial: ['Basil_II', 'Battle_of_Manzikert', 'Wikidata_Person_1060'], after: ['Basil_II', 'Battle_of_Manzikert'] }[story];
+  // The marker's links item is written first: in the stopped run BYZ's does not list Battle_of_Dyrrhachium yet.
+  const markerSide = story === 'partial' ? [...byzCreated, 'Battle_of_Dyrrhachium'] : byzCreated;
   return [
     {
       entityRef: '1:e_World_War_II',
@@ -117,15 +187,25 @@ function linkItems() {
       ]
     },
     { entityRef: '1:e_Falklands_War', markers: [], metadata: [['ae|ruler|LAP', 'a'], ['ae|ruler|ENG', 'a'], ['https://example.org/wwii-1.jpg', 'e']] },
+    {
+      entityRef: '1:ae|ruler|BYZ',
+      // The import links its markers as 'b' both ways (LINK_TYPE).
+      markers: [['Justinian_I', 'a'], ...byzCreated.map(id => [id, 'b'])],
+      metadata: [['https://example.org/wwii-2.jpg', 'e'], ['e_Norman_conquest_of_England', 'a']]
+    },
+    ...markerSide.map(id => ({ entityRef: `0:${id}`, markers: [], metadata: [['ae|ruler|BYZ', 'b']] })),
+    ...(fraCreated.length ? [{ entityRef: '1:ae|ruler|FRA', markers: fraCreated.map(id => [id, 'b']), metadata: [] }] : []),
+    ...fraCreated.map(id => ({ entityRef: `0:${id}`, markers: [], metadata: [['ae|ruler|FRA', 'b']] })),
     { entityRef: '0:Battle_of_Hastings', markers: [], metadata: [['ae|ruler|NRM', 'a'], ['ae|ruler|ENG', 'a'], ['e_Norman_conquest_of_England', 'e']] }
   ];
 }
 
-async function seed(password) {
+async function seed(password, story) {
+  if (!STORY_STATES.includes(story)) throw new Error(`story: one of ${STORY_STATES.join(', ')}, not ${story}`);
   await seedTable('chronas-areas', [1000, 2000, -2000, 1947].map(areaYear));
   await seedTable('chronas-metadata', metadataItems());
-  await seedTable('chronas-markers', markerItems());
-  await seedTable('chronas-links', linkItems());
+  await seedTable('chronas-markers', markerItems(story));
+  await seedTable('chronas-links', linkItems(story));
   await seedTable('chronas-users', [
     { _id: SMOKE_EMAIL, email: SMOKE_EMAIL, username: 'postman', password: await bcrypt.hash(password, 4), privilege: 5, karma: 0, loginCount: 0, _entity: 'USER' },
     { _id: 'visitor@example.org', email: 'visitor@example.org', username: 'visitor', password: await bcrypt.hash('visitor-password', 4), privilege: 1, karma: 0, _entity: 'USER' }
@@ -227,21 +307,44 @@ async function startApi(env) {
   return { base, stop, output: () => output };
 }
 
-/** Dynalite with the seed data, the statistics bucket and the API. */
-export async function startLocalApi({ password = 'postman-local-password' } = {}) {
-  await setupDynamoLocal();
-  await seed(password);
-  const bucket = await startStatisticsBucket();
-  const api = await startApi({ DYNAMODB_ENDPOINT: process.env.DYNAMODB_ENDPOINT, AWS_ENDPOINT_URL_S3: bucket.url });
-  return {
-    base: api.base,
-    password,
-    output: api.output,
-    stop: async () => {
-      await api.stop();
-      bucket.close();
-    }
+/**
+ * Dynalite with the seed data, the statistics bucket and the API. stop()
+ * closes all three and points the test clients back at the Dynalite they
+ * used before (the integration suite's root hooks keep seeding theirs).
+ */
+export async function startLocalApi({ password = 'postman-local-password', story = 'after' } = {}) {
+  const outer = {
+    endpoint: process.env.DYNAMODB_ENDPOINT,
+    doc: globalThis.__TEST_DYNAMO_DOC_CLIENT,
+    raw: globalThis.__TEST_DYNAMO_RAW_CLIENT
   };
+  const closeDynamo = async () => {
+    await teardownDynamoLocal();
+    if (outer.endpoint) process.env.DYNAMODB_ENDPOINT = outer.endpoint;
+    if (outer.doc) globalThis.__TEST_DYNAMO_DOC_CLIENT = outer.doc;
+    if (outer.raw) globalThis.__TEST_DYNAMO_RAW_CLIENT = outer.raw;
+  };
+  let bucket = null;
+  try {
+    await setupDynamoLocal();
+    await seed(password, story);
+    bucket = await startStatisticsBucket();
+    const api = await startApi({ DYNAMODB_ENDPOINT: process.env.DYNAMODB_ENDPOINT, AWS_ENDPOINT_URL_S3: bucket.url });
+    return {
+      base: api.base,
+      password,
+      output: api.output,
+      stop: async () => {
+        await api.stop();
+        bucket.close();
+        await closeDynamo();
+      }
+    };
+  } catch (err) {
+    if (bucket) bucket.close();
+    await closeDynamo();
+    throw err;
+  }
 }
 
 /**
