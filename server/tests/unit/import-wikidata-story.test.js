@@ -288,7 +288,7 @@ describe('## import-wikidata-story: dry run of the Wikidata import (#17)', () =>
       expect(p.links).to.deep.equal(['Peter_II_of_Aragon', 'James_I_of_Aragon', 'Battle_of_Las_Navas_de_Tolosa'].map(id => ({
         ruler: 'ARA', source: '1:ae|ruler|ARA', target: `0:${id}`, type1: 'b', type2: 'b'
       })));
-      expect(p.counts).to.include({ selected: 4, create: 2, createPeople: 1, createBattles: 1, complete: 1, completeUnchanged: 1, links: 3, alreadyLinked: 1 });
+      expect(p.counts).to.include({ selected: 4, create: 2, createPeople: 1, createBattles: 1, complete: 1, completeUnchanged: 1, links: 3, alreadyLinked: 1, linkSources: 1, rulerItemParts: 1 });
       expect(p.counts).to.include({ candidatesPeople: 2, candidatesBattles: 2, selectedPeople: 2, selectedBattles: 2, beyondTopPeople: 0, beyondTopBattles: 0 });
       expect(p.rulers).to.deep.equal([{
         id: 'ARA', title: 'Crown of Aragon', qid: 'Q200', from: 1162, to: 1716, kept: 4, selected: 4, ambiguous: 0, links: 3,
@@ -1309,7 +1309,7 @@ describe('## import-wikidata-story: write mode, backup and revert (#17)', () => 
     db.beforeWrite = null;
     const lines = [];
     expect(await run(db, APPLY, lines)).to.equal(true);
-    expect(lines.join('\n')).to.include('3 links added (1 links items written)');
+    expect(lines.join('\n')).to.include('3 links added (1 links items written in 1 attempts)');
     expect(db.state()).to.deep.equal(whole.state());
     expect(await run(db, ['--revert', backups()[2], '--confirm'])).to.equal(true);
     expect(await run(db, ['--revert', backups()[1], '--confirm'])).to.equal(true);
@@ -1326,8 +1326,15 @@ describe('## import-wikidata-story: write mode, backup and revert (#17)', () => 
       }
     };
     const lines = [];
-    expect(await run(db, APPLY, lines)).to.equal(true);
+    const errors = [];
+    // A skipped write fails the run: the approved plan was not made in full (Kiro, api-fixes-final-4).
+    expect(await run(db, APPLY, lines, errors)).to.equal(false);
     expect(lines.join('\n')).to.include('skipped link 1:ae|ruler|ARA: its links item changed since the backup (3 links not added');
+    expect(errors).to.deep.equal(['Not every write of the approved plan was made by this run: 1 planned writes skipped, 0 found written already (.apply.skipped, .apply.already); check each before going on.']);
+    const report = JSON.parse(fs.readFileSync(latestReport(), 'utf8'));
+    expect(report.apply).to.include({ ok: false, error: null });
+    expect(report.apply.unfinished).to.include('1 planned writes skipped');
+    expect(report.apply.skipped).to.deep.equal([{ _id: '1:ae|ruler|ARA', step: 'link' }]);
     expect(db.state().links['1:ae|ruler|ARA']).to.deep.equal({ markers: [['Battle_of_Muret', 'a']], metadata: [['e_x', 'e'], ['e_y', 'e']] });
     expect(await run(db, APPLY)).to.equal(true);
     expect(db.state().links['1:ae|ruler|ARA'].markers.map(e => e[0])).to.deep.equal(['Battle_of_Muret', 'Peter_II_of_Aragon', 'James_I_of_Aragon', 'Battle_of_Las_Navas_de_Tolosa']);
@@ -1360,6 +1367,27 @@ describe('## import-wikidata-story: write mode, backup and revert (#17)', () => 
     expect(result.already).to.deep.equal(['James_I_of_Aragon']);
     expect(result.skipped).to.deep.equal([]);
     expect(result.linked).to.equal(3);
+  });
+
+  it('fails a write run that found a planned write made already, and names it in the report', async () => {
+    const db = memoryDb(INITIAL);
+    const p = await plan({ models: modelsOf(db), sparql: sparql() });
+    const james = structuredClone(p.creates.find(c => c.marker._id === 'James_I_of_Aragon').marker);
+    // Another writer puts the same marker between the dry run and the import's put.
+    db.beforeWrite = async (name, id) => {
+      if (name === 'PutCommand' && id === 'James_I_of_Aragon' && db.beforeWrite) {
+        db.beforeWrite = null;
+        db.table.set(id, structuredClone(james));
+      }
+    };
+    const errors = [];
+    expect(await run(db, APPLY, [], errors)).to.equal(false);
+    expect(errors).to.deep.equal(['Not every write of the approved plan was made by this run: 0 planned writes skipped, 1 found written already (.apply.skipped, .apply.already); check each before going on.']);
+    const report = JSON.parse(fs.readFileSync(latestReport(), 'utf8'));
+    expect(report.apply).to.include({ ok: false, error: null });
+    expect(report.apply.already).to.deep.equal(['James_I_of_Aragon']);
+    expect(report.apply.skipped).to.deep.equal([]);
+    expect(invalidations, 'invalidated all the same').to.have.length(1);
   });
 
   it('--revert removes the new markers and their links, and the added fields only where they are still the imported value', async () => {
@@ -1533,7 +1561,7 @@ describe('## import-wikidata-story: write mode, backup and revert (#17)', () => 
       }
     };
     const lines = [];
-    expect(await run(db, APPLY, lines)).to.equal(true);
+    expect(await run(db, APPLY, lines)).to.equal(false);
     expect(lines.join('\n')).to.include('skipped link 1:ae|ruler|ARA: its links item changed since the backup');
     expect(db.state().links['1:ae|ruler|ARA']).to.deep.equal({ markers: [['Battle_of_Muret', 'a']], metadata: [['e_y', 'e']] });
 
@@ -1730,6 +1758,25 @@ describe('## import-wikidata-story: write mode, backup and revert (#17)', () => 
     }
   });
 
+  it('--revert puts a new marker back when a link to it was added after its delete and its own last read', async () => {
+    const db = memoryDb(INITIAL);
+    await run(db, APPLY);
+    const james = structuredClone(db.table.get('James_I_of_Aragon'));
+    // James is deleted and his links item read again (empty); the link
+    // arrives while the next marker is deleted (Kiro, api-fixes-final-4).
+    db.beforeWrite = async (name, id) => {
+      if (name !== 'DeleteCommand' || id !== 'Battle_of_Las_Navas_de_Tolosa') return;
+      expect(db.table.has('James_I_of_Aragon'), 'James is deleted by then').to.equal(false);
+      db.items.set('0:James_I_of_Aragon', { entityRef: '0:James_I_of_Aragon', markers: [], metadata: [['e_new', 'e']] });
+    };
+    const lines = [];
+    const result = await revert(backups()[0], { client: db.client, log: l => lines.push(l) });
+    expect(result).to.include({ deleted: 1, error: null });
+    expect(lines.join('\n')).to.include('left James_I_of_Aragon: a link to it was added after it was deleted; put back as it was');
+    expect(db.table.get('James_I_of_Aragon')).to.deep.equal(james);
+    expect(db.table.has('Battle_of_Las_Navas_de_Tolosa')).to.equal(false);
+  });
+
   it('writes the ruler\'s links item only while the markers it adds exist with the wd they were linked with', async () => {
     const db = memoryDb(INITIAL);
     const p = await plan({ models: modelsOf(db), sparql: sparql() });
@@ -1762,6 +1809,10 @@ describe('## import-wikidata-story: write mode, backup and revert (#17)', () => 
     expect(rulerTransactions).to.have.length(2);
     expect(db.state().links['1:ae|ruler|ARA'].markers).to.have.length(150);
     expect(MAX_GUARDS).to.equal(99);
+    // The ruler's item is read for the backup and again before each part: 3
+    // consistent reads, as the cost estimate counts them (Kiro, api-fixes-final-4).
+    expect(db.reads.filter(([table, key]) => table === LINKS && key === '1:ae|ruler|ARA')).to.have.length(3);
+    expect(result).to.include({ linkItems: 152, linkAttempts: 152 });
   });
 
   it('--apply writes only the plan of the approved dry run, and its report tells what the run did', async () => {

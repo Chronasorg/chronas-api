@@ -1000,6 +1000,11 @@ export async function plan({ rulerIds = null, models = defaultModels, sparql, lo
   // What the writes cost (docs/WIKIDATA_IMPORT.md, Cost): the items written, not the links.
   counts.linkTargets = new Set(links.map(l => l.target)).size;
   counts.linkSources = new Set(links.map(l => l.source)).size;
+  // Each ruler's item is written in parts of MAX_GUARDS markers, each part
+  // after a consistent read of the item of its own (Kiro, api-fixes-final-4).
+  const addsBySource = new Map();
+  links.forEach(l => addsBySource.set(l.source, (addsBySource.get(l.source) || 0) + 1));
+  counts.rulerItemParts = [...addsBySource.values()].reduce((sum, n) => sum + Math.ceil(n / MAX_GUARDS), 0);
   counts.createBytes = createList.reduce((sum, c) => sum + Buffer.byteLength(JSON.stringify(c.marker)), 0);
   counts.rulerItemBytes = rulerReports.filter(r => r.links > 0).reduce((sum, r) => sum + r.linkItemBytes, 0);
   return {
@@ -1029,7 +1034,7 @@ export function printPlan(p, { all = false, log = console.log } = {}) {
   const more = list => (!all && list.length > 20 ? `  ... and ${list.length - 20} more (--all lists them)` : null);
   log(`Rulers: ${c.rulers} (${c.unknownRulers} unknown, ${c.noWikiTitle} without a wiki title, ${c.noLifetime} without influence years, ${c.noWikidataItem} without a Wikidata item).`);
   log(`Candidates: ${c.candidates} (${c.candidatesPeople} people, ${c.candidatesBattles} battles); left out: ${c.noPicture} without a picture, ${c.noYear} without a year, ${c.outsideLifetime} outside the ruler's lifetime, ${c.noCoordinates} without coordinates, ${c.noEnglishArticle} without an English article, ${c.beyondTop} beyond the best known ${MAX_PER_RULER} people or ${MAX_PER_RULER} battles of a ruler (${c.beyondTopPeople} people, ${c.beyondTopBattles} battles). People read without the sitelink cutoff for ${c.fullPeopleQueries} Wikidata items.`);
-  log(`Selected: ${c.selected} (${c.selectedPeople} people, ${c.selectedBattles} battles). Create: ${c.create} (${c.createPeople} wp, ${c.createBattles} wb). Complete: ${c.complete} (${c.completeUnchanged} have every field already, ${c.review} matched by title alone, ${c.conflicts} conflicts, ${c.conflictsYear} of them by year). Several values in Wikidata: ${c.multi}. Links to add: ${c.links} (${c.alreadyLinked} linked already; ${c.linkTargets} marker links items and ${c.linkSources} ruler links items to write). Ambiguous, left out: ${c.ambiguous}. Link items over ${LINK_ITEM_WARN_BYTES} bytes: ${c.largeLinkItems} (${c.tooLargeLinkItems} over ${LINK_ITEM_MAX_BYTES}, which the write mode refuses).`);
+  log(`Selected: ${c.selected} (${c.selectedPeople} people, ${c.selectedBattles} battles). Create: ${c.create} (${c.createPeople} wp, ${c.createBattles} wb). Complete: ${c.complete} (${c.completeUnchanged} have every field already, ${c.review} matched by title alone, ${c.conflicts} conflicts, ${c.conflictsYear} of them by year). Several values in Wikidata: ${c.multi}. Links to add: ${c.links} (${c.alreadyLinked} linked already; ${c.linkTargets} marker links items and ${c.linkSources} ruler links items to write, the latter in ${c.rulerItemParts} parts). Ambiguous, left out: ${c.ambiguous}. Link items over ${LINK_ITEM_WARN_BYTES} bytes: ${c.largeLinkItems} (${c.tooLargeLinkItems} over ${LINK_ITEM_MAX_BYTES}, which the write mode refuses).`);
   log(`Sizes: new markers ${c.createBytes} bytes in all, ruler links items after the import ${c.rulerItemBytes} bytes in all.`);
   if (p.wikidata) log(`Wikidata: ${p.wikidata.requests} requests, ${p.wikidata.cacheHits} from the cache, ${p.wikidata.retries} retries.`);
   const section = (title, list, line) => {
@@ -1437,17 +1442,19 @@ function refusalOf(p) {
  * planned one, checked in one transaction with the write of the marker's
  * links item and again with the write of the ruler's item. The backup is
  * read back as --revert reads it before the first write. The links: each
- * marker's item first, then each ruler's item, each written once
- * (writeLinkItem), so a stopped run leaves at most a marker that names its
+ * marker's item first (written once), then each ruler's item (once per part
+ * of MAX_GUARDS markers; writeLinkItem), so a stopped run leaves at most a marker that names its
  * ruler, which the next run completes. Any other error stops the run and is
  * returned with what was done.
  * Every write is journaled (openJournal) next to the backup.
- * @returns {Promise<{ created: number, completed: number, linked: number, linkItems: number,
+ * `linkAttempts` counts the calls of writeLinkItem that read the item (each
+ * one consistent read and, unless the item changed, one transaction).
+ * @returns {Promise<{ created: number, completed: number, linked: number, linkItems: number, linkAttempts: number,
  *   already: string[], skipped: { _id: string, step: string }[], writtenLinks: { source: string, target: string }[],
  *   backup: string|null, journal: string|null, error: Error|null }>}
  */
 export async function apply(p, { client = getDocClient(), log = console.log, backupRoot, now } = {}) {
-  const result = { created: 0, completed: 0, linked: 0, linkItems: 0, already: [], skipped: [], writtenLinks: [], backup: null, journal: null, error: null };
+  const result = { created: 0, completed: 0, linked: 0, linkItems: 0, linkAttempts: 0, already: [], skipped: [], writtenLinks: [], backup: null, journal: null, error: null };
   const completes = p.completes.filter(c => c.fields.length);
   if (!p.creates.length && !completes.length && !p.links.length) {
     log('Nothing to change.');
@@ -1507,6 +1514,7 @@ export async function apply(p, { client = getDocClient(), log = console.log, bac
     journal.add({ ...entry, at: 'start' });
     const answer = await write();
     journal.add({ ...entry, outcome: typeof answer === 'string' ? answer : answer.outcome });
+    if (entry.step === 'links' && answer.outcome !== 'unchanged') result.linkAttempts += 1;
     return answer;
   };
 
@@ -1515,7 +1523,7 @@ export async function apply(p, { client = getDocClient(), log = console.log, bac
   // The wd each marker to link was seen with: written by this run, or read again.
   const seenWd = new Map();
   const noLink = new Set();
-  const summary = () => `${result.created} markers created, ${result.completed} completed, ${result.linked} links added (${result.linkItems} links items written), ${result.already.length} written already, ${result.skipped.length} skipped`;
+  const summary = () => `${result.created} markers created, ${result.completed} completed, ${result.linked} links added (${result.linkItems} links items written in ${result.linkAttempts} attempts), ${result.already.length} written already, ${result.skipped.length} skipped`;
   const skip = (id, step, reason) => {
     result.skipped.push({ _id: id, step });
     log(`  skipped ${step} ${id}: ${reason}`);
@@ -1709,7 +1717,8 @@ async function revertField(client, id, field, imported, before) {
  * after that read, nor guard the links item in the same write: the delete
  * returns the item as it was (ALL_OLD) and the links item is read again
  * after it, and when either changed, the marker is put back exactly as it
- * was (Kiro, api-import-full).
+ * was (Kiro, api-import-full). A link added after that read is found by the
+ * revert's last check (linkedAfterDelete).
  * @returns {Promise<string|null>} why it was left, or null
  */
 async function deleteCreated(client, created) {
@@ -1745,14 +1754,38 @@ async function deleteCreated(client, created) {
   const after = await readLinkItem(client, ref);
   const why = !isDeepStrictEqual(was, created) ? 'an attribute was added during the revert'
     : after.markers.length || after.metadata.length ? 'a link to it was added during the revert' : null;
-  if (!why) return null;
+  return why && (await putBack(client, was, why)).reason;
+}
+
+/** Puts a deleted marker back as it was, unless another marker has its _id by now. */
+async function putBack(client, was, why) {
   try {
     await client.send(new PutCommand({ TableName: Marker.tableName, Item: was, ConditionExpression: 'attribute_not_exists(#id)', ExpressionAttributeNames: { '#id': '_id' } }));
-    return `${why}; put back as it was`;
+    return { back: true, reason: `${why}; put back as it was` };
   } catch (error) {
     if (!isConditionFailure(error)) throw error;
-    return `${why}, and another marker has its _id by now; the deleted one was ${JSON.stringify(was)}`;
+    return { back: false, reason: `${why}, and another marker has its _id by now; the deleted one was ${JSON.stringify(was)}` };
   }
+}
+
+/**
+ * The revert's last check: the links item of each marker it deleted is read
+ * once more after all deletes, and a marker a link was added to meanwhile
+ * (after deleteCreated's own read) is put back as it was. Without a write
+ * freeze no read can close the window entirely: a link added after this
+ * check names a marker that is gone, as an API link to any missing id does,
+ * and getLinked leaves it out (Kiro, api-fixes-final-4).
+ * @returns {Promise<{ _id: string, back: boolean, reason: string }[]>} the markers linked meanwhile
+ */
+async function linkedAfterDelete(client, deleted) {
+  const found = [];
+  for (const was of deleted) {
+    const after = await readLinkItem(client, `0:${was._id}`);
+    if (after.markers.length || after.metadata.length) {
+      found.push({ _id: was._id, ...(await putBack(client, was, 'a link to it was added after it was deleted')) });
+    }
+  }
+  return found;
 }
 
 /** Fails unless everything the journal names as written is in the backup. */
@@ -1834,10 +1867,18 @@ export async function revert(file, { client = getDocClient(), log = console.log 
         else leave(`${c._id}.${field}`, 'not the imported value any more, or the marker is gone');
       }
     }
+    const deleted = [];
     for (const created of backup.creates.filter(c => journal.created.has(c._id))) {
       const reason = keep.has(`0:${created._id}`) ? 'a link of it was left' : await deleteCreated(client, created);
       if (reason) leave(created._id, reason);
-      else result.deleted += 1;
+      else {
+        result.deleted += 1;
+        deleted.push(created);
+      }
+    }
+    for (const { _id, back, reason } of await linkedAfterDelete(client, deleted)) {
+      if (back) result.deleted -= 1;
+      leave(_id, reason);
     }
   } catch (error) {
     result.error = error;
@@ -1921,7 +1962,18 @@ export async function main(argv = process.argv.slice(2), log = console.log, {
     invalidated = await invalidate(RESOURCES, { distributionId });
     ok = invalidated && ok;
   }
-  const outcome = { ...result, error: result.error ? result.error.message : null, invalidated, ok };
+  // An approved plan counts as done only when this run made every write of
+  // it: a skipped one was not made, and one found written already was made
+  // by a lost answer's retry or by another writer, which the revert leaves.
+  // Either fails the run until it is checked (Kiro, api-fixes-final-4).
+  const unfinished = result.backup && !result.error && (result.skipped.length || result.already.length)
+    ? `${result.skipped.length} planned writes skipped, ${result.already.length} found written already (.apply.skipped, .apply.already); check each before going on`
+    : null;
+  if (unfinished) {
+    error(`Not every write of the approved plan was made by this run: ${unfinished}.`);
+    ok = false;
+  }
+  const outcome = { ...result, error: result.error ? result.error.message : null, invalidated, unfinished, ok };
   const file = writeReport(p, { root: reportRoot, now, dryRun: false, outcome });
   log(`\nReport: ${file}`);
   if (result.backup) log(`Revert with: --revert ${result.backup} --confirm (keep this file and its .journal; with several runs, revert the latest first).`);

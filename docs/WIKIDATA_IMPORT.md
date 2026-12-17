@@ -97,8 +97,9 @@ header in the Ruler tab of the chronas.org drawer.
    # it has the no-year filter and the opt-in types
    git grep -qF "OPT_IN_MARKER_TYPES.includes(m.type)" "$LIVE" -- server/models/dynamo/marker.dynamo.js && echo OK
    git grep -qF "export const OPT_IN_MARKER_TYPES = ['wp', 'wb']" "$LIVE" -- server/models/dynamo/marker.dynamo.js && echo OK
-   # wp/wb do not use up the reads of a request without a year (no MAX_SCAN_ITEMS cap)
-   ! git grep -qF "MAX_SCAN_ITEMS" "$LIVE" -- server/models/dynamo/marker.dynamo.js && echo OK
+   # a request without a year reads at most 4 items per result: wp/wb neither take the
+   # place of other markers nor make it read the whole table
+   git grep -qF "export const SCAN_ITEMS_PER_RESULT = 4" "$LIVE" -- server/models/dynamo/marker.dynamo.js && echo OK
    ```
 
    `deploy-prod.yml` must be green for that commit (it rolls back a failed deploy, and
@@ -202,8 +203,9 @@ anything unless its plan is the one of `$REPORT`, then:
 2. puts each new marker with `attribute_not_exists(_id)` (never overwrites);
 3. completes existing markers with one conditional UpdateItem each (only fields
    still absent, `wd` still the planned one);
-4. writes each marker's links item, then each ruler's, once each, on the condition
-   that it is unchanged since the backup (every attribute, both lists compared in
+4. writes each marker's links item once, then each ruler's once per part of 99 markers,
+   each write after a consistent read of the item and on the condition that it is
+   unchanged since the backup (every attribute, both lists compared in
    full). Each marker's item is written in one transaction with the check that the
    marker still exists with the `wd` it was written or read with; each ruler's item
    in transactions with the same checks of the markers it adds (99 a time), so the
@@ -213,16 +215,23 @@ anything unless its plan is the one of `$REPORT`, then:
    a run that stopped at an error. It prints `invalidation <id>`.
 
 It then writes its report (`"dryRun": false`) with what it did in `.apply`: `backup`,
-`journal`, the counts, `skipped`, the links it wrote (`writtenLinks`), `error` and `ok`,
-also for a refused or stopped run. It prints `Revert with: --revert <backup> --confirm`;
-**keep every backup file and its journal**. Anything skipped (a marker that appeared or
-changed since it was read) is reported. A stopped run is continued with a new dry run,
-checked and approved, then the write run again: that dry run finds what was written.
-Each run writes a backup and journal of its own (see Undo).
+`journal`, the counts, `skipped`, `already`, the links it wrote (`writtenLinks`), the
+links item writes it sent (`linkWrites`), `error`, `unfinished` and `ok`, also for a
+refused or stopped run. It prints `Revert with: --revert <backup> --confirm`; **keep
+every backup file and its journal**. `ok` is true only when this run made every write of
+the approved plan: a write it skipped (a marker that appeared or changed since it was
+read, a links item that changed) or found made already (a retry after a lost answer, or
+another writer first; the revert leaves it) makes `ok` false, the run exits with 1 and
+`unfinished` says how many. Check each of `.apply.skipped` and `.apply.already` in the
+table before going on: a later dry run lists a skipped marker as a conflict, not as a
+create, so its counts alone do not show it. A stopped run is continued with a new dry
+run, checked and approved, then the write run again: that dry run finds what was
+written. Each run writes a backup and journal of its own (see Undo).
 
 ```bash
 APPLIED=$(ls -t reports/*-import-wikidata-story.json | head -1)
-jq -e '.dryRun == false and .apply.ok == true and .apply.error == null' "$APPLIED"
+jq -e '.dryRun == false and .apply.ok == true and .apply.error == null
+       and .apply.skipped == [] and .apply.already == []' "$APPLIED"
 ```
 
 ## After
@@ -298,7 +307,11 @@ entry it wrote while it still has type `b` (an entry the item had before gets it
 type back), each field it set while it still has the imported value, and each marker
 it created while it is exactly as created and its own links item is empty. The delete
 returns the marker as it was; when an attribute or a link was added between the check
-and the delete, the marker is put back as it was and listed. A write that another
+and the delete, the marker is put back as it was and listed. After all deletes it reads
+the links item of each deleted marker once more and puts back (and lists) one a link
+was added to meanwhile. A link added after that last check names a marker that is gone,
+as an API link to any missing id can; getLinked leaves it out, and only the write
+freeze below prevents it. A write that another
 writer had made first (`already`), or one the run sent without seeing its answer (a
 stop), is never undone: it is listed to check by hand, and a link entry of the latter
 that the item holds keeps the new marker it names. A one-sided link that only another
@@ -332,8 +345,10 @@ entries**. A complete new marker (18 names, a long Commons file name) measures a
 
 A completed marker costs about the same (UpdateItem on the larger of before/after,
 plus its `GSI-TypeYear` copy). Each ruler's links item is written in transactions of
-up to 99 markers: 2 WRU per KB for each part (600 at 300 KB), plus two consistent reads
-of 1 RRU per 4 KB. For 1,777 rulers that is some 20,000–60,000 units.
+up to 99 markers: 2 WRU per KB for each part (600 at 300 KB), plus one consistent read
+of 1 RRU per 4 KB for the backup and one more before each part (a ruler that adds 100
+to 120 markers has two parts, so three reads; a part retried after a failed marker check
+is read once more). For 1,777 rulers that is some 20,000–60,000 units.
 
 - **Once**: about 1.75 million WRU and 0.66 million RRU at about $0.71 and $0.14 per
   million: **about $1.35** (up to about $1.80 if the entries average over 1 KB). The
@@ -342,7 +357,9 @@ of 1 RRU per 4 KB. For 1,777 rulers that is some 20,000–60,000 units.
   gives the number for the dry run's counts.
 - **A dry run** alone: about 0.2 million RRU (one strongly consistent read per marker),
   about 3 cents.
-- **A revert**: about as much as the write run without the transactions (about $0.55).
+- **A revert**: about as much as the write run without the transactions, plus the last
+  check's consistent read of each deleted marker's links item (about 0.2 million RRU,
+  3 cents): about $0.60.
 - **Storage**: about 1.8 KB per entry (marker, its GSI copy, its links item, the
   ruler's entry, with DynamoDB's 100 bytes per item): about 0.4 GB, **about $0.11 a
   month** at $0.283 per GB-month, plus PITR (enabled on every table) on the table
@@ -352,23 +369,31 @@ of 1 RRU per 4 KB. For 1,777 rulers that is some 20,000–60,000 units.
 - Afterwards, an uncached getLinked of a ruler reads up to 120 more markers in its
   BatchGet (about 60 RRU); CloudFront keeps the answer up to 7 days.
 - A `/v1/markers` request without a year and without `types` reads on past the
-  `wp`/`wb` markers until it has its `limit` of other markers: with about 213,000 of
-  them next to 113,000 others, `limit=10000` reads about 29,000 items (some 15 MB,
-  about 1,900 RRU, $0.0003) instead of 10,000. CloudFront caches the answer.
+  `wp`/`wb` markers until it has its `limit` of other markers, but never more than 4
+  items per result asked for (at least 1,000; `SCAN_ITEMS_PER_RESULT` in
+  `server/models/dynamo/marker.dynamo.js`): with about 213,000 of them next to 113,000
+  others, `limit=10000` reads about 29,000 items (some 15 MB, about 1,900 RRU,
+  $0.0003) instead of 10,000, and at most 40,000 (about 2,600 RRU) when the others
+  are not found. CloudFront caches the answer, but every new query string is a miss.
+  Should `wp`/`wb` ever outnumber the other markers more than three to one, such a
+  request may answer fewer than `limit` (the check below "After" shows it); raise the
+  factor then.
 
 Prices as listed for eu-west-1 (on demand, Standard table class); check
 <https://aws.amazon.com/dynamodb/pricing/on-demand/> before the run. The dry run's
 counts and sizes give the real numbers for this estimate (`Create`, changed
-`Complete`, the `marker links items` and `ruler links items to write`, and the
-`Sizes` line):
+`Complete`, the `marker links items`, the `ruler links items to write` and their
+`parts`, and the `Sizes` line); the write run's summary and `.apply.linkAttempts` give
+the links item writes it actually sent:
 
 - WRU ≈ 2 × ⌈new marker KB⌉ per new marker (table and `GSI-TypeYear`; `createBytes` /
   `Create` is the average) + 2 × each changed `Complete` + 4 × `marker links items`
   (a transaction of 2 for the item of up to 1 KB and 2 for the check) + per
-  `ruler links item` 2 × its KB in a transaction, plus 2 per marker it adds (the
-  checks), and once more 2 × its KB for each further part of 99 markers;
-- RRU ≈ 2 × (`marker links items` + `ruler links items`) consistent reads of 1 RRU per
-  4 KB, plus 1 per marker read by the dry run.
+  `ruler links item` 2 × its KB for each of its parts of 99 markers, each part a
+  transaction, plus 2 per marker it adds (the checks);
+- RRU ≈ 2 × `marker links items` + `ruler links items` + `parts` consistent reads of
+  1 RRU per 4 KB each (one read for the backup and one per write attempt; a retry
+  after a failed marker check adds one), plus 1 per marker read by the dry run.
 
 With 213,240 new markers of about 0.7 KB, each linked from one ruler, that is about
 0.43 million WRU for the markers, 0.85 million for their links items, 0.43 million

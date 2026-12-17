@@ -5,7 +5,7 @@ import request from 'supertest';
 import metadataCtrl, { linkedMarkerExtras } from '../../controllers/metadata.controller.js';
 import { buildStatistics } from '../../controllers/statistics.controller.js';
 import markerCtrl from '../../controllers/marker.controller.js';
-import MarkerDynamo, { ALL_MARKER_TYPES, OPT_IN_MARKER_TYPES } from '../../models/dynamo/marker.dynamo.js';
+import MarkerDynamo, { ALL_MARKER_TYPES, OPT_IN_MARKER_TYPES, SCAN_ITEMS_PER_RESULT, MIN_SCAN_ITEMS } from '../../models/dynamo/marker.dynamo.js';
 import { clearMetadataCaches } from '../../models/dynamo/metadata.dynamo.js';
 
 /**
@@ -336,9 +336,10 @@ describe('## Wikidata marker types wp and wb (#17)', () => {
       expect(res.body.map(m => m.type).sort()).to.deep.equal(['c', 'p']);
     });
 
-    it('reads past any number of wp and wb markers until the limit is filled with others', async () => {
+    it('reads past wp and wb markers until the limit is filled with others', async () => {
       // 30,000 wp markers first, then 10,000 others: a request for 10,000
-      // gets all 10,000 others, as before wp/wb existed (Kiro, api-import-full).
+      // gets all 10,000 others, as before wp/wb existed (Kiro, api-import-full),
+      // within its 40,000 reads.
       const scans = [];
       let served = 0;
       globalThis.__TEST_DYNAMO_DOC_CLIENT = fakeDocClient((name, input) => {
@@ -361,18 +362,47 @@ describe('## Wikidata marker types wp and wb (#17)', () => {
     });
 
     it('keeps the first page at twice the limit, reads on in pages of 1000 and stops where the table ends', async () => {
-      const scans = [];
-      globalThis.__TEST_DYNAMO_DOC_CLIENT = fakeDocClient((name, input) => {
-        if (name !== 'ScanCommand') return { Items: [], Responses: {} };
-        scans.push(input.Limit);
-        const page = Array.from({ length: input.Limit }, (_, i) => ({ _id: `wb_${scans.length}_${i}`, type: 'wb' }));
-        return { Items: page, LastEvaluatedKey: scans.length < 5 ? { _id: `k${scans.length}` } : undefined };
-      });
+      const run = async (limit, pages) => {
+        const scans = [];
+        globalThis.__TEST_DYNAMO_DOC_CLIENT = fakeDocClient((name, input) => {
+          if (name !== 'ScanCommand') return { Items: [], Responses: {} };
+          scans.push(input.Limit);
+          const page = Array.from({ length: input.Limit }, (_, i) => ({ _id: `wb_${scans.length}_${i}`, type: 'wb' }));
+          return { Items: page, LastEvaluatedKey: scans.length < pages ? { _id: `k${scans.length}` } : undefined };
+        });
+        const res = await request(app).get(`/v1/markers?limit=${limit}`).expect(200);
+        expect(res.body).to.deep.equal([]);
+        return scans;
+      };
 
-      const res = await request(app).get('/v1/markers?limit=3').expect(200);
+      expect(await run(100, 1)).to.deep.equal([200]);
+      expect(await run(2000, 3)).to.deep.equal([1000, 1000, 1000]);
+    });
 
-      expect(res.body).to.deep.equal([]);
-      expect(scans).to.deep.equal([6, 1000, 1000, 1000, 1000]);
+    it('reads at most four items per result asked for (at least 1000), however many wp and wb there are', async () => {
+      // A table of wp markers only: the request stops at its bound instead of
+      // reading the whole table (Kiro, api-fixes-final-4).
+      expect(SCAN_ITEMS_PER_RESULT).to.equal(4);
+      expect(MIN_SCAN_ITEMS).to.equal(1000);
+      const run = async (limit) => {
+        const scans = [];
+        globalThis.__TEST_DYNAMO_DOC_CLIENT = fakeDocClient((name, input) => {
+          if (name !== 'ScanCommand') return { Items: [], Responses: {} };
+          scans.push(input.Limit);
+          // DynamoDB never returns more than Limit; the fake returns more to show the cut.
+          const page = Array.from({ length: input.Limit + 5 }, (_, i) => ({ _id: `wp_${scans.length}_${i}`, type: 'wp' }));
+          return { Items: page, LastEvaluatedKey: { _id: `k${scans.length}` } };
+        });
+        const res = await request(app).get(`/v1/markers?limit=${limit}`).expect(200);
+        expect(res.body).to.deep.equal([]);
+        return scans;
+      };
+
+      const big = await run(10000);
+      expect(big).to.have.length(40);
+      expect(big.reduce((a, b) => a + b, 0)).to.equal(40000);
+      expect(await run(3)).to.deep.equal([6, 994]);
+      expect(await run(2000)).to.deep.equal(Array(8).fill(1000));
     });
 
     it('answers only the types named in `types`, from GSI-TypeYear by type alone', async () => {

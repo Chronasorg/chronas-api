@@ -297,21 +297,31 @@ async function batchGetByIds(ids, { complete = false, consistent = false } = {})
  * The first `limit` items `keep` accepts (all without `keep`). The first page
  * has `limit * 2` items (at most 1000), as before wp/wb; the next pages have
  * 1000. Only the items `keep` accepts count toward `limit`, so wp/wb markers
- * never use up a request without `types`: it reads on until it has `limit`
- * other markers or the table ends, as it did before wp/wb existed (issue
- * #17). The wp/wb items it reads past cost read units, not results.
+ * do not take the place of other markers in a request without `types`
+ * (issue #17, Kiro api-import-full). The reads are bounded all the same: at
+ * most SCAN_ITEMS_PER_RESULT items per result asked for (at least
+ * MIN_SCAN_ITEMS), so a request that does not find `limit` other markers
+ * stops there instead of reading the whole table (Kiro api-fixes-final-4).
+ * With about 113,000 other markers next to 213,000 wp/wb, a result takes
+ * about 2.9 items read; raise the factor if wp/wb outgrow the others more.
  */
+export const SCAN_ITEMS_PER_RESULT = 4;
+export const MIN_SCAN_ITEMS = 1000;
+
 async function scanLimited(limit, keep = () => true) {
   const client = getDocClient();
   const items = [];
+  let left = Math.max(MIN_SCAN_ITEMS, limit * SCAN_ITEMS_PER_RESULT);
   let next;
   do {
-    const params = { TableName: TABLE, Limit: next ? 1000 : Math.min(limit * 2, 1000) };
+    const params = { TableName: TABLE, Limit: Math.min(next ? 1000 : limit * 2, 1000, left) };
     if (next) params.ExclusiveStartKey = next;
     const out = await client.send(new ScanCommand(params));
-    items.push(...(out.Items || []).filter(keep));
+    const page = (out.Items || []).slice(0, params.Limit);
+    left -= page.length;
+    items.push(...page.filter(keep));
     next = out.LastEvaluatedKey;
-  } while (next && items.length < limit);
+  } while (next && items.length < limit && left > 0);
   return items;
 }
 
