@@ -4,7 +4,8 @@ import { readFile, readdir } from 'fs/promises';
 import { fileURLToPath } from 'url';
 import path from 'path';
 
-import { runCollectionLocally, startLocalApi, runCollection } from '../helpers/postman-local.js';
+import { runCollectionLocally, startLocalApi, runCollection, STORY_STATES } from '../helpers/postman-local.js';
+import { linkedMarkerExtras } from '../../controllers/metadata.controller.js';
 import { endpointCoverage, wasReached } from '../helpers/route-inventory.js';
 
 /**
@@ -122,14 +123,10 @@ describe('## Postman collection (the post-deploy check)', () => {
     expect(adminOnly.filter(e => !e.statuses.includes(401)).map(e => e.id)).to.deep.equal([]);
   });
 
-  // In production the story's after-import checks run only once BYZ has a
-  // marker the Wikidata import created; the seed has such markers, so here
-  // they must run.
-  it('runs the after-import checks of the story on the seed', () => {
-    const tests = name => run.requests.find(request => request.name === name).tests;
-    expect(tests('Get Linked Metadata of a ruler (story)')).to.include('After the Wikidata import: the markers it created have its fields and link type b')
-      .and.not.include('Before the Wikidata import: no linked marker has data.source wikidata');
-    expect(tests('Wikidata markers in the year of a story marker (opt-in)')).to.include('After the Wikidata import: has the story marker of this year');
+  // The seed is the state after the import: BYZ links markers it created,
+  // so the check of the story marker's year runs.
+  it('checks the story marker of the import on the seed', () => {
+    expect(storyTests(run)).to.deep.equal({ created: true, storyMarker: true });
   });
 
   it('is run by the workflows with the newman version it was tested with', async () => {
@@ -167,6 +164,59 @@ describe('## Postman collection (the post-deploy check)', () => {
     const outside = accepted.filter(r => !SANDBOX_WRITES.some(rule =>
       rule.request.test(`${r.method} ${r.path}`) && (!rule.body || rule.body.test(r.body))));
     expect(outside.map(r => `${r.name}: ${r.method} ${r.path} ${r.body.slice(0, 80)}`)).to.deep.equal([]);
+  });
+});
+
+function storyTests(run) {
+  const tests = name => run.requests.find(request => request.name === name).tests;
+  return {
+    created: tests('Get Linked Metadata of a ruler (story)').includes('Each marker the Wikidata import created has its fields and link type b'),
+    storyMarker: tests('Wikidata markers in the year of a story marker (opt-in)').includes('Has the story marker of this year')
+  };
+}
+
+/**
+ * The collection checks only what holds for every row, so it passes in
+ * every state of the Wikidata import (STORY_STATES in postman-local.js):
+ * before it (or after a full revert), a stopped run, and after it (the seed
+ * of the suite above).
+ */
+describe('## Postman collection in every state of the Wikidata import', () => {
+  const runs = {};
+
+  before(async function () {
+    this.timeout(240000);
+    const collection = JSON.parse(await readFile(COLLECTION, 'utf8'));
+    for (const story of STORY_STATES.filter(state => state !== 'after')) {
+      runs[story] = await runCollectionLocally(collection, { story });
+    }
+  });
+
+  for (const [story, storyMarker] of [['before', false], ['partial', true]]) {
+    it(`passes ${story === 'before' ? 'before the import' : 'after a stopped run'}, without a 5xx`, () => {
+      const run = runs[story];
+      expect(run.failures.map(f => `${f.name}: ${f.message}`), 'failed Postman assertions').to.deep.equal([]);
+      expect(run.requests.filter(request => request.status === null || request.status >= 500)).to.deep.equal([]);
+      expect(storyTests(run)).to.deep.equal({ created: true, storyMarker });
+    });
+  }
+
+  // The deploy check must not fail on an address getLinked passes on as img.
+  it('takes as img exactly what getLinked passes on', async () => {
+    const text = await readFile(COLLECTION, 'utf8');
+    const line = text.split('\n').find(l => l.includes('label + \': img\').to.be.a(\'string\')'));
+    const pattern = new Function(`return ${/\.match\((\/.*\/)\);$/.exec(JSON.parse(line.trim().replace(/,$/, '')))[1]};`)();
+    const host = 'https://upload.wikimedia.org';
+    const ascii = Array.from({ length: 128 }, (_, i) => String.fromCharCode(i));
+    const candidates = [
+      host, `${host}/`, `${host}/a?`, `${host}/a#`, `${host}:443/a`, `${host}./a`, 'https://u@upload.wikimedia.org/a',
+      'http://upload.wikimedia.org/a', 'HTTPS://upload.wikimedia.org/a', 'https://Upload.wikimedia.org/a',
+      `${host}/${'a'.repeat(971)}`, `${host}/${'a'.repeat(972)}`,
+      ...['.', '..', '%2e', '%2E', '.%2e', '%2e%2E', '...', '.a'].flatMap(seg => [`${host}/${seg}`, `${host}/${seg}/b`, `${host}/a/${seg}?q`]),
+      ...[...ascii, 'ä'].flatMap(c => [`${host}/a${c}b`, `${host}/a?${c}`, `${host}/a#${c}`])
+    ];
+    const differ = candidates.filter(img => ('img' in linkedMarkerExtras({ img })) !== (pattern.test(img) && img.length <= 1000));
+    expect(differ).to.deep.equal([]);
   });
 });
 

@@ -1159,10 +1159,10 @@
                                     "pm.test(\"Status code is 200\", function () {",
                                     "    pm.response.to.have.status(200);",
                                     "});",
-                                    "pm.test(\"Returns 500 markers\", function () {",
+                                    "pm.test(\"Returns 500 markers or fewer\", function () {",
                                     "    var markers = pm.response.json();",
-                                    "    pm.expect(markers).to.be.an('array');",
-                                    "    pm.expect(markers.length).to.equal(500);",
+                                    "    pm.expect(markers).to.be.an('array').and.not.empty;",
+                                    "    pm.expect(markers.length).to.be.at.most(500);",
                                     "    markers.forEach(function (marker) {",
                                     "        pm.expect(marker._id, 'id').to.be.a('string').and.not.empty;",
                                     "        pm.expect(marker.type, marker._id + ': type').to.be.a('string').and.not.empty;",
@@ -1184,7 +1184,7 @@
                         "method": "GET",
                         "header": [],
                         "url": "{{baseUrl}}/v1/markers?limit=500",
-                        "description": "A Scan of the table without wp and wb (issue #17). wp/wb markers do not take the place of others, so the answer has the 500 asked for: the table has far more than 500 other markers (113,000 in production, about 1,400 in the local seed). The bound on the items read is tested in server/tests/unit/linked-marker-fields.test.js."
+                        "description": "A Scan of the table: it leaves wp and wb out and reads at most SCAN_ITEMS_PER_RESULT items per result (issue #17), so once wp/wb markers exist it may answer fewer than the 500 asked for. That it answers the 500 when the table has enough other markers is tested in server/tests/unit/linked-marker-fields.test.js, not here: the deploy check asserts only what holds for every row, in every state of the Wikidata import."
                     }
                 },
                 {
@@ -2089,7 +2089,7 @@
                                     "pm.test(\"Status code is 200\", function () {",
                                     "    pm.response.to.have.status(200);",
                                     "});",
-                                    "pm.test(\"Returns map and media features with linked markers\", function () {",
+                                    "pm.test(\"Returns map and media features\", function () {",
                                     "    var data = pm.response.json();",
                                     "    pm.expect(Object.keys(data).sort()).to.deep.equal(['map', 'media']);",
                                     "    pm.expect(data.map).to.be.an('array');",
@@ -2099,7 +2099,6 @@
                                     "        pm.expect(feature.type).to.equal('Feature');",
                                     "        pm.expect(feature.properties.ct).to.be.oneOf(['area', 'marker', 'metadata']);",
                                     "    });",
-                                    "    pm.expect(all.filter(function (feature) { return feature.properties.ct === 'marker'; }).length, 'linked markers').to.be.at.least(1);",
                                     "});",
                                     "pm.test(\"The fields of the Wikidata import have the form getLinked passes on (linkedMarkerExtras)\", function () {",
                                     "    var LANGUAGES = ['ar', 'ca', 'de', 'el', 'en', 'es', 'fr', 'hi', 'it', 'ja', 'nl', 'pl', 'pt', 'ru', 'sv', 'tr', 'vi', 'zh'];",
@@ -2128,14 +2127,18 @@
                                     "        if ('wd' in p) pm.expect(p.wd, label + ': wd').to.be.a('string').and.match(/^Q[1-9][0-9]{0,11}$/);",
                                     "        if ('origin' in p) pm.expect(p.origin, label + ': origin').to.equal('wikidata');",
                                     "        if ('img' in p) {",
-                                    "            pm.expect(p.img, label + ': img').to.be.a('string').and.match(/^https:\\/\\/upload\\.wikimedia\\.org\\/\\S+$/);",
+                                    "            // What isPictureAddress (metadata.controller.js) accepts: an https address on upload.wikimedia.org that new URL() leaves as it is.",
+                                    "            pm.expect(p.img, label + ': img').to.be.a('string').and.match(/^https:\\/\\/upload\\.wikimedia\\.org(?:\\/(?!(?:\\.|%2[eE]){1,2}(?:[\\/?#]|$))[!$-.0-;=@-\\[\\]_a-z|~]*)+(?:\\?[!$-&(-;=?-~]*)?(?:#[!#-;=?-_a-~]*)?$/);",
                                     "            pm.expect(p.img.length, label + ': img length').to.be.at.most(1000);",
                                     "        }",
                                     "    });",
                                     "});",
-                                    "// After the Wikidata import BYZ has markers the import created (data.source",
-                                    "// \"wikidata\", getLinked answers it as src). Their year is the one the next",
-                                    "// requests ask for; before the import they ask for 1500.",
+                                    "// The markers the Wikidata import created (data.source \"wikidata\", which",
+                                    "// getLinked answers as src), each one: the import writes them with these",
+                                    "// fields and links them from the ruler as 'b' (map and media), the ruler's",
+                                    "// links item last; a stopped run or a revert leaves such a marker linked as 'b' or not at all.",
+                                    "// None before the import. The first of them gives the year the next two",
+                                    "// requests ask for (1500 when there is none).",
                                     "(function () {",
                                     "    var data = pm.response.json();",
                                     "    var inMap = {};",
@@ -2147,28 +2150,22 @@
                                     "    var props = function (w) { return inMap[w] || inMedia[w]; };",
                                     "    pm.globals.unset('storyMarker');",
                                     "    pm.globals.set('storyYear', 1500);",
-                                    "    if (ids.length === 0) {",
-                                    "        pm.test(\"Before the Wikidata import: no linked marker has data.source wikidata\", function () {",
-                                    "            pm.expect(ids).to.deep.equal([]);",
-                                    "        });",
-                                    "        return;",
-                                    "    }",
-                                    "    pm.test(\"After the Wikidata import: the markers it created have its fields and link type b\", function () {",
+                                    "    pm.test(\"Each marker the Wikidata import created has its fields and link type b\", function () {",
                                     "        ids.forEach(function (w) {",
                                     "            var p = props(w);",
                                     "            pm.expect(Object.prototype.hasOwnProperty.call(inMap, w), w + ': in map').to.equal(true);",
                                     "            pm.expect(Object.prototype.hasOwnProperty.call(inMedia, w), w + ': in media (link type b)').to.equal(true);",
                                     "            pm.expect(p.t, w + ': type').to.be.oneOf(['wp', 'wb']);",
                                     "            pm.expect(p.origin, w + ': origin').to.equal('wikidata');",
-                                    "            pm.expect(p.wd, w + ': wd').to.be.a('string');",
+                                    "            pm.expect(p.wd, w + ': wd').to.be.a('string').and.match(/^Q[1-9][0-9]{0,11}$/);",
                                     "            pm.expect(Number.isInteger(p.y), w + ': year').to.equal(true);",
+                                    "            // The import leaves out people without a picture.",
+                                    "            if (p.t === 'wp') pm.expect(p, w + ': img of a person').to.have.property('img');",
                                     "        });",
-                                    "        pm.expect(ids.filter(function (w) { return 'ln' in props(w); }), 'created markers with ln').to.not.be.empty;",
-                                    "        var people = ids.filter(function (w) { return props(w).t === 'wp'; });",
-                                    "        if (people.length) pm.expect(people.filter(function (w) { return 'img' in props(w); }), 'created people with img').to.not.be.empty;",
                                     "    });",
+                                    "    if (ids.length === 0 || !Number.isInteger(props(ids[0]).y)) return;",
                                     "    pm.globals.set('storyMarker', ids[0]);",
-                                    "    if (Number.isInteger(props(ids[0]).y)) pm.globals.set('storyYear', props(ids[0]).y);",
+                                    "    pm.globals.set('storyYear', props(ids[0]).y);",
                                     "})();",
                                     "pm.test(\"Cache-Control is public with an edge TTL\", function () {",
                                     "    pm.expect(pm.response.headers.get('Cache-Control')).to.match(/^public, max-age=\\d+, s-maxage=\\d+$/);",
@@ -2182,7 +2179,7 @@
                         "method": "GET",
                         "header": [],
                         "url": "{{baseUrl}}/v1/metadata/links/getLinked?source=1:ae%7Cruler%7CBYZ",
-                        "description": "The story of an entity (chronas-frontend issue #17). The Byzantine Empire has the most links (377 map, 301 media items). The marker fields ln, end, wd, origin and img are optional: none before the Wikidata import (docs/WIKIDATA_IMPORT.md). After it, the markers the import created (data.source \"wikidata\", answered as src) must have them, linked as b (map and media); the first of them gives the year the next two requests ask for (storyYear, 1500 before the import)."
+                        "description": "The story of an entity (chronas-frontend issue #17). The Byzantine Empire has the most links (377 map, 301 media items). The marker fields ln, end, wd, origin and img are optional: none before the Wikidata import (docs/WIKIDATA_IMPORT.md). Each marker the import created (data.source \"wikidata\", answered as src) must have type wp or wb, origin, wd, a year, img for a person, and be linked as b (map and media); none before the import. The first of them gives the year the next two requests ask for (storyYear, 1500 when there is none). Only checks that hold for every feature, in every state of the import (before it, stopped, finished, reverted)."
                     }
                 },
                 {
@@ -2217,7 +2214,7 @@
                                     "    });",
                                     "});",
                                     "if (storyMarker) {",
-                                    "    pm.test(\"After the Wikidata import: has the story marker of this year\", function () {",
+                                    "    pm.test(\"Has the story marker of this year\", function () {",
                                     "        var markers = pm.response.json();",
                                     "        pm.expect(markers, 'markers of type wp or wb').to.not.be.empty;",
                                     "        if (markers.length < 2000) pm.expect(markers.map(function (marker) { return marker._id; })).to.include(storyMarker);",
@@ -2235,7 +2232,7 @@
                         "method": "GET",
                         "header": [],
                         "url": "{{baseUrl}}/v1/markers?types=wp,wb&year={{storyYear}}",
-                        "description": "The year of a marker the Wikidata import created and linked to BYZ (set by the ruler story): after the import the list must have markers and that one (up to the default length of 2000). Before the import the year is 1500 and the list empty."
+                        "description": "The year of a marker the Wikidata import created and linked to BYZ (set by the ruler story): when there is one, the list must have that marker (up to the default length of 2000). When there is none (before the import, or after its revert) the year is 1500 and the list may be empty."
                     }
                 },
                 {
@@ -2284,7 +2281,7 @@
                         "method": "GET",
                         "header": [],
                         "url": "{{baseUrl}}/v1/markers?year={{storyYear}}",
-                        "description": "The map in a year that has markers of the Wikidata import after it (set by the ruler story; 1500 before the import): wp and wb must not be in it."
+                        "description": "The map in the year of a marker the Wikidata import created (set by the ruler story; 1500 when there is none): wp and wb must not be in it."
                     }
                 },
                 {
