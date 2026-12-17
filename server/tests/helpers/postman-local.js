@@ -99,6 +99,9 @@ function metadataItems() {
 function markerItems() {
   const types = ['p', 'c', 'a', 's', 'm', 'r', 'b', 'ar', 'si'];
   const marker = (id, type, year, extra = {}) => ({ _id: id, name: id.replace(/_/g, ' '), type, year, coo: [(year % 180) / 2, 45], ...extra });
+  const wikidataMarker = (id, type, year, wd, extra) => marker(id, type, year, {
+    wiki: id, origin: 'wikidata', wd, data: { source: 'wikidata' }, ...extra
+  });
   return [
     marker('Battle_of_Hastings', 'b', 1066, { partOf: 'e_Norman_conquest_of_England', coo: [0.488, 50.912] }),
     ...range(178, i => marker(`WWII_Battle_${i}`, 'b', 1939 + (i % 7))),
@@ -107,22 +110,23 @@ function markerItems() {
     ...range(30, i => marker(`Modern_${i}`, types[i % types.length], 1940 + (i % 10))),
     ...range(1100, i => marker(`City_${i}`, 'c', -3000 + (i * 4))),
     // The story of the Byzantine Empire (issue #17): a marker of today and
-    // Wikidata people (wp) and battles (wb), one with every field getLinked
-    // passes on. wp and wb are not on the map: GET /v1/markers answers them
-    // only with types=.
+    // Wikidata people (wp) and battles (wb) as the import creates them
+    // (newMarker in scripts/maintenance/import-wikidata-story.js: wiki,
+    // origin, wd, ln, data.source, end and img when Wikidata has them). wp
+    // and wb are not on the map: GET /v1/markers answers them only with types=.
     marker('Justinian_I', 'p', 482, { coo: [28.98, 41.01] }),
-    marker('Basil_II', 'wp', 958, {
-      coo: [28.98, 41.01], end: 1025, wd: 'Q100001', origin: 'wikidata',
-      ln: { en: 'Basil II', de: 'Basileios II.', el: 'Βασίλειος Β΄' },
+    wikidataMarker('Basil_II', 'wp', 958, 'Q100001', {
+      coo: [28.98, 41.01], end: 1025,
+      ln: { de: 'Basileios II.', el: 'Βασίλειος Β΄', en: 'Basil II' },
       img: 'https://upload.wikimedia.org/wikipedia/commons/a/a1/Basil_II.jpg'
     }),
-    marker('Battle_of_Manzikert', 'wb', 1071, { coo: [42.53, 39.14], wd: 'Q100002', origin: 'wikidata', ln: { en: 'Battle of Manzikert' } }),
+    wikidataMarker('Battle_of_Manzikert', 'wb', 1071, 'Q100002', { coo: [42.53, 39.14], ln: { en: 'Battle of Manzikert' } }),
     ...range(12, i => marker(`Napoleonic_${i}`, ['p', 'c', 'a', 's', 'm', 'r'][i % 6], 1798 + i)),
-    marker('Person_1805', 'wp', 1805, { wd: 'Q1805', origin: 'wikidata' }),
-    marker('Battle_of_Austerlitz', 'wb', 1805, { coo: [16.76, 49.13], wd: 'Q100003', origin: 'wikidata' }),
+    wikidataMarker('Person_1805', 'wp', 1805, 'Q1805', { end: 1850, ln: { en: 'Person 1805' } }),
+    wikidataMarker('Battle_of_Austerlitz', 'wb', 1805, 'Q100003', { coo: [16.76, 49.13], ln: { en: 'Battle of Austerlitz' } }),
     marker('Person_1500', 'p', 1500),
-    marker('Wikidata_Person_1500', 'wp', 1500, { end: 1550, wd: 'Q1500', origin: 'wikidata' }),
-    marker('Battle_of_Cerignola', 'wb', 1503, { coo: [15.9, 41.27], origin: 'wikidata' })
+    wikidataMarker('Wikidata_Person_1500', 'wp', 1500, 'Q1500', { end: 1550, ln: { en: 'Wikidata Person 1500' } }),
+    wikidataMarker('Battle_of_Cerignola', 'wb', 1503, 'Q100004', { coo: [15.9, 41.27], ln: { en: 'Battle of Cerignola' } })
   ];
 }
 
@@ -139,9 +143,11 @@ function linkItems() {
     { entityRef: '1:e_Falklands_War', markers: [], metadata: [['ae|ruler|LAP', 'a'], ['ae|ruler|ENG', 'a'], ['https://example.org/wwii-1.jpg', 'e']] },
     {
       entityRef: '1:ae|ruler|BYZ',
-      markers: [['Justinian_I', 'a'], ['Basil_II', 'a'], ['Battle_of_Manzikert', 'a']],
+      // The import links its markers as 'b' both ways (LINK_TYPE).
+      markers: [['Justinian_I', 'a'], ['Basil_II', 'b'], ['Battle_of_Manzikert', 'b']],
       metadata: [['https://example.org/wwii-2.jpg', 'e'], ['e_Norman_conquest_of_England', 'a']]
     },
+    ...['Basil_II', 'Battle_of_Manzikert'].map(id => ({ entityRef: `0:${id}`, markers: [], metadata: [['ae|ruler|BYZ', 'b']] })),
     { entityRef: '0:Battle_of_Hastings', markers: [], metadata: [['ae|ruler|NRM', 'a'], ['ae|ruler|ENG', 'a'], ['e_Norman_conquest_of_England', 'e']] }
   ];
 }

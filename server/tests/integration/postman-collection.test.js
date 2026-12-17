@@ -122,6 +122,16 @@ describe('## Postman collection (the post-deploy check)', () => {
     expect(adminOnly.filter(e => !e.statuses.includes(401)).map(e => e.id)).to.deep.equal([]);
   });
 
+  // In production the story's after-import checks run only once BYZ has a
+  // marker the Wikidata import created; the seed has such markers, so here
+  // they must run.
+  it('runs the after-import checks of the story on the seed', () => {
+    const tests = name => run.requests.find(request => request.name === name).tests;
+    expect(tests('Get Linked Metadata of a ruler (story)')).to.include('After the Wikidata import: the markers it created have its fields and link type b')
+      .and.not.include('Before the Wikidata import: no linked marker has data.source wikidata');
+    expect(tests('Wikidata markers in the year of a story marker (opt-in)')).to.include('After the Wikidata import: has the story marker of this year');
+  });
+
   it('is run by the workflows with the newman version it was tested with', async () => {
     const { devDependencies } = JSON.parse(await readFile(path.join(ROOT, 'package.json'), 'utf8'));
     const dir = path.join(ROOT, '.github/workflows');
