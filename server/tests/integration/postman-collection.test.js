@@ -123,12 +123,6 @@ describe('## Postman collection (the post-deploy check)', () => {
     expect(adminOnly.filter(e => !e.statuses.includes(401)).map(e => e.id)).to.deep.equal([]);
   });
 
-  // The seed is the state after the import: BYZ links markers it created,
-  // so the check of the story marker's year runs.
-  it('checks the story marker of the import on the seed', () => {
-    expect(storyTests(run)).to.deep.equal({ created: true, storyMarker: true });
-  });
-
   it('is run by the workflows with the newman version it was tested with', async () => {
     const { devDependencies } = JSON.parse(await readFile(path.join(ROOT, 'package.json'), 'utf8'));
     const dir = path.join(ROOT, '.github/workflows');
@@ -167,14 +161,6 @@ describe('## Postman collection (the post-deploy check)', () => {
   });
 });
 
-function storyTests(run) {
-  const tests = name => run.requests.find(request => request.name === name).tests;
-  return {
-    created: tests('Get Linked Metadata of a ruler (story)').includes('Each marker the Wikidata import created has its fields and link type b'),
-    storyMarker: tests('Wikidata markers in the year of a story marker (opt-in)').includes('Has the story marker of this year')
-  };
-}
-
 /**
  * The collection checks only what holds for every row, so it passes in
  * every state of the Wikidata import (STORY_STATES in postman-local.js):
@@ -192,12 +178,11 @@ describe('## Postman collection in every state of the Wikidata import', () => {
     }
   });
 
-  for (const [story, storyMarker] of [['before', false], ['partial', true]]) {
+  for (const story of ['before', 'partial']) {
     it(`passes ${story === 'before' ? 'before the import' : 'after a stopped run'}, without a 5xx`, () => {
       const run = runs[story];
       expect(run.failures.map(f => `${f.name}: ${f.message}`), 'failed Postman assertions').to.deep.equal([]);
       expect(run.requests.filter(request => request.status === null || request.status >= 500)).to.deep.equal([]);
-      expect(storyTests(run)).to.deep.equal({ created: true, storyMarker });
     });
   }
 

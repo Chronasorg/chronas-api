@@ -21,7 +21,7 @@ import path from 'path';
 import { gzipSync } from 'zlib';
 import bcrypt from 'bcryptjs';
 
-import { setupDynamoLocal, seedTable } from './dynamodb-local.js';
+import { setupDynamoLocal, teardownDynamoLocal, seedTable } from './dynamodb-local.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 
@@ -101,11 +101,14 @@ function metadataItems() {
  * seed can be in; the collection must pass in each:
  * - before: no wp/wb markers, no ln/end/wd/origin/img, no data.source
  *   "wikidata" (also the state after a full revert),
- * - partial: a stopped run (or a partial revert): a created person without
- *   ln, linked as 'b'; a created battle whose own links item names BYZ but
- *   BYZ's not yet (the import writes the ruler's item last); an existing
- *   marker completed with wd and ln, still linked as 'a',
+ * - partial: a stopped run: a created person without ln, linked as 'b'; a
+ *   created battle whose own links item names BYZ but BYZ's not yet (the
+ *   import writes the ruler's item last); an existing marker completed with
+ *   wd and ln, still linked as 'a',
  * - after: the import finished.
+ * Each holds only rows the import (scripts/maintenance/import-wikidata-story.js)
+ * can write. The collection checks only what holds for every returned row,
+ * so it does not depend on which of them it finds.
  */
 export const STORY_STATES = ['before', 'partial', 'after'];
 
@@ -135,8 +138,10 @@ function markerItems(story) {
 /**
  * Wikidata people (wp) and battles (wb) as the import creates them
  * (newMarker in scripts/maintenance/import-wikidata-story.js: wiki, origin,
- * wd, ln, data.source, end and img when Wikidata has them). wp and wb are not
- * on the map: GET /v1/markers answers them only with types=.
+ * wd, ln, data.source, end and img when Wikidata has them; a person always
+ * has img, applyRules leaves out the others). Each is linked to its ruler as
+ * 'b' (FRA_CREATED, linkItems). wp and wb are not on the map: GET
+ * /v1/markers answers them only with types=.
  */
 function wikidataMarkers(story) {
   return [
@@ -146,9 +151,13 @@ function wikidataMarkers(story) {
       img: 'https://upload.wikimedia.org/wikipedia/commons/a/a1/Basil_II.jpg'
     }),
     wikidataMarker('Battle_of_Manzikert', 'wb', 1071, 'Q100002', { coo: [42.53, 39.14], ln: { en: 'Battle of Manzikert' } }),
-    wikidataMarker('Person_1805', 'wp', 1805, 'Q1805', { end: 1850, ln: { en: 'Person 1805' } }),
+    wikidataMarker('Person_1805', 'wp', 1805, 'Q1805', {
+      end: 1850, ln: { en: 'Person 1805' }, img: 'https://upload.wikimedia.org/wikipedia/commons/c/c3/Person_1805.jpg'
+    }),
     wikidataMarker('Battle_of_Austerlitz', 'wb', 1805, 'Q100003', { coo: [16.76, 49.13], ln: { en: 'Battle of Austerlitz' } }),
-    wikidataMarker('Wikidata_Person_1500', 'wp', 1500, 'Q1500', { end: 1550, ln: { en: 'Wikidata Person 1500' } }),
+    wikidataMarker('Wikidata_Person_1500', 'wp', 1500, 'Q1500', {
+      end: 1550, ln: { en: 'Wikidata Person 1500' }, img: 'https://upload.wikimedia.org/wikipedia/commons/d/d4/Person_1500.jpg'
+    }),
     wikidataMarker('Battle_of_Cerignola', 'wb', 1503, 'Q100004', { coo: [15.9, 41.27], ln: { en: 'Battle of Cerignola' } }),
     // A stopped run: newMarker sets ln to what Wikidata has, here nothing.
     ...(story === 'partial' ? [
@@ -160,7 +169,11 @@ function wikidataMarkers(story) {
   ];
 }
 
+// The markers of the import linked to FRA (both ways, in a stopped run too).
+const FRA_CREATED = ['Person_1805', 'Battle_of_Austerlitz', 'Wikidata_Person_1500', 'Battle_of_Cerignola'];
+
 function linkItems(story) {
+  const fraCreated = story === 'before' ? [] : FRA_CREATED;
   const byzCreated = { before: [], partial: ['Basil_II', 'Battle_of_Manzikert', 'Wikidata_Person_1060'], after: ['Basil_II', 'Battle_of_Manzikert'] }[story];
   // The marker's links item is written first: in the stopped run BYZ's does not list Battle_of_Dyrrhachium yet.
   const markerSide = story === 'partial' ? [...byzCreated, 'Battle_of_Dyrrhachium'] : byzCreated;
@@ -181,6 +194,8 @@ function linkItems(story) {
       metadata: [['https://example.org/wwii-2.jpg', 'e'], ['e_Norman_conquest_of_England', 'a']]
     },
     ...markerSide.map(id => ({ entityRef: `0:${id}`, markers: [], metadata: [['ae|ruler|BYZ', 'b']] })),
+    ...(fraCreated.length ? [{ entityRef: '1:ae|ruler|FRA', markers: fraCreated.map(id => [id, 'b']), metadata: [] }] : []),
+    ...fraCreated.map(id => ({ entityRef: `0:${id}`, markers: [], metadata: [['ae|ruler|FRA', 'b']] })),
     { entityRef: '0:Battle_of_Hastings', markers: [], metadata: [['ae|ruler|NRM', 'a'], ['ae|ruler|ENG', 'a'], ['e_Norman_conquest_of_England', 'e']] }
   ];
 }
@@ -292,21 +307,44 @@ async function startApi(env) {
   return { base, stop, output: () => output };
 }
 
-/** Dynalite with the seed data, the statistics bucket and the API. */
+/**
+ * Dynalite with the seed data, the statistics bucket and the API. stop()
+ * closes all three and points the test clients back at the Dynalite they
+ * used before (the integration suite's root hooks keep seeding theirs).
+ */
 export async function startLocalApi({ password = 'postman-local-password', story = 'after' } = {}) {
-  await setupDynamoLocal();
-  await seed(password, story);
-  const bucket = await startStatisticsBucket();
-  const api = await startApi({ DYNAMODB_ENDPOINT: process.env.DYNAMODB_ENDPOINT, AWS_ENDPOINT_URL_S3: bucket.url });
-  return {
-    base: api.base,
-    password,
-    output: api.output,
-    stop: async () => {
-      await api.stop();
-      bucket.close();
-    }
+  const outer = {
+    endpoint: process.env.DYNAMODB_ENDPOINT,
+    doc: globalThis.__TEST_DYNAMO_DOC_CLIENT,
+    raw: globalThis.__TEST_DYNAMO_RAW_CLIENT
   };
+  const closeDynamo = async () => {
+    await teardownDynamoLocal();
+    if (outer.endpoint) process.env.DYNAMODB_ENDPOINT = outer.endpoint;
+    if (outer.doc) globalThis.__TEST_DYNAMO_DOC_CLIENT = outer.doc;
+    if (outer.raw) globalThis.__TEST_DYNAMO_RAW_CLIENT = outer.raw;
+  };
+  let bucket = null;
+  try {
+    await setupDynamoLocal();
+    await seed(password, story);
+    bucket = await startStatisticsBucket();
+    const api = await startApi({ DYNAMODB_ENDPOINT: process.env.DYNAMODB_ENDPOINT, AWS_ENDPOINT_URL_S3: bucket.url });
+    return {
+      base: api.base,
+      password,
+      output: api.output,
+      stop: async () => {
+        await api.stop();
+        bucket.close();
+        await closeDynamo();
+      }
+    };
+  } catch (err) {
+    if (bucket) bucket.close();
+    await closeDynamo();
+    throw err;
+  }
 }
 
 /**
