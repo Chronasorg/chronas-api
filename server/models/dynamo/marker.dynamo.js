@@ -11,10 +11,27 @@ import { getDocClient, getDynamoClient, tableName, batchGetWithRetry, isPossible
 import { markDirty } from '../../helpers/edge-invalidation.js';
 
 const TABLE = tableName('markers');
-// The types a year request without `types` asks GSI-TypeYear for. The
-// Wikidata types 'wp' (person) and 'wb' (battle) are left out on purpose, so
-// the default map stays as it is (issue #17): never add them here.
-export const ALL_MARKER_TYPES = ['a', 'at', 'e', 'm', 'op', 'p', 'r', 's', 'c', 'ca', 'w'];
+/**
+ * The types a year request without `types` returns, one GSI-TypeYear query
+ * each. A type missing here never reaches the map: until 2026-12 the list
+ * lacked battles, sieges, artifacts, unknown, landmarks and capitals, which
+ * the full-table scan it replaced (#128) had returned.
+ *
+ * These are the marker types of the former frontend (`markerIdNameArray`),
+ * all of which chronas.org draws with their own icon, plus `w` (no marker
+ * had it on 2026-12-16; the data-validation pipeline accepts it).
+ * Left out on purpose: `ai` (states and kingdoms, which the former frontend
+ * never showed), `h` (article items of the former epic timeline), `eb`/`ew`
+ * (epic types stored as markers by mistake), `p|undefined` (persons with a
+ * broken type), and `wp`/`wb` (Wikidata entries that must stay off the map).
+ * All but `p|undefined` (refused by the `types` check) can still be asked
+ * for with `types=`.
+ */
+export const ALL_MARKER_TYPES = Object.freeze([
+  'a', 'at', 'e', 'm', 'op', 'p', 'r', 's', 'c', 'ca', 'w',
+  'b', 'si', 'ar', 'o', 'l', 'cp'
+]);
+
 // Answered only when a request names them in `types` (or asks for the ids in
 // `wikis`); a request without `types` never gets them, with or without a year.
 export const OPT_IN_MARKER_TYPES = ['wp', 'wb'];
@@ -206,7 +223,7 @@ function normalizeArray(val) {
  * The budget is reserved before each page is requested and sent as the
  * page's Limit, so the parallel queries of one request (one per type) can
  * never read more than the cap together. Pages are at most QUERY_PAGE_ITEMS
- * so all eleven types get a first page out of the budget.
+ * so every type of ALL_MARKER_TYPES gets a first page out of the budget.
  */
 export const MAX_QUERY_ITEMS = 20000;
 export const QUERY_PAGE_ITEMS = 1000;

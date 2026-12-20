@@ -261,7 +261,7 @@ describe('## Wikidata marker types wp and wb (#17)', () => {
   it('ALL_MARKER_TYPES never holds wp or wb', () => {
     expect(ALL_MARKER_TYPES).to.not.include('wp');
     expect(ALL_MARKER_TYPES).to.not.include('wb');
-    expect(ALL_MARKER_TYPES).to.deep.equal(['a', 'at', 'e', 'm', 'op', 'p', 'r', 's', 'c', 'ca', 'w']);
+    expect(ALL_MARKER_TYPES).to.deep.equal(['a', 'at', 'e', 'm', 'op', 'p', 'r', 's', 'c', 'ca', 'w', 'b', 'si', 'ar', 'o', 'l', 'cp']);
   });
 
   describe('the default year request of /v1/markers', () => {

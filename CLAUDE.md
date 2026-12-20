@@ -128,7 +128,7 @@ The `USE_DYNAMODB_*` feature flags are gone (2026-12-08): DynamoDB is the only s
 **Database (DynamoDB)**:
 - User model uses email (lowercased) as `_id`
 - Marker model: GSI-TypeYear for the hot query path (year + type filter), GSI-PartOf for area lookups
-- Marker types: `'a', 'at', 'e', 'm', 'op', 'p', 'r', 's', 'c', 'ca', 'w'`
+- Marker types of a year list without `types` (`ALL_MARKER_TYPES`, one GSI query each): `'a', 'at', 'e', 'm', 'op', 'p', 'r', 's', 'c', 'ca', 'w', 'b', 'si', 'ar', 'o', 'l', 'cp'`. Battles (`b`), sieges, artifacts, unknown (`o`), landmarks and capitals (`cp`) were missing from 2026-05-03 (#128) until 2026-12; `ai`, `h`, `eb`, `ew`, `p|undefined`, `wp` and `wb` stay out (comment in marker.dynamo.js)
 - Links: normalized per-entity items in `chronas-links` table (decomposed from monolithic doc)
 - Large metadata items (provinces, ruler) are gzip-compressed transparently via `compression.js`
 - Revisions gzip `nextBody`/`prevBody` once they reach 100 KB together (`bodyCompressed`, decoded on read); still over 350 KB compressed, the revision is stored without bodies (`bodyOmitted`, `bodyBytes`) and logs `revisionBodyOmitted` (WARN), so a large edit is never blocked by its own history (#164)
