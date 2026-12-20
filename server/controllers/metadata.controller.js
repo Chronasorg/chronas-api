@@ -10,7 +10,7 @@ import * as linksStore from '../models/dynamo/links-store.js';
 
 import userCtrl from './user.controller.js';
 import revisionCtrl from './revision.controller.js';
-import { metadataListParams, linkedSourceParam } from '../helpers/read-params.js';
+import { metadataListParams, linkedSourceParam, MAX_YEAR } from '../helpers/read-params.js';
 
 
 const linkedTypeAccessor = {
@@ -293,6 +293,62 @@ function getLinked(req, res, next) {
   }).catch(e => passError(req, res, next, e));
 }
 
+// The 18 languages of the app (chronas-frontend SUPPORTED_LANGUAGES); the
+// Wikidata import stores names in these only (decision of 2026-12-16).
+const LINKED_NAME_LANGUAGES = ['ar', 'ca', 'de', 'el', 'en', 'es', 'fr', 'hi', 'it', 'ja', 'nl', 'pl', 'pt', 'ru', 'sv', 'tr', 'vi', 'zh'];
+// Longest name per language; a longer one is left out, not cut.
+const MAX_LINKED_NAME_LENGTH = 200;
+// Longest picture address.
+const MAX_IMG_LENGTH = 1000;
+const WIKIDATA_ID = /^Q[1-9][0-9]{0,11}$/;
+const ORIGINS = ['wikidata'];
+// Pictures come from Wikimedia only (decision of 2026-12-16).
+const IMG_HOSTS = ['upload.wikimedia.org'];
+
+const isText = (value, maxLength) => typeof value === 'string'
+  && value.trim() !== '' && value.length <= maxLength;
+
+function isPictureAddress(value) {
+  if (!isText(value, MAX_IMG_LENGTH)) return false;
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  return url.protocol === 'https:' && IMG_HOSTS.includes(url.hostname)
+    && url.port === '' && url.username === '' && url.password === ''
+    && url.href === value;
+}
+
+/**
+ * The fields a linked marker has on top of today's shape (issue #17): `ln`
+ * (language code -> name, the app's languages only), `end` (the end year of
+ * any marker type that has one, e.g. of a city; for a person the year of
+ * death), `wd` (Wikidata id), `origin` ("wikidata") and `img` (picture address on
+ * upload.wikimedia.org over https). A field the item lacks, or holds in
+ * another form or out of range, is left out, so a marker without them is
+ * answered as before. Not `names`: markers use it for the names of a city.
+ */
+export function linkedMarkerExtras(feature) {
+  const extras = {};
+  const { ln, end, wd, origin, img } = feature;
+  if (ln && typeof ln === 'object' && !Array.isArray(ln)) {
+    const names = {};
+    for (const lang of LINKED_NAME_LANGUAGES) {
+      if (Object.prototype.hasOwnProperty.call(ln, lang) && isText(ln[lang], MAX_LINKED_NAME_LENGTH)) {
+        names[lang] = ln[lang];
+      }
+    }
+    if (Object.keys(names).length > 0) extras.ln = names;
+  }
+  if (Number.isInteger(end) && Math.abs(end) <= MAX_YEAR) extras.end = end;
+  if (typeof wd === 'string' && WIKIDATA_ID.test(wd)) extras.wd = wd;
+  if (ORIGINS.includes(origin)) extras.origin = origin;
+  if (isPictureAddress(img)) extras.img = img;
+  return extras;
+}
+
 /**
  * The items linked to `sourceItem` ("0:<markerId>" or "1:<metadataId>"), as
  * getLinked answers: `map` holds those linked as 'a' or 'b', `media` those
@@ -326,12 +382,11 @@ function linkedItems(sourceItem) {
     }))];
 
     const allMetadataIds = [...new Set(metadataIdList.concat(metadataAeList.map(el => el[1])))];
-    const mongoSearchQueryMarker = { _id: { $in: markerIdList } };
-    const mongoSearchQueryMetadata = { _id: { $in: allMetadataIds } };
 
-    return Metadata.find(mongoSearchQueryMetadata)
-      .lean()
-      .exec()
+    // Complete reads: a key DynamoDB leaves unprocessed after the retries
+    // fails the request (500, no-store) instead of answering a story with
+    // entries missing that the edge would cache (Kiro, api-import-full).
+    return Metadata.findByIdsComplete(allMetadataIds, { consistent: false })
       .then((metadataPre) => {
         const metadata = metadataPre.filter(el => !metadataAeList.map(el => el[1]).includes(el._id)) || [];
         const aeEntities = [];
@@ -354,9 +409,7 @@ function linkedItems(sourceItem) {
           }
         });
 
-        return Marker.find(mongoSearchQueryMarker)
-          .lean()
-          .exec()
+        return Marker.findByIdsComplete(markerIdList, { consistent: false })
           .then((markers) => {
             const fullList = aeEntities.concat((markers || []).map(feature => ({
               properties: {
@@ -368,7 +421,8 @@ function linkedItems(sourceItem) {
                 c: (feature.data || {}).content,
                 src: (feature.data || {}).source,
                 s: feature.score,
-                ct: 'marker'
+                ct: 'marker',
+                ...linkedMarkerExtras(feature)
               },
               geometry: { coordinates: feature.coo, type: 'Point' },
               type: 'Feature'

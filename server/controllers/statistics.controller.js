@@ -86,7 +86,8 @@ async function buildAndStore() {
   return stats;
 }
 
-async function buildStatistics() {
+// Exported for tests: it reads the tables and keeps nothing.
+export async function buildStatistics() {
   const statisticsObj = {
     area: { provinces: 2479, areaDatapoints: 49580000 },
     marker: {},

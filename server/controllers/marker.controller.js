@@ -115,19 +115,9 @@ function update(req, res, next, fromRevision = false) {
     // migrate links
     // create copy and remove old
 
-    const markerNew = new Marker({
-      _id: marker._id,
-      name: marker.name,
-      coo: marker.coo,
-      coo2: marker.coo2,
-      type: marker.type,
-      year: marker.year,
-      capital: marker.capital,
-      html: marker.html,
-      partOf: marker.partOf,
-      end: marker.end,
-      names: marker.names
-    });
+    // The whole item under the new id, so fields the update doesn't know
+    // (ln, wd, origin, img of a Wikidata marker, issue #17) stay.
+    const markerNew = new Marker({ ...marker.toObject(), _id: marker._id });
 
     markerNew.save()
       .then((savedMarker) => {

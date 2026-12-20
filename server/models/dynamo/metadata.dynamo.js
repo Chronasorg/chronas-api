@@ -116,6 +116,20 @@ export default class MetadataDynamo extends DynamoDocument {
     return new DynamoQuery(MetadataDynamo, filter);
   }
 
+  /**
+   * The items of `ids` that exist (decoded plain objects, any order), or an
+   * IncompleteBatchGetError when DynamoDB still leaves keys unprocessed after
+   * the retries, so a missing item always means it does not exist. The read
+   * is strongly consistent by default, so a write just before it is seen too
+   * (the maintenance scripts; twice the read units of find() by ids, which
+   * keeps a partial result instead). `consistent: false` (getLinked) reads
+   * eventually consistent, at the read units of find().
+   */
+  static async findByIdsComplete(ids, { consistent = true } = {}) {
+    if (!Array.isArray(ids)) throw new Error('findByIdsComplete: ids must be an array');
+    return (await batchGetByIds(ids, { complete: true, consistent })).map(item => decodeFromRead(item));
+  }
+
   static findById(id) {
     const promise = (async () => {
       if (!isPossibleKey(id)) return null;
@@ -240,13 +254,20 @@ export default class MetadataDynamo extends DynamoDocument {
  * (throttling) fail the read, so the request answers 5xx, which neither the
  * caches here nor the edge keep, instead of a result that silently lacks
  * items. find() by ids (linked items) keeps the partial result.
+ * `consistent` makes it a strongly consistent read (findByIdsComplete only:
+ * the request paths stay eventually consistent, at half the read units).
+ * The ids are read once each: DynamoDB refuses a BatchGet that names a key
+ * twice (`?f=ruler,ruler`).
  */
-async function batchGetByIds(ids, { complete = false } = {}) {
+async function batchGetByIds(ids, { complete = false, consistent = false } = {}) {
   const all = [];
-  for (let i = 0; i < ids.length; i += 100) {
-    const chunk = ids.slice(i, i + 100);
+  const unique = [...new Set(ids.map(String))];
+  for (let i = 0; i < unique.length; i += 100) {
+    const chunk = unique.slice(i, i + 100);
+    const keys = { Keys: chunk.map(_id => ({ _id })) };
+    if (consistent) keys.ConsistentRead = true;
     const { Responses, UnprocessedKeys } = await batchGetWithRetry({
-      RequestItems: { [TABLE]: { Keys: chunk.map(_id => ({ _id: String(_id) })) } }
+      RequestItems: { [TABLE]: keys }
     });
     if (complete && UnprocessedKeys) throw incompleteRead(UnprocessedKeys);
     if (Responses?.[TABLE]) all.push(...Responses[TABLE]);

@@ -257,7 +257,7 @@ export function printPlan(p, { all = false, log = console.log } = {}) {
  * Refuses anything inside a git work tree that isn't gitignored, as
  * third-party-tokens.js does: a backup is not for the repository.
  */
-function checkIgnored(dir) {
+export function checkIgnored(dir) {
   let inside;
   try {
     inside = execFileSync('git', ['-C', dir, 'rev-parse', '--is-inside-work-tree'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() === 'true';
