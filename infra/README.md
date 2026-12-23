@@ -63,6 +63,17 @@ GitHub Actions, [`.github/workflows/deploy-prod.yml`](../.github/workflows/deplo
 
 Lambda cleans up revisions beyond about 50, oldest first among those no endpoint routes to; keep the rollback target in mind before deleting or after many deploys.
 
+### AWS credentials of the workflows
+
+No AWS key is stored in the repository. Each job asks GitHub for an OIDC token (`id-token: write`), and `aws-actions/configure-aws-credentials` exchanges it for a role of its own, for that run only, written to the profile `chronas-prod` that the scripts and steps use. The roles, their trust and their permissions are defined in chronas-frontend, [`infra/github-oidc/github-oidc-config.mjs`](https://github.com/Chronasorg/chronas-frontend/blob/main/infra/github-oidc/github-oidc-config.mjs) (stack `ChronasGitHubOidc`):
+
+| Workflow | Role | Trusts | May |
+| --- | --- | --- | --- |
+| `deploy-prod.yml` | `chronas-github-api-deploy` (2 h) | environment `production`, and only from `refs/heads/master` (the environment has no branch rule, so the trust policy checks the `ref` claim too) | upload to `chronas-lambda-web-artifacts/web/*`, create and read revisions of `chronas-api`, read and move the `prod` endpoint, pass `chronas-api-web-function-role`, invalidate `E1KTIK2H0W8J2Q`, and the rollback's checks (`DescribeSecret` on `/chronas/secrets`, `ListCachePolicies`, `GetDistributionConfig`) |
+| `api-edge-prod.yml` | `chronas-github-api-edge` (2 h) | a run started from `master` | read the edge, the policies, the DNS records, the Web Function and the log deliveries; `UpdateDistribution` and invalidations of `E1KTIK2H0W8J2Q` only; snapshots under `chronas-lambda-deployments/infra-backups/api-edge/` |
+
+`policies`, `edge-logs enable|disable` and `test-dist-create|delete` with `confirm` create or delete AWS resources, which the edge role may not do: the workflow refuses them before it gets credentials, so run them locally. Their dry runs still work in the workflow. A step that needs another AWS call fails with `AccessDenied` until the call is added to its role in chronas-frontend and applied there (`node infra/github-oidc/github-oidc.mjs --apply …`); add it before merging the workflow change.
+
 ### Edge invalidation after writes
 
 The API invalidates its own CloudFront copies after writes ([server/helpers/edge-invalidation.js](../server/helpers/edge-invalidation.js)): the environment that handled a write sends one invalidation about 15 s after its first write, then at most every 2 minutes while writes continue, and CloudFront needs another 10–100 s. Votes never cause one of their own. Another environment can still serve a year or metadata list it cached before the write until that copy expires (at most 1 h), and browsers keep theirs up to max-age (area years 1 day). Scripts that write through the models invalidate themselves ([scripts/data-validation/edge-invalidation-cli.js](../scripts/data-validation/edge-invalidation-cli.js)).

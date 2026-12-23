@@ -13,6 +13,9 @@ concurrency:
 
 permissions:
   contents: write
+  # GitHub's OIDC token for the role chronas-github-api-deploy
+  # (chronas-frontend infra/github-oidc): no AWS key is stored here.
+  id-token: write
 
 env:
   AWS_REGION: eu-west-1
@@ -21,6 +24,9 @@ env:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    # Below the role's 2-hour session, so the rollback never runs with
+    # expired credentials (a deploy with its waiters and a rollback: about an hour).
+    timeout-minutes: 90
     environment:
       name: production
       url: https://api.chronas.org/v1/version
@@ -83,11 +89,19 @@ jobs:
           "
           echo "Bumped to $NEW_VERSION"
 
-      - name: Configure AWS credentials
-        run: |
-          aws configure set aws_access_key_id ${{ secrets.AWS_ACCESS_KEY_ID }} --profile chronas-prod
-          aws configure set aws_secret_access_key ${{ secrets.AWS_SECRET_ACCESS_KEY }} --profile chronas-prod
-          aws configure set region ${{ env.AWS_REGION }} --profile chronas-prod
+      # Credentials of the role for this run only (2 hours), written to the
+      # profile chronas-prod that infra/api-edge/ and the steps below use.
+      # The role trusts only this job (environment production) on master, and
+      # may only deploy and roll back the Web Function and invalidate /v1/*.
+      - name: AWS credentials (role chronas-github-api-deploy)
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::937826731833:role/chronas-github-api-deploy
+          role-session-name: chronas-api-deploy-${{ github.run_id }}
+          role-duration-seconds: 7200
+          aws-region: ${{ env.AWS_REGION }}
+          aws-profile: chronas-prod
+          allowed-account-ids: '937826731833'
 
       - name: Create deployment package
         run: |
