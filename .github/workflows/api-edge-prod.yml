@@ -41,6 +41,9 @@ on:
 
 permissions:
   contents: read
+  # GitHub's OIDC token for the role chronas-github-api-edge
+  # (chronas-frontend infra/github-oidc): no AWS key is stored here.
+  id-token: write
 
 # Shared with deploy-prod.yml: never change the edge during a deploy.
 concurrency:
@@ -63,11 +66,39 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Configure AWS credentials
+      # The role below trusts only a run started from master, and it can't
+      # create cache or headers policies, log deliveries or distributions:
+      # those runs would stop at AccessDenied halfway, so they stop here.
+      - name: Check the branch and the action
+        env:
+          ACTION: ${{ inputs.action }}
+          CONFIRM: ${{ inputs.confirm }}
         run: |
-          aws configure set aws_access_key_id ${{ secrets.AWS_ACCESS_KEY_ID }} --profile chronas-prod
-          aws configure set aws_secret_access_key ${{ secrets.AWS_SECRET_ACCESS_KEY }} --profile chronas-prod
-          aws configure set region ${{ env.AWS_REGION }} --profile chronas-prod
+          if [ "$GITHUB_REF" != refs/heads/master ]; then
+            echo "::error::Start this workflow from master: the AWS role trusts no other branch ($GITHUB_REF)"
+            exit 1
+          fi
+          case "$ACTION" in
+            policies|edge-logs|test-dist-create|test-dist-delete)
+              if [ -n "$CONFIRM" ]; then
+                echo "::error::$ACTION with confirm creates or deletes AWS resources, which the CI role may not do: run it locally (infra/api-edge/README.md)"
+                exit 1
+              fi ;;
+          esac
+
+      # Credentials of the role for this run only (2 hours: the deploy waiter
+      # alone may take 35 minutes), written to the profile chronas-prod that
+      # infra/api-edge/ uses. The role reads the edge, changes only
+      # E1KTIK2H0W8J2Q (update, invalidate) and keeps the snapshots.
+      - name: AWS credentials (role chronas-github-api-edge)
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::937826731833:role/chronas-github-api-edge
+          role-session-name: chronas-api-edge-${{ github.run_id }}
+          role-duration-seconds: 7200
+          aws-region: ${{ env.AWS_REGION }}
+          aws-profile: chronas-prod
+          allowed-account-ids: '937826731833'
 
       # Same pinned CLI as deploy-prod.yml: `aws lambda-web` needs >= 2.37.13, and
       # the CloudFront scripts need OriginHttpVersion (lib.sh checks; 2.42.2 has it).
